@@ -1,13 +1,13 @@
 import json
 import math
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 from .providers import EMBEDDING_MODEL, gemini_embed, groq_generate
+from .store import QdrantStore
 
 
-INDEX_VERSION = 1
-INDEX_PATH = Path(".rag/index.json")
+LEGACY_INDEX_PATH = Path(".rag/index.json")
+INDEX_PATH = Path(".rag/qdrant")
 CHUNK_SIZE = 1400
 
 
@@ -87,6 +87,7 @@ class RAGPipeline:
         self.embedder = embedder
         self.generator = generator
         self.embedding_model = embedding_model or EMBEDDING_MODEL
+        self.store = QdrantStore(self.index_path, self.embedding_model)
 
     def _embed(self, text):
         vector = list(self.embedder(text))
@@ -100,7 +101,6 @@ class RAGPipeline:
     def index(self, directory):
         """Build or replace the index and return the number of passages."""
         directory = Path(directory)
-        index_path = self.index_path
         chunks = []
         for path in documents(directory):
             file = path.relative_to(directory).as_posix()
@@ -111,16 +111,24 @@ class RAGPipeline:
             chunk["vector"] = self._embed(f'title: {chunk["file"]} | text: {chunk["text"]}')
         if len({len(chunk["vector"]) for chunk in chunks}) != 1:
             raise ValueError("The embedder returned vectors of different dimensions.")
-        index_path.parent.mkdir(parents=True, exist_ok=True)
-        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=index_path.parent, delete=False) as output:
-            temp_path = Path(output.name)
-            try:
-                json.dump({"version": INDEX_VERSION, "model": self.embedding_model, "chunks": chunks}, output)
-                output.close()
-                temp_path.replace(index_path)
-            finally:
-                output.close()
-                temp_path.unlink(missing_ok=True)
+        self.store.replace(chunks)
+        return len(chunks)
+
+    def migrate_index(self, source=LEGACY_INDEX_PATH):
+        """Import an existing JSON index without requesting new embeddings."""
+        try:
+            index = json.loads(Path(source).read_text(encoding="utf-8"))
+        except FileNotFoundError as error:
+            raise RuntimeError("JSON index missing. Run index to create a Qdrant index.") from error
+        except json.JSONDecodeError as error:
+            raise RuntimeError("Could not read the JSON index. Rebuild it with index.") from error
+        if (not isinstance(index, dict) or index.get("version") != 1
+                or index.get("model") != self.embedding_model):
+            raise RuntimeError("JSON index format or embedding model does not match.")
+        chunks = index.get("chunks")
+        if not isinstance(chunks, list) or not chunks:
+            raise RuntimeError("The JSON index contains no passages.")
+        self.store.replace(chunks, only_if_empty=True)
         return len(chunks)
 
     def retrieve(self, question):
@@ -128,25 +136,13 @@ class RAGPipeline:
         question = question.strip()
         if not question:
             raise ValueError("Supply a non-empty question.")
-        index_path = self.index_path
-        try:
-            index = json.loads(index_path.read_text(encoding="utf-8"))
-        except FileNotFoundError as error:
-            raise RuntimeError("Index missing. Run the index command first.") from error
-        except json.JSONDecodeError as error:
-            raise RuntimeError("Could not read the index. Rebuild it with the index command.") from error
-        if index.get("version") != INDEX_VERSION or index.get("model") != self.embedding_model:
-            raise RuntimeError("Index format or embedding model changed. Rebuild the index.")
-        query = self._embed(f"task: question answering | query: {question}")
-        chunks = index["chunks"]
-        if any(len(chunk["vector"]) != len(query) for chunk in chunks):
-            raise RuntimeError("Embedding dimensions changed. Rebuild the index.")
-        ranked = sorted(chunks, key=lambda chunk: math.fsum(
-            left * right for left, right in zip(query, chunk["vector"], strict=True)
-        ), reverse=True)
+        ranked = self.store.search(
+            lambda: self._embed(f"task: question answering | query: {question}"),
+            self.top_k,
+        )
         return [
-            {**{key: chunk[key] for key in ("file", "start", "end", "text")}, "id": f"S{number}"}
-            for number, chunk in enumerate(ranked[:self.top_k], 1)
+            {**chunk, "id": f"S{number}"}
+            for number, chunk in enumerate(ranked, 1)
         ]
 
     def ask(self, question):

@@ -4,7 +4,13 @@ A hands-on Python training project with a reusable package and CLI for asking qu
 
 ## Run it
 
-Use Python 3.10 or newer. Set `GEMINI_API_KEY` and `GROQ_API_KEY` in your environment or your local `.env` file. The CLI also accepts `GOOGLE_API_KEY` as a fallback for Gemini and `GROQ_MODEL` to override the chat model with one that supports strict structured outputs.
+Use Python 3.10 or newer. From the project root, copy [`.env.example`](.env.example) to a local `.env` file:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Open `.env` and fill in `GEMINI_API_KEY` and `GROQ_API_KEY` with your own keys. Git ignores `.env`. You can also set the keys in your shell environment. The CLI accepts `GOOGLE_API_KEY` as a fallback for Gemini and `GROQ_MODEL` to select a Groq model that supports strict structured outputs.
 
 ```powershell
 python -m venv .venv
@@ -15,11 +21,13 @@ rag-training ask "When do public tours run?"
 rag-training ask --json "What happens during a lightning alert?"
 ```
 
-From the project root you can also run `python rag.py` or `python -m rag_training` with the same arguments. Replace `docs` with your document folder. Run `index` again after editing the documents. Each successful indexing run replaces `.rag/index.json`. The index contains source text, relative filenames, line ranges, and vectors. Hidden paths and symbolic links are skipped.
+From the project root you can also run `python -m rag_training` with the same arguments. Replace `docs` with your document folder. Run `index` again after editing the documents. Each successful run replaces the active Qdrant database. The local database lives in `.rag/qdrant/` and stores source text, relative filenames, line ranges, and vectors. Hidden paths and symbolic links are skipped.
+
+If you have a JSON index from the previous version, run `rag-training migrate-index` after installing the updated dependencies. It imports `.rag/index.json` into an empty Qdrant store without calling either API. You can also pass a different JSON file as an argument.
 
 Each emitted claim has a citation ID and a verbatim quote from a retrieved passage. Citation line ranges identify the passage containing the quote. The CLI drops claims with missing or invalid citations and reports insufficient evidence when no claim survives. The quote check confirms provenance. Whether the quote supports the claim still depends on the model and can be reviewed against the displayed evidence.
 
-Indexing sends document passages to Gemini. Asking sends the question to Gemini and sends the question and up to six retrieved passages, including filenames, to Groq. The local index uses a linear similarity scan and is intended for small document collections.
+Indexing sends document passages to Gemini. Asking sends the question to Gemini and sends the question and up to six retrieved passages, including filenames, to Groq. Qdrant runs in the Python process with no server or database account. Its embedded mode is intended for small local collections and supports one process accessing the store at a time.
 
 ## Use from Python
 
@@ -28,7 +36,7 @@ from dotenv import load_dotenv
 from rag_training import RAGPipeline
 
 load_dotenv()
-rag = RAGPipeline(index_path=".rag/index.json", top_k=6)
+rag = RAGPipeline(index_path=".rag/qdrant", top_k=6)
 rag.index("docs")  # Run once per document update.
 claims = rag.ask("When do public tours run?")
 for claim in claims:
