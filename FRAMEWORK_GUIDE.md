@@ -15,7 +15,7 @@ python -m rag_training ask --json "How much unused PTO rolls over?"
 
 On a fresh checkout, create the environment with `python -m venv .venv`, activate it, and run `python -m pip install -e .`. Use Python 3.10 or newer. The editable install makes source edits available immediately and registers the `rag-training` command. `rag-training` and `python -m rag_training` accept the same arguments. If activation is unavailable, use `.\.venv\Scripts\python.exe -m rag_training`.
 
-The CLI reads `.env` from the working directory. Set `GEMINI_API_KEY` and `GROQ_API_KEY` there or in your shell environment. `GOOGLE_API_KEY` is a fallback for Gemini. The optional `GROQ_MODEL` override must support strict structured outputs. The default is `openai/gpt-oss-20b`. Existing shell variables take precedence over values from `.env`.
+The CLI reads `.env` from the working directory. On a fresh checkout, run `Copy-Item .env.example .env` in PowerShell, then fill in `GEMINI_API_KEY` and `GROQ_API_KEY` with your own keys. You can also set them in your shell environment. `GOOGLE_API_KEY` is a fallback for Gemini. The optional `GROQ_MODEL` override must support strict structured outputs. The default is `openai/gpt-oss-20b`. Existing shell variables take precedence over values from `.env`.
 
 ## Files and folders
 
@@ -25,6 +25,7 @@ The CLI reads `.env` from the working directory. Set `GEMINI_API_KEY` and `GROQ_
 - `FRAMEWORK_GUIDE.md` is this walkthrough.
 - [pyproject.toml](pyproject.toml) defines package metadata, the Python version requirement, the setuptools build, and the `rag-training` entry point. It reads the dependency list from `requirements.txt`.
 - [requirements.txt](requirements.txt) pins `python-dotenv` for local configuration, `qdrant-client` for persistent vector storage, and `portalocker` to coordinate access to the index. The provider HTTP calls use Python's standard library.
+- [`.env.example`](.env.example) is the template for your local API configuration.
 - `.env` holds local API keys and optional model settings. Keep its contents private.
 - [.gitignore](.gitignore) excludes local secrets, the index and runtime, virtual environments, Python caches, and packaging output.
 
@@ -33,7 +34,7 @@ The CLI reads `.env` from the working directory. Set `GEMINI_API_KEY` and `GROQ_
 - [rag_training/](rag_training/) contains the importable Python framework.
 - [`__init__.py`](rag_training/__init__.py) exposes `RAGPipeline` through `from rag_training import RAGPipeline`.
 - [`__main__.py`](rag_training/__main__.py) runs the CLI when you type `python -m rag_training`.
-- [`cli.py`](rag_training/cli.py) parses the `index` and `ask` commands, loads `.env`, calls the pipeline, and prints either a readable answer or JSON. It reports operational errors to standard error.
+- [`cli.py`](rag_training/cli.py) handles `index`, `migrate-index`, and `ask`. It loads `.env`, calls the pipeline, and prints citations or JSON for questions. It reports operational errors to standard error.
 - [`pipeline.py`](rag_training/pipeline.py) defines `RAGPipeline`. It discovers and splits documents, normalizes embeddings, delegates storage and retrieval, and validates claims against their cited text.
 - [`store.py`](rag_training/store.py) opens Qdrant in local mode, writes passage vectors and source metadata, and retrieves the closest passages by cosine similarity.
 - [`providers.py`](rag_training/providers.py) implements the Gemini and Groq requests. It defines the generation prompt and JSON schema, checks Gemini's vector response, parses Groq's output, and reports HTTP errors. For a Groq 400 it can show diagnostic identifiers such as the error code or parameter when provided.

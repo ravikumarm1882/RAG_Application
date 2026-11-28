@@ -17,15 +17,15 @@ python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -e .
 rag-training index docs
-rag-training ask "When do public tours run?"
-rag-training ask --json "What happens during a lightning alert?"
+rag-training ask "How much does the Starter Plan cost?"
+rag-training ask --json "How much unused PTO rolls over?"
 ```
 
 From the project root you can also run `python -m rag_training` with the same arguments. Replace `docs` with your document folder. Run `index` again after editing the documents. Each successful run replaces the active Qdrant database. The local database lives in `.rag/qdrant/` and stores source text, relative filenames, line ranges, and vectors. Hidden paths and symbolic links are skipped.
 
 If you have a JSON index from the previous version, run `rag-training migrate-index` after installing the updated dependencies. It imports `.rag/index.json` into an empty Qdrant store without calling either API. You can also pass a different JSON file as an argument.
 
-Each emitted claim has a citation ID and a verbatim quote from a retrieved passage. Citation line ranges identify the passage containing the quote. The CLI drops claims with missing or invalid citations and reports insufficient evidence when no claim survives. The quote check confirms provenance. Whether the quote supports the claim still depends on the model and can be reviewed against the displayed evidence.
+By default, `ask` prints each distinct source quote with its citation ID, filename, and passage line range. Use `--json` to include the generated claims and their citations. The CLI drops claims with missing or invalid citations and reports insufficient evidence when no claim survives. The displayed quote lets you judge whether it supports the claim.
 
 Indexing sends document passages to Gemini. Asking sends the question to Gemini and sends the question and up to six retrieved passages, including filenames, to Groq. Qdrant runs in the Python process with no server or database account. Its embedded mode is intended for small local collections and supports one process accessing the store at a time.
 
@@ -38,7 +38,7 @@ from rag_training import RAGPipeline
 load_dotenv()
 rag = RAGPipeline(index_path=".rag/qdrant", top_k=6)
 rag.index("docs")  # Run once per document update.
-claims = rag.ask("When do public tours run?")
+claims = rag.ask("How much does the Starter Plan cost?")
 for claim in claims:
     print(claim["text"], claim["citations"])
 ```
