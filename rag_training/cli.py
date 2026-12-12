@@ -22,6 +22,7 @@ def main():
     commands = parser.add_subparsers(dest="command")
     index_command = commands.add_parser("index", help="Build the local document index.")
     index_command.add_argument("folder", type=Path)
+    index_command.add_argument("--rebuild", action="store_true", help="Ignore saved document vectors.")
     migrate_command = commands.add_parser("migrate-index", help="Import a previously saved JSON index.")
     migrate_command.add_argument("source", type=Path, nargs="?", default=LEGACY_INDEX_PATH)
     ask_command = commands.add_parser("ask", help="Answer a question using the indexed documents.")
@@ -55,6 +56,8 @@ def main():
                            strict_rerank=args.command == "evaluate")
         if args.command == "ask":
             options.update(context_tokens=args.context_tokens, verify=args.verify)
+        if args.command == "evaluate":
+            options["cache_size"] = 0
         pipeline = RAGPipeline(top_k=args.k if args.command == "evaluate" else 6, **options)
         if args.command == "evaluate":
             cases = load_cases(args.dataset)
@@ -69,7 +72,11 @@ def main():
             print(json.dumps(reports if args.compare_all else reports[0], indent=2))
             return 0
         if args.command == "index":
-            print(f"Indexed {pipeline.index(args.folder)} passage(s).")
+            total = pipeline.index(args.folder, rebuild=args.rebuild)
+            stats = pipeline.last_index_stats
+            print(f"Indexed {total} passage(s). Embedded {stats['embedded']}, reused {stats['reused']}.")
+            if stats["unchanged"]:
+                print("Index unchanged.")
             return 0
         if args.command == "migrate-index":
             print(f"Migrated {pipeline.migrate_index(args.source)} passage(s) to Qdrant.")

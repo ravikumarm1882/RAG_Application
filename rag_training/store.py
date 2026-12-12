@@ -2,7 +2,8 @@
 import logging
 import math
 import re
-from collections import Counter
+from collections import Counter, OrderedDict
+from copy import deepcopy
 from contextlib import contextmanager
 from shutil import rmtree
 from uuid import UUID, uuid4
@@ -74,10 +75,20 @@ def bm25_search(client, question, limit):
 class QdrantStore:
     """Persist passage vectors and citation metadata in embedded Qdrant."""
 
-    def __init__(self, path, embedding_model):
+    def __init__(self, path, embedding_model, cache_size=0):
         self.path = path
         self.embedding_model = embedding_model
         self.manifest = path / "active.json"
+        self.cache_size = cache_size
+        self._queries = OrderedDict()
+        self._results = OrderedDict()
+        self._generation = None
+
+    def _remember(self, cache, key, value):
+        if self.cache_size:
+            cache[key] = deepcopy(value)
+            if len(cache) > self.cache_size:
+                cache.popitem(last=False)
 
     def _active(self):
         try:
@@ -99,12 +110,45 @@ class QdrantStore:
         except portalocker.exceptions.LockException as error:
             raise RuntimeError("The local Qdrant index is busy. Retry when the other operation finishes.") from error
 
-    def replace(self, chunks, *, only_if_empty=False):
+    def snapshot(self, *, rebuild=False):
+        """Read one consistent generation, then release the lock before embedding."""
+        self.path.mkdir(parents=True, exist_ok=True)
+        with self._lock():
+            active = self._active()
+            if not active:
+                return None, []
+            generation = active["generation"]
+            if (rebuild or active.get("model") != self.embedding_model
+                    or active.get("version") != FORMAT_VERSION):
+                return generation, []
+            database = self.path / generation
+            if not database.is_dir():
+                return generation, []
+            client = QdrantClient(path=str(database))
+            try:
+                offset = None
+                points = []
+                while True:
+                    batch, offset = client.scroll(
+                        collection_name=COLLECTION, offset=offset, limit=BATCH_SIZE,
+                        with_payload=True, with_vectors=True,
+                    )
+                    points.extend(batch)
+                    if offset is None:
+                        return generation, points
+            finally:
+                client.close()
+
+    def replace(self, chunks, *, only_if_empty=False, expected_generation=None, unchanged=False):
         self.path.mkdir(parents=True, exist_ok=True)
         with self._lock():
             previous = self._active()
             if only_if_empty and previous:
                 raise RuntimeError("A Qdrant index already exists. Use index to rebuild it.")
+            if expected_generation and (not previous or previous["generation"] != expected_generation):
+                raise RuntimeError("Index changed during indexing. Retry with the latest generation.")
+            if unchanged:
+                return
             generation = uuid4().hex
             database = self.path / generation
             temporary = self.path / f"{generation}.tmp"
@@ -162,8 +206,25 @@ class QdrantStore:
                 raise RuntimeError(missing)
             if active.get("version") != FORMAT_VERSION or active.get("model") != self.embedding_model:
                 raise RuntimeError("Index format or embedding model changed. Rebuild the index.")
+            database = self.path / active["generation"]
+            if not database.is_dir():
+                raise RuntimeError("Qdrant index files are missing. Rebuild the index.")
+            if active["generation"] != self._generation:
+                self._queries.clear()
+                self._results.clear()
+                self._generation = active["generation"]
+            key = (question, mode, limit, include_vectors)
+            if key in self._results:
+                self._results.move_to_end(key)
+                return deepcopy(self._results[key])
             try:
-                vector = None if mode == "bm25" else embed_query()
+                vector = None
+                if mode != "bm25":
+                    if question in self._queries:
+                        self._queries.move_to_end(question)
+                        vector = self._queries[question]
+                    else:
+                        vector = embed_query()
             except (RuntimeError, OSError, ValueError) as error:
                 if mode == "dense":
                     raise
@@ -173,9 +234,8 @@ class QdrantStore:
                 vector = None
             if vector is not None and len(vector) != active.get("dimensions"):
                 raise RuntimeError("Embedding dimensions changed. Rebuild the index.")
-            database = self.path / active["generation"]
-            if not database.is_dir():
-                raise RuntimeError("Qdrant index files are missing. Rebuild the index.")
+            if vector is not None and question not in self._queries:
+                self._remember(self._queries, question, vector)
             client = QdrantClient(path=str(database))
             try:
                 dense = []
@@ -195,7 +255,11 @@ class QdrantStore:
                         with_payload=False, with_vectors=True,
                     )
                     vectors = {p.id: p.vector for p in records}
-                    return [dict(p.payload, vector=vectors[p.id]) for p in ranked]
-                return [point.payload for point in ranked]
+                    results = [dict(p.payload, vector=vectors[p.id]) for p in ranked]
+                else:
+                    results = [point.payload for point in ranked]
+                if mode == "bm25" or dense:
+                    self._remember(self._results, key, results)
+                return results
             finally:
                 client.close()

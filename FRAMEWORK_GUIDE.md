@@ -55,8 +55,10 @@ The CLI reads `.env` from the working directory. On a fresh checkout, run `Copy-
 
 1. **Discover documents.** `RAGPipeline.index("docs")` recursively finds `.md` and `.txt` files. It skips hidden paths, symbolic links, and `node_modules`.
 2. **Split them into passages.** [The chunker](rag_training/chunking.py) tracks Markdown heading paths outside fenced code blocks. It splits each section or plain text document into children of at most 1,400 characters. Children share a parent ID and one-based parent line range. They retain their own citation lines, position, content hash and document version. Multiple pieces of a long line share its line number.
-3. **Embed each passage.** The Gemini adapter sends the filename, section path and passage text to `gemini-embedding-2` and requests a 768-dimensional vector. The pipeline normalizes the vectors to unit length. The section path remains separate from the original text during quote validation.
-4. **Write the index.** Qdrant stores each vector with a payload containing its source text and location. The framework updates `active.json` after it finishes writing the replacement database. This manifest records the active database folder, embedding model, and vector dimensions. The command reports how many passages it indexed.
+3. **Reuse or embed passages.** The pipeline reads the current Qdrant generation under a lock and releases it before embedding. For a compatible model, it matches SHA-256 hashes of the complete embedding input, including filename, section path and text. Older passages without document version metadata are embedded again. The Gemini adapter requests 768-dimensional vectors for new inputs and the pipeline normalizes them to unit length.
+4. **Publish changes.** The pipeline checks the active generation again under the lock to avoid overwriting concurrent updates. Identical payloads skip the write. Otherwise it writes a complete database before atomically replacing `active.json`. This keeps the previous generation usable if embedding or writing fails. The snapshot and replacement strategy is intended for small local collections.
+
+Query embeddings and raw candidate lists use separate bounded least-recently-used caches. Candidate keys include the question, retrieval mode, requested depth and whether vectors are needed. The store checks the manifest before any cache hit. Reranking, context selection, generation and verification run independently on each request.
 
 ## How answering works
 

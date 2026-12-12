@@ -1,5 +1,6 @@
 import json
 import math
+from hashlib import sha256
 from pathlib import Path
 
 from .chunking import chunk_document
@@ -11,6 +12,13 @@ from .store import QdrantStore
 
 LEGACY_INDEX_PATH = Path(".rag/index.json")
 INDEX_PATH = Path(".rag/qdrant")
+
+
+def document_input(chunk):
+    title = chunk["file"]
+    if chunk.get("section"):
+        title += " > " + chunk["section"]
+    return f'title: {title} | text: {chunk["text"]}'
 
 
 def documents(directory):
@@ -59,7 +67,7 @@ class RAGPipeline:
         self, index_path=INDEX_PATH, *, top_k=6, embedder=gemini_embed,
         generator=groq_generate, embedding_model=None,
         reranker=None, mmr_lambda=None, candidate_k=20, strict_rerank=False,
-        context_tokens=None, verify="quotes",
+        context_tokens=None, verify="quotes", cache_size=128,
     ):
         if type(top_k) is not int or top_k < 1:
             raise ValueError("top_k must be a positive integer.")
@@ -88,7 +96,10 @@ class RAGPipeline:
         self.embedder = embedder
         self.generator = generator
         self.embedding_model = embedding_model or EMBEDDING_MODEL
-        self.store = QdrantStore(self.index_path, self.embedding_model)
+        if type(cache_size) is not int or cache_size < 0:
+            raise ValueError("cache_size must be a nonnegative integer.")
+        self.store = QdrantStore(self.index_path, self.embedding_model, cache_size)
+        self.last_index_stats = None
 
     def _embed(self, text):
         vector = list(self.embedder(text))
@@ -99,23 +110,39 @@ class RAGPipeline:
             raise ValueError("The embedder returned a vector with invalid length.")
         return [value / norm for value in vector]
 
-    def index(self, directory):
-        """Build or replace the index and return the number of passages."""
+    def index(self, directory, *, rebuild=False):
+        """Reuse unchanged embedding inputs and publish a complete generation."""
         directory = Path(directory)
+        self.last_index_stats = None
+        if not directory.is_dir():
+            raise ValueError("Supply an existing document directory.")
+        generation, previous = self.store.snapshot(rebuild=rebuild)
         chunks = []
         for path in documents(directory):
             file = path.relative_to(directory).as_posix()
             chunks.extend(chunk_document(path.read_text(encoding="utf-8-sig"), file))
         if not chunks:
             raise RuntimeError("No readable text found in Markdown or TXT files.")
+        unchanged = chunks == [p.payload for p in previous]
+        # Only reuse passages with known section-aware embedding provenance.
+        vectors = {
+            sha256(document_input(p.payload).encode()).digest(): p.vector
+            for p in previous if "document_version" in p.payload
+        }
+        embedded = 0
         for chunk in chunks:
-            title = chunk["file"]
-            if chunk["section"]:
-                title += " > " + chunk["section"]
-            chunk["vector"] = self._embed(f'title: {title} | text: {chunk["text"]}')
+            text = document_input(chunk)
+            key = sha256(text.encode()).digest()
+            if key not in vectors:
+                vectors[key] = self._embed(text)
+                embedded += 1
+            chunk["vector"] = vectors[key]
         if len({len(chunk["vector"]) for chunk in chunks}) != 1:
             raise ValueError("The embedder returned vectors of different dimensions.")
-        self.store.replace(chunks)
+        self.store.replace(chunks, expected_generation=generation,
+                           only_if_empty=generation is None, unchanged=unchanged)
+        self.last_index_stats = dict(embedded=embedded, reused=len(chunks) - embedded,
+                                     unchanged=unchanged)
         return len(chunks)
 
     def migrate_index(self, source=LEGACY_INDEX_PATH):

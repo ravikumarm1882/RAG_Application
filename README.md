@@ -21,7 +21,20 @@ rag-training ask "How much does the Starter Plan cost?"
 rag-training ask --json "How much unused PTO rolls over?"
 ```
 
-From the project root you can also run `python -m rag_training` with the same arguments. Replace `docs` with your document folder. Run `index` again after editing the documents. Each successful run replaces the active Qdrant database. The local database lives in `.rag/qdrant/` and stores source text, relative filenames, line ranges, and vectors. Hidden paths and symbolic links are skipped.
+From the project root you can also run `python -m rag_training` with the same arguments. Replace `docs` with your document folder. Run `index` again after editing the documents. The local database lives in `.rag/qdrant/` and stores source text, relative filenames, line ranges, and vectors. Hidden paths and symbolic links are skipped.
+
+## Incremental indexing and query caches
+
+```powershell
+rag-training index docs
+rag-training index docs --rebuild
+```
+
+The first command rescans the folder and reuses stored vectors for matching model, relative filename, section path and text. Unchanged runs leave the active index intact. Changes publish a complete replacement with refreshed line numbers and removed passages omitted. An empty source folder raises an error and preserves the previous index. Use the second command to ignore saved vectors and re-embed all distinct inputs.
+
+In Python, `rag.index("docs")` returns the passage count. Inspect `rag.last_index_stats` for `embedded`, `reused` and `unchanged`. Use `rag.index("docs", rebuild=True)` after changing embedding behavior under the same model name.
+
+Each pipeline holds up to 128 query embeddings and 128 candidate lists in memory. Repeated requests in the same process can reuse them. A new index generation invalidates both. Generated answers and transient embedding failures are never cached. Use `RAGPipeline(cache_size=0)` to disable in-memory caching. CLI evaluation disables these caches for comparable timings.
 
 If you have a JSON index from the previous version, run `rag-training migrate-index` after installing the updated dependencies. It imports `.rag/index.json` into an empty Qdrant store without calling either API. You can also pass a different JSON file as an argument.
 
