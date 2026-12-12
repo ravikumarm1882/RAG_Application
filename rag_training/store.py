@@ -149,7 +149,7 @@ class QdrantStore:
         finally:
             client.close()
 
-    def search(self, embed_query, limit, *, question, mode):
+    def search(self, embed_query, limit, *, question, mode, include_vectors=False):
         if mode not in RETRIEVAL_MODES:
             raise ValueError("Unknown retrieval mode.")
         depth = max(20, limit) if mode == "hybrid" else limit
@@ -188,6 +188,14 @@ class QdrantStore:
                 if mode == "hybrid" or (mode != "dense" and not dense):
                     lexical = bm25_search(client, question, depth)
                     ranked = reciprocal_rank_fusion(dense, lexical, limit) if dense else lexical
-                return [point.payload for point in ranked[:limit]]
+                ranked = ranked[:limit]
+                if include_vectors and ranked:
+                    records = client.retrieve(
+                        collection_name=COLLECTION, ids=[p.id for p in ranked],
+                        with_payload=False, with_vectors=True,
+                    )
+                    vectors = {p.id: p.vector for p in records}
+                    return [dict(p.payload, vector=vectors[p.id]) for p in ranked]
+                return [point.payload for point in ranked]
             finally:
                 client.close()

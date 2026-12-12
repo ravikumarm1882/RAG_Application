@@ -69,6 +69,14 @@ For the Starter Plan example, the app should retrieve the billing passage and ci
 
 Indexing sends passage text and filenames to Gemini. Asking sends the question to Gemini and the question plus retrieved passages to Groq. The vector database stays on disk. Embedded Qdrant is intended for small local collections and allows one process to open a given store at a time.
 
+## Optional passage ranking
+
+[Ranking](rag_training/ranking.py) runs after retrieval and before citation IDs are assigned. The store loads candidate vectors only for MMR, under the same index lock as the search. The pipeline releases that lock before running the cross-encoder. The generator receives the selected passages without vectors.
+
+The MiniLM adapter scores the question against each passage and its section path. A custom scorer accepts the question and a list of texts and returns one value in [0, 1] per text in input order. Without a scorer, relevance is the reciprocal of retrieval rank.
+
+Maximal marginal relevance (MMR) picks the most relevant passage first, then repeatedly maximizes `weight * relevance - (1 - weight) * overlap`. Overlap is the highest positive cosine similarity to previously selected passages, or zero. Ties preserve relevance order.
+
 ## Use the framework from Python
 
 ```python

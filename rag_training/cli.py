@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 
 from .evaluation import evaluate, load_cases
 from .pipeline import LEGACY_INDEX_PATH, RAGPipeline
+from .ranking import MiniLM
 from .store import RETRIEVAL_MODES
 
 
@@ -34,19 +35,31 @@ def main():
     selection.add_argument("--compare-all", action="store_true",
                            help="Evaluate all modes, including Gemini embedding calls.")
     benchmark.add_argument("--k", type=int, default=5)
+    for command in (ask_command, benchmark):
+        command.add_argument("--rerank", action="store_true", help="Use local MiniLM scoring.")
+        command.add_argument("--mmr-lambda", type=float, help="MMR relevance weight from 0 to 1.")
+        command.add_argument("--candidate-k", type=int, default=20, help="Ranking pool size.")
     args = parser.parse_args()
     if args.command is None:
         parser.print_help()
         return 0
     load_dotenv(Path(".env"))
     try:
-        pipeline = RAGPipeline(top_k=args.k if args.command == "evaluate" else 6)
+        options = {}
+        if args.command in ("ask", "evaluate"):
+            options = dict(reranker=MiniLM() if args.rerank else None,
+                           mmr_lambda=args.mmr_lambda, candidate_k=args.candidate_k,
+                           strict_rerank=args.command == "evaluate")
+        pipeline = RAGPipeline(top_k=args.k if args.command == "evaluate" else 6, **options)
         if args.command == "evaluate":
             cases = load_cases(args.dataset)
             modes = RETRIEVAL_MODES if args.compare_all else [args.mode]
             reports = []
             for mode in modes:
                 report = evaluate(cases, lambda q: pipeline.retrieve(q, mode=mode), args.k)
+                if args.rerank or args.mmr_lambda is not None:
+                    report.update(reranker="MiniLM" if args.rerank else None,
+                                  mmr_lambda=args.mmr_lambda, candidate_k=max(args.k, args.candidate_k))
                 reports.append({"mode": mode, **report})
             print(json.dumps(reports if args.compare_all else reports[0], indent=2))
             return 0

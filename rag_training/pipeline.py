@@ -4,6 +4,7 @@ from pathlib import Path
 
 from .chunking import chunk_document
 from .providers import EMBEDDING_MODEL, gemini_embed, groq_generate
+from .ranking import select_passages
 from .store import QdrantStore
 
 
@@ -56,6 +57,7 @@ class RAGPipeline:
     def __init__(
         self, index_path=INDEX_PATH, *, top_k=6, embedder=gemini_embed,
         generator=groq_generate, embedding_model=None,
+        reranker=None, mmr_lambda=None, candidate_k=20, strict_rerank=False,
     ):
         if type(top_k) is not int or top_k < 1:
             raise ValueError("top_k must be a positive integer.")
@@ -65,6 +67,16 @@ class RAGPipeline:
             raise ValueError("Set a distinct embedding_model identifier for a custom embedder.")
         self.index_path = Path(index_path)
         self.top_k = top_k
+        if type(candidate_k) is not int or candidate_k < 1:
+            raise ValueError("candidate_k must be a positive integer.")
+        if mmr_lambda is not None and not 0 <= mmr_lambda <= 1:
+            raise ValueError("mmr_lambda must be between 0 and 1.")
+        if reranker is not None and not callable(reranker):
+            raise ValueError("reranker must be callable.")
+        self.reranker = reranker
+        self.mmr_lambda = mmr_lambda
+        self.candidate_k = candidate_k
+        self.strict_rerank = strict_rerank
         self.embedder = embedder
         self.generator = generator
         self.embedding_model = embedding_model or EMBEDDING_MODEL
@@ -124,7 +136,13 @@ class RAGPipeline:
         def embed_query():
             return self._embed(f"task: question answering | query: {question}")
 
-        ranked = self.store.search(embed_query, self.top_k, question=question, mode=mode)
+        depth = self.top_k
+        if self.reranker is not None or self.mmr_lambda is not None:
+            depth = max(depth, self.candidate_k)
+        candidates = self.store.search(embed_query, depth, question=question, mode=mode,
+                                       include_vectors=self.mmr_lambda is not None)
+        ranked = select_passages(question, candidates, self.top_k, self.reranker,
+                                 self.mmr_lambda, strict=self.strict_rerank)
         return [
             {**chunk, "id": f"S{number}"}
             for number, chunk in enumerate(ranked, 1)

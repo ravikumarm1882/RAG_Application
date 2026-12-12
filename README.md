@@ -70,6 +70,30 @@ Python callers can pass `mode="hybrid"` to `rag.retrieve` or `rag.ask`. Hybrid s
 
 Comparison returns one JSON array covering BM25, dense, fallback and hybrid. It runs each mode independently and can make three Gemini requests per question. Dense mode requires a working embedding provider, so a dense failure stops comparison. Use individual modes to test recovery. No evaluation command calls Groq.
 
+## Optional reranking and diversity
+
+Install the CPU cross-encoder extra in your environment. Run from the repository root.
+
+```powershell
+python -m pip install -e ".[rerank]"
+rag-training ask "Compare Starter and Pro support" --mode hybrid --rerank --mmr-lambda 0.7
+rag-training evaluate --mode hybrid --k 2
+rag-training evaluate --mode hybrid --k 2 --rerank
+rag-training evaluate --mode hybrid --k 2 --rerank --mmr-lambda 0.7
+```
+
+Both options are off by default and work with every retrieval mode. Use a multi-passage index for comparisons. With fewer than two candidates, the scorer is skipped. FlashRank downloads `ms-marco-MiniLM-L-12-v2` into `.rag/models` on first use and scores query-passage pairs locally. First-run latency includes model setup. If scoring fails, answering logs a warning and uses retrieval ranks. Evaluation stops to avoid reporting a misleading result.
+
+Use `--candidate-k` to change the pool size (default 20, at least the requested result count). MMR uses existing Qdrant vectors and works without the extra. A weight of 1 keeps relevance order. Lower weights favor distinct passages. Try 0.7 and compare against your baseline.
+
+```python
+from rag_training import RAGPipeline
+from rag_training.ranking import MiniLM
+
+rag = RAGPipeline(top_k=4, candidate_k=20, reranker=MiniLM(), mmr_lambda=0.7)
+passages = rag.retrieve("Compare Starter and Pro support", mode="hybrid")
+```
+
 ## Evaluate retrieval
 
 From the repository root, with an index built from `docs`, run
