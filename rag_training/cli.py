@@ -27,6 +27,9 @@ def main():
     ask_command = commands.add_parser("ask", help="Answer a question using the indexed documents.")
     ask_command.add_argument("--json", action="store_true", help="Print a machine-readable answer.")
     ask_command.add_argument("question")
+    ask_command.add_argument("--context-tokens", type=int, help="Estimated total generation window.")
+    ask_command.add_argument("--verify", choices=["quotes", "numbers", "semantic"], default="quotes",
+                             help="Semantic verification adds one Groq call for surviving claims.")
     ask_command.add_argument("--mode", choices=RETRIEVAL_MODES, default="fallback")
     benchmark = commands.add_parser("evaluate", help="Measure retrieval against labeled questions.")
     benchmark.add_argument("--dataset", type=Path, default=Path("datasets/golden.jsonl"))
@@ -50,6 +53,8 @@ def main():
             options = dict(reranker=MiniLM() if args.rerank else None,
                            mmr_lambda=args.mmr_lambda, candidate_k=args.candidate_k,
                            strict_rerank=args.command == "evaluate")
+        if args.command == "ask":
+            options.update(context_tokens=args.context_tokens, verify=args.verify)
         pipeline = RAGPipeline(top_k=args.k if args.command == "evaluate" else 6, **options)
         if args.command == "evaluate":
             cases = load_cases(args.dataset)

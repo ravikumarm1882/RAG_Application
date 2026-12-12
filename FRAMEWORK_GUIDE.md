@@ -69,6 +69,12 @@ For the Starter Plan example, the app should retrieve the billing passage and ci
 
 Indexing sends passage text and filenames to Gemini. Asking sends the question to Gemini and the question plus retrieved passages to Groq. The vector database stays on disk. Embedded Qdrant is intended for small local collections and allows one process to open a given store at a time.
 
+## Generation safeguards
+
+With `context_tokens` set, [context selection](rag_training/grounding.py) runs after retrieval and before generation. It keeps original passage IDs even when a higher-ranked passage is skipped. Only selected evidence is eligible for citation validation.
+
+After exact quote validation, `verify="numbers"` checks each claim's quantities against its own quotes. For example, a claim of 10 rollover days fails when the quote allows 5 days. With `verify="semantic"`, a second structured Groq request checks support, contradictions and insufficient evidence. The pipeline matches verdicts by claim index, rejects malformed responses and retains only supported claims. An empty result skips subsequent model calls.
+
 ## Optional passage ranking
 
 [Ranking](rag_training/ranking.py) runs after retrieval and before citation IDs are assigned. The store loads candidate vectors only for MMR, under the same index lock as the search. The pipeline releases that lock before running the cross-encoder. The generator receives the selected passages without vectors.

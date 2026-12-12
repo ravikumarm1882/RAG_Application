@@ -3,7 +3,8 @@ import math
 from pathlib import Path
 
 from .chunking import chunk_document
-from .providers import EMBEDDING_MODEL, gemini_embed, groq_generate
+from .grounding import fit_context, quantities_supported
+from .providers import EMBEDDING_MODEL, gemini_embed, groq_generate, groq_verify
 from .ranking import select_passages
 from .store import QdrantStore
 
@@ -58,6 +59,7 @@ class RAGPipeline:
         self, index_path=INDEX_PATH, *, top_k=6, embedder=gemini_embed,
         generator=groq_generate, embedding_model=None,
         reranker=None, mmr_lambda=None, candidate_k=20, strict_rerank=False,
+        context_tokens=None, verify="quotes",
     ):
         if type(top_k) is not int or top_k < 1:
             raise ValueError("top_k must be a positive integer.")
@@ -67,6 +69,12 @@ class RAGPipeline:
             raise ValueError("Set a distinct embedding_model identifier for a custom embedder.")
         self.index_path = Path(index_path)
         self.top_k = top_k
+        if context_tokens is not None and (type(context_tokens) is not int or context_tokens < 1):
+            raise ValueError("context_tokens must be a positive integer.")
+        if verify not in ("quotes", "numbers", "semantic"):
+            raise ValueError("Unknown verification mode.")
+        self.context_tokens = context_tokens
+        self.verify = verify
         if type(candidate_k) is not int or candidate_k < 1:
             raise ValueError("candidate_k must be a positive integer.")
         if mmr_lambda is not None and not 0 <= mmr_lambda <= 1:
@@ -152,7 +160,15 @@ class RAGPipeline:
         """Generate claims and keep only those with verifiable quotes."""
         question = question.strip()
         passages = self.retrieve(question, mode=mode)
+        if passages and self.context_tokens is not None:
+            passages = fit_context(question, passages, self.context_tokens)
         if not passages:
             return []
         output = self.generator(question, [passage.copy() for passage in passages])
-        return validate_claims(output, passages)
+        claims = validate_claims(output, passages)
+        if self.verify != "quotes":
+            claims = [c for c in claims if quantities_supported(c)]
+        if claims and self.verify == "semantic":
+            labels = groq_verify(claims, passages)
+            claims = [c for c, label in zip(claims, labels, strict=True) if label == "supported"]
+        return claims

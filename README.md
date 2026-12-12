@@ -70,6 +70,26 @@ Python callers can pass `mode="hybrid"` to `rag.retrieve` or `rag.ask`. Hybrid s
 
 Comparison returns one JSON array covering BM25, dense, fallback and hybrid. It runs each mode independently and can make three Gemini requests per question. Dense mode requires a working embedding provider, so a dense failure stops comparison. Use individual modes to test recovery. No evaluation command calls Groq.
 
+## Context budgets and claim verification
+
+By default, answers still require exact quotes. Enable additional checks with `ask`.
+
+```powershell
+python -m pip install -e ".[context]"
+rag-training ask "How much PTO rolls over?" --mode hybrid --context-tokens 4096 --verify numbers --json
+rag-training ask "Who can work remotely?" --verify semantic --json
+```
+
+Use `RAGPipeline(context_tokens=4096, verify="numbers")` from Python. The optional window estimates the generation request with tiktoken's `o200k_base` encoding, downloaded on first use. It reserves 2,048 output tokens and 256 framing tokens, counts the prompt, schema, question and serialized evidence, and skips whole passages that do not fit. If none fit, generation is skipped. Token counts can differ by provider or model. This estimate applies only to answer generation.
+
+| Verification mode | Checks |
+|---|---|
+| `quotes` | Require valid citation IDs and verbatim quotes. |
+| `numbers` | Also check digit-based quantities and common units against cited quotes locally. |
+| `semantic` | Also send surviving claims, quotes and cited passage text to the configured Groq model in one additional request. Keep only supported verdicts. |
+
+The numeric check is conservative. It can reject conversions or miss swapped relationships, dates and numbers written as words. Semantic review uses the same model as generation and can make mistakes. Invalid or missing verdicts raise an error. Neither extra mode changes retrieval metrics.
+
 ## Optional reranking and diversity
 
 Install the CPU cross-encoder extra in your environment. Run from the repository root.
