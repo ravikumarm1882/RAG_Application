@@ -1,4 +1,8 @@
 ﻿import json
+import logging
+import math
+import re
+from collections import Counter
 from contextlib import contextmanager
 from shutil import rmtree
 from uuid import UUID, uuid4
@@ -10,7 +14,61 @@ from qdrant_client import QdrantClient, models
 COLLECTION = "passages"
 FORMAT_VERSION = 1
 PAYLOAD_FIELDS = ("file", "start", "end", "text")
+METADATA_FIELDS = ("section", "parent_id", "parent_start", "parent_end", "chunk_id",
+                   "child_index", "document_version", "content_hash")
 BATCH_SIZE = 128
+RETRIEVAL_MODES = ("bm25", "dense", "fallback", "hybrid")
+
+
+def reciprocal_rank_fusion(dense, lexical, limit):
+    """Fuse unique Qdrant points from one generation. Dense order breaks ties."""
+    scores = Counter()
+    points = {}
+    for ranking in (dense, lexical):
+        for rank, point in enumerate(ranking, 1):
+            points.setdefault(point.id, point)
+            scores[point.id] += 1 / (60 + rank)
+    return [points[key] for key, _ in scores.most_common(limit)]
+
+
+def bm25_search(client, question, limit):
+    """Score matching passages in the active local collection."""
+    terms = set(re.findall(r"\w+", question.casefold()))
+    if not terms:
+        return []
+    matches = []
+    frequencies = Counter()
+    count = total_length = 0
+    offset = None
+    while True:
+        points, offset = client.scroll(
+            collection_name=COLLECTION, offset=offset, limit=BATCH_SIZE,
+            with_payload=True, with_vectors=False,
+        )
+        for point in points:
+            tokens = re.findall(r"\w+", point.payload["text"].casefold())
+            count += 1
+            total_length += len(tokens)
+            hits = Counter(token for token in tokens if token in terms)
+            if hits:
+                frequencies.update(hits.keys())
+                matches.append((point, len(tokens), hits))
+        if offset is None:
+            break
+    if not matches:
+        return []
+
+    average = total_length / count
+    idf = {term: math.log((count + 1) / (df + 0.5)) for term, df in frequencies.items()}
+    k1, b = 1.5, 0.75
+
+    def score(match):
+        _, length, hits = match
+        penalty = k1 * (1 - b + b * length / average)
+        return sum(idf[t] * n * (k1 + 1) / (n + penalty) for t, n in hits.items())
+
+    matches.sort(key=score, reverse=True)
+    return [point for point, _, _ in matches[:limit]]
 
 
 class QdrantStore:
@@ -80,7 +138,10 @@ class QdrantStore:
                     models.PointStruct(
                         id=number,
                         vector=chunk["vector"],
-                        payload={field: chunk[field] for field in PAYLOAD_FIELDS},
+                        payload={
+                            **{field: chunk[field] for field in PAYLOAD_FIELDS},
+                            **{field: chunk[field] for field in METADATA_FIELDS if field in chunk},
+                        },
                     )
                     for number, chunk in enumerate(chunks[offset:offset + BATCH_SIZE], offset)
                 ]
@@ -88,7 +149,10 @@ class QdrantStore:
         finally:
             client.close()
 
-    def search(self, embed_query, limit):
+    def search(self, embed_query, limit, *, question, mode):
+        if mode not in RETRIEVAL_MODES:
+            raise ValueError("Unknown retrieval mode.")
+        depth = max(20, limit) if mode == "hybrid" else limit
         missing = "Index missing. Run index or migrate-index first."
         if not self.path.is_dir():
             raise RuntimeError(missing)
@@ -98,18 +162,32 @@ class QdrantStore:
                 raise RuntimeError(missing)
             if active.get("version") != FORMAT_VERSION or active.get("model") != self.embedding_model:
                 raise RuntimeError("Index format or embedding model changed. Rebuild the index.")
-            vector = embed_query()
-            if len(vector) != active.get("dimensions"):
+            try:
+                vector = None if mode == "bm25" else embed_query()
+            except (RuntimeError, OSError, ValueError) as error:
+                if mode == "dense":
+                    raise
+                logging.getLogger(__name__).warning(
+                    "Query embedding failed (%s). Using BM25.", type(error).__name__
+                )
+                vector = None
+            if vector is not None and len(vector) != active.get("dimensions"):
                 raise RuntimeError("Embedding dimensions changed. Rebuild the index.")
             database = self.path / active["generation"]
             if not database.is_dir():
                 raise RuntimeError("Qdrant index files are missing. Rebuild the index.")
             client = QdrantClient(path=str(database))
             try:
-                result = client.query_points(
-                    collection_name=COLLECTION, query=vector, limit=limit,
-                    with_payload=True, with_vectors=False,
-                )
-                return [point.payload for point in result.points]
+                dense = []
+                if vector is not None:
+                    dense = client.query_points(
+                        collection_name=COLLECTION, query=vector, limit=depth,
+                        with_payload=True, with_vectors=False,
+                    ).points
+                ranked = dense
+                if mode == "hybrid" or (mode != "dense" and not dense):
+                    lexical = bm25_search(client, question, depth)
+                    ranked = reciprocal_rank_fusion(dense, lexical, limit) if dense else lexical
+                return [point.payload for point in ranked[:limit]]
             finally:
                 client.close()

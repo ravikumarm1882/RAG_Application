@@ -106,6 +106,10 @@ def groq_generate(question, passages):
     key = os.getenv("GROQ_API_KEY")
     if not key:
         raise RuntimeError("Set GROQ_API_KEY before asking a question.")
+    passages = [
+        {key: p[key] for key in ("id", "file", "start", "end", "section", "text") if key in p}
+        for p in passages
+    ]
     data = provider_request(
         "Groq",
         "https://api.groq.com/openai/v1/chat/completions",

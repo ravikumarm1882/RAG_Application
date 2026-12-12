@@ -54,13 +54,13 @@ The CLI reads `.env` from the working directory. On a fresh checkout, run `Copy-
 ## How indexing works
 
 1. **Discover documents.** `RAGPipeline.index("docs")` recursively finds `.md` and `.txt` files. It skips hidden paths, symbolic links, and `node_modules`.
-2. **Split them into passages.** The chunker groups lines around a 1,400-character limit and splits unusually long lines. Each passage keeps the relative filename and its one-based start and end lines.
-3. **Embed each passage.** The Gemini adapter sends the filename and passage text to `gemini-embedding-2` and requests a 768-dimensional vector. An embedding is a numerical representation used to compare text by meaning. The pipeline normalizes the vectors to unit length.
+2. **Split them into passages.** [The chunker](rag_training/chunking.py) tracks Markdown heading paths outside fenced code blocks. It splits each section or plain text document into children of at most 1,400 characters. Children share a parent ID and one-based parent line range. They retain their own citation lines, position, content hash and document version. Multiple pieces of a long line share its line number.
+3. **Embed each passage.** The Gemini adapter sends the filename, section path and passage text to `gemini-embedding-2` and requests a 768-dimensional vector. The pipeline normalizes the vectors to unit length. The section path remains separate from the original text during quote validation.
 4. **Write the index.** Qdrant stores each vector with a payload containing its source text and location. The framework updates `active.json` after it finishes writing the replacement database. This manifest records the active database folder, embedding model, and vector dimensions. The command reports how many passages it indexed.
 
 ## How answering works
 
-1. **Search for evidence.** `retrieve(question)` checks index compatibility, embeds the question with Gemini, and asks Qdrant to search by cosine similarity. It returns up to `top_k` passages, six by default, and assigns question-specific IDs such as `S1` and `S2`.
+1. **Search for evidence.** The default `fallback` mode tries cosine search and uses BM25 if query embedding fails or no points return. Both `retrieve` and `ask` also accept `mode="dense"`, `mode="bm25"` or `mode="hybrid"`. Hybrid combines both rankings by Qdrant point ID using reciprocal rank fusion. The final list contains up to `top_k` passages, six by default, with question-specific IDs such as `S1` and `S2`.
 2. **Draft grounded claims.** `ask(question)` sends those passages and the question to Groq. A strict JSON schema asks for a `claims` list. Each claim contains answer text and evidence entries with a passage ID and a verbatim quote.
 3. **Check citation provenance.** The pipeline verifies every evidence entry against the retrieved passage. It drops a claim if a citation ID is unknown, a quote is missing, or the quote fails the exact substring check. The final citation includes the filename, line range of the passage, and quote.
 4. **Return the result.** The CLI prints each distinct citation with its source location and quote. With `--json`, it includes the generated claim text and citations, with `status: "answered"` when claims survive and `status: "insufficient_evidence"` when the list is empty.

@@ -2,32 +2,13 @@ import json
 import math
 from pathlib import Path
 
+from .chunking import chunk_document
 from .providers import EMBEDDING_MODEL, gemini_embed, groq_generate
 from .store import QdrantStore
 
 
 LEGACY_INDEX_PATH = Path(".rag/index.json")
 INDEX_PATH = Path(".rag/qdrant")
-CHUNK_SIZE = 1400
-
-
-def chunk_document(text, file):
-    lines = text.split("\n")
-    start = 1
-    buffer = ""
-    for number, line in enumerate(lines, 1):
-        if buffer and len(buffer) + len(line) > CHUNK_SIZE:
-            if buffer.strip():
-                yield dict(file=file, start=start, end=number - 1, text=buffer.strip())
-            buffer = ""
-            start = number
-        while len(line) > CHUNK_SIZE:
-            segment, line = line[:CHUNK_SIZE], line[CHUNK_SIZE:]
-            if segment.strip():
-                yield dict(file=file, start=number, end=number, text=segment.strip())
-        buffer += line + "\n"
-    if buffer.strip():
-        yield dict(file=file, start=start, end=len(lines), text=buffer.strip())
 
 
 def documents(directory):
@@ -108,7 +89,10 @@ class RAGPipeline:
         if not chunks:
             raise RuntimeError("No readable text found in Markdown or TXT files.")
         for chunk in chunks:
-            chunk["vector"] = self._embed(f'title: {chunk["file"]} | text: {chunk["text"]}')
+            title = chunk["file"]
+            if chunk["section"]:
+                title += " > " + chunk["section"]
+            chunk["vector"] = self._embed(f'title: {title} | text: {chunk["text"]}')
         if len({len(chunk["vector"]) for chunk in chunks}) != 1:
             raise ValueError("The embedder returned vectors of different dimensions.")
         self.store.replace(chunks)
@@ -131,23 +115,26 @@ class RAGPipeline:
         self.store.replace(chunks, only_if_empty=True)
         return len(chunks)
 
-    def retrieve(self, question):
+    def retrieve(self, question, *, mode="fallback"):
         """Return the top passages and their query-local citation IDs."""
         question = question.strip()
         if not question:
             raise ValueError("Supply a non-empty question.")
-        ranked = self.store.search(
-            lambda: self._embed(f"task: question answering | query: {question}"),
-            self.top_k,
-        )
+
+        def embed_query():
+            return self._embed(f"task: question answering | query: {question}")
+
+        ranked = self.store.search(embed_query, self.top_k, question=question, mode=mode)
         return [
             {**chunk, "id": f"S{number}"}
             for number, chunk in enumerate(ranked, 1)
         ]
 
-    def ask(self, question):
+    def ask(self, question, *, mode="fallback"):
         """Generate claims and keep only those with verifiable quotes."""
         question = question.strip()
-        passages = self.retrieve(question)
+        passages = self.retrieve(question, mode=mode)
+        if not passages:
+            return []
         output = self.generator(question, [passage.copy() for passage in passages])
         return validate_claims(output, passages)

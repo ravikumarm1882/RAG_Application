@@ -5,7 +5,9 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from .evaluation import evaluate, load_cases
 from .pipeline import LEGACY_INDEX_PATH, RAGPipeline
+from .store import RETRIEVAL_MODES
 
 
 NO_ANSWER = "I could not find enough evidence in the indexed documents."
@@ -24,13 +26,30 @@ def main():
     ask_command = commands.add_parser("ask", help="Answer a question using the indexed documents.")
     ask_command.add_argument("--json", action="store_true", help="Print a machine-readable answer.")
     ask_command.add_argument("question")
+    ask_command.add_argument("--mode", choices=RETRIEVAL_MODES, default="fallback")
+    benchmark = commands.add_parser("evaluate", help="Measure retrieval against labeled questions.")
+    benchmark.add_argument("--dataset", type=Path, default=Path("datasets/golden.jsonl"))
+    selection = benchmark.add_mutually_exclusive_group()
+    selection.add_argument("--mode", choices=RETRIEVAL_MODES, default="bm25")
+    selection.add_argument("--compare-all", action="store_true",
+                           help="Evaluate all modes, including Gemini embedding calls.")
+    benchmark.add_argument("--k", type=int, default=5)
     args = parser.parse_args()
     if args.command is None:
         parser.print_help()
         return 0
     load_dotenv(Path(".env"))
-    pipeline = RAGPipeline()
     try:
+        pipeline = RAGPipeline(top_k=args.k if args.command == "evaluate" else 6)
+        if args.command == "evaluate":
+            cases = load_cases(args.dataset)
+            modes = RETRIEVAL_MODES if args.compare_all else [args.mode]
+            reports = []
+            for mode in modes:
+                report = evaluate(cases, lambda q: pipeline.retrieve(q, mode=mode), args.k)
+                reports.append({"mode": mode, **report})
+            print(json.dumps(reports if args.compare_all else reports[0], indent=2))
+            return 0
         if args.command == "index":
             print(f"Indexed {pipeline.index(args.folder)} passage(s).")
             return 0
@@ -39,7 +58,7 @@ def main():
             return 0
         if not args.question.strip():
             ask_command.error("supply a non-empty question")
-        claims = pipeline.ask(args.question.strip())
+        claims = pipeline.ask(args.question.strip(), mode=args.mode)
         if args.json:
             status = "answered" if claims else "insufficient_evidence"
             print(json.dumps({"status": status, "claims": claims}, indent=2))

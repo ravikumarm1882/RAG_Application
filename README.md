@@ -27,6 +27,8 @@ If you have a JSON index from the previous version, run `rag-training migrate-in
 
 By default, `ask` prints each distinct source quote with its citation ID, filename, and passage line range. Use `--json` to include the generated claims and their citations. The CLI drops claims with missing or invalid citations and reports insufficient evidence when no claim survives. The displayed quote lets you judge whether it supports the claim.
 
+If query embedding fails or vector search returns no passages, BM25 scans the existing Qdrant passage text for matching words. No rebuild is needed. This scan is intended for small collections. If no words match, the pipeline skips Groq and returns no claims. Indexing still requires embeddings.
+
 Indexing sends document passages to Gemini. Asking sends the question to Gemini and sends the question and up to six retrieved passages, including filenames, to Groq. Qdrant runs in the Python process with no server or database account. Its embedded mode is intended for small local collections and supports one process accessing the store at a time.
 
 ## Use from Python
@@ -46,6 +48,43 @@ for claim in claims:
 `rag.retrieve(question)` returns passages with IDs and source locations without calling Groq. `rag.ask(question)` returns validated claims and their citations, or an empty list when none pass validation. The CLI loads `.env` automatically. Applications importing the package can set environment variables or load their own `.env` file.
 
 To integrate another provider or test offline, pass an `embedder(text)` callable that returns a numeric vector and a unique `embedding_model` identifier. The embedder receives the formatted document or query text. Use a separate `index_path` per corpus or embedding model. Pass a `generator(question, passages)` callable to customize answer generation. It must return a dictionary with a `claims` list, each claim containing `text` and an `evidence` list of `{"id": "S1", "quote": "..."}` objects.
+
+## Section-aware indexing
+
+Run `rag-training index docs` to replace a previous index with section-aware passages. This calls Gemini for each new passage. Existing indexes remain readable without new metadata.
+
+Markdown headings marked with one to six hashes define sections. A heading immediately followed by a deeper heading contributes to the heading path without creating a separate title passage. Fenced code blocks keep heading-like comments as text. Plain text files use line-based splitting.
+
+Each section is a logical parent. Retrieval returns individual children of up to 1,400 characters. Inspect `section`, `parent_id`, `parent_start`, `parent_end`, `child_index` and `chunk_id` on the results of `rag.retrieve()`. Parent ranges refer to the section's own text, excluding subsections. Parent and child IDs are scoped to a document version. Embeddings include the heading path, while quotes must match the original passage text.
+
+## Hybrid retrieval
+
+Use an existing index. The default for answering remains `fallback`.
+
+```powershell
+rag-training ask "How much unused PTO rolls over?" --mode hybrid --json
+rag-training evaluate --compare-all --k 5
+```
+
+Python callers can pass `mode="hybrid"` to `rag.retrieve` or `rag.ask`. Hybrid search collects up to 20 candidates per method (more if K exceeds 20) from the same Qdrant generation. Each method adds `1 / (60 + rank)` to a point's score, starting at rank 1. Dense order breaks ties. The pipeline assigns citation IDs after fusion and truncation. A missing embedding falls back to BM25. No lexical matches leave dense order intact. Both paths require a readable index.
+
+Comparison returns one JSON array covering BM25, dense, fallback and hybrid. It runs each mode independently and can make three Gemini requests per question. Dense mode requires a working embedding provider, so a dense failure stops comparison. Use individual modes to test recovery. No evaluation command calls Groq.
+
+## Evaluate retrieval
+
+From the repository root, with an index built from `docs`, run
+
+```powershell
+rag-training evaluate --mode bm25 --k 1
+```
+
+BM25 runs locally. Modes `dense` and `fallback` send questions to the configured embedding provider. Dense mode stops on embedding errors. Fallback mode measures the default retrieval path including any BM25 recovery. Evaluation never calls Groq.
+
+Use `--dataset datasets/golden.jsonl` to select a JSONL file. Each row contains a question, an index-relative file and the one-based source lines required as evidence. Update labels and rebuild the index when source lines change.
+
+The JSON report averages evidence line coverage and reciprocal rank of the first relevant passage over answerable questions at K. Empty line lists mark unanswerable questions. Their empty retrieval rate measures how often search returned nothing, independent of answer generation. P95 includes local index opening time.
+
+The sample policy produces four sections after reindexing. Use K of 1 or 2 to see ranking differences. A legacy one-passage index can give perfect coverage for every answerable question. See the [implementation roadmap](ROADMAP.md).
 
 ## Provider references
 

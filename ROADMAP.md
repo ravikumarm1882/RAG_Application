@@ -1,0 +1,14 @@
+# RAG implementation roadmap
+
+Review each phase after its tests pass. Keep the default CLI behavior stable while comparing new strategies.
+
+1. **Retrieval evaluation (reviewed).** Use the labeled policy questions, evidence line recall, MRR, negative empty rate and P95. Verify ranking with multiple passages in tests.
+2. **Hybrid retrieval (implemented, awaiting review).** Fuse dense and BM25 ranks using stable passage identifiers. Compare modes on a multi-passage fixture and test provider outages.
+3. **Document structure (implemented, awaiting review).** Split Markdown by section, preserve line references and parent metadata, then rerun the benchmark.
+4. **Reranking.** Compare a local cross-encoder and diversity selection against fusion for quality and latency.
+5. **Evidence checks.** Budget context, verify claim support and test unsupported numbers and contradictory evidence.
+6. **Index efficiency.** Cache embeddings by model and content hash. Test incremental edits, deletions and atomic replacement.
+7. **Reliability.** Add privacy-aware tracing, bounded retries, deadlines and circuit breakers. Test simulated failures.
+8. **Corrective retrieval.** Decompose complex queries and retry weak evidence within a fixed budget. Evaluate abstention.
+9. **Service layer.** Add an API, concurrency controls and access checks. Test isolation and load.
+10. **Graph and agent experiments.** Compare bounded multi-hop retrieval with the simpler baseline on linked documents.
