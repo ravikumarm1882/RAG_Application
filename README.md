@@ -1,6 +1,10 @@
 # DocGems
 
-DocGems answers questions about Markdown, TXT, CSV, PDF and DOCX files. Version 1.6 defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
+DocGems answers questions about Markdown, TXT, CSV, PDF and DOCX files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
+
+## Google accounts and roles (v1.7 pilot)
+
+Follow the [Google and PostgreSQL setup guide](ACCOUNTS.md) to enable invitation-only Google sign-in, profile editing and administrative APIs. Existing development, API key and password configurations remain available. The new mode keeps personal indexes separate from the development library.
 
 ## Private setup
 

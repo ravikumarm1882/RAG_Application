@@ -1,0 +1,111 @@
+"""PostgreSQL account boundary. The browser never receives database credentials."""
+import secrets
+from contextlib import contextmanager
+from hashlib import sha256
+
+import psycopg
+from fastapi import HTTPException
+from psycopg.rows import dict_row
+
+FIELDS = "p.id, p.email, p.display_name, p.role, p.active, p.created_at, p.last_login"
+
+
+def digest(token):
+    return sha256(token.encode()).hexdigest()
+
+
+def audit(db, actor, target, action, allowed=True):
+    db.execute("INSERT INTO docgems.audit_logs(actor,target,action,outcome) VALUES (%s,%s,%s,%s)",
+               (actor, target, action, "allowed" if allowed else "denied"))
+
+
+class Accounts:
+    def __init__(self, dsn, invited, bootstrap):
+        self.dsn = dsn
+        self.invited = invited
+        self.bootstrap = bootstrap
+
+    @contextmanager
+    def connection(self):
+        try:
+            with psycopg.connect(self.dsn, row_factory=dict_row, connect_timeout=5,
+                                 prepare_threshold=None) as db:
+                yield db
+        except psycopg.Error:
+            raise HTTPException(503, "Account database unavailable.") from None
+
+    def sign_in(self, uid, email, lifetime):
+        if email not in self.invited:
+            raise HTTPException(403, "Invitation required.")
+        token = secrets.token_urlsafe(32)
+        with self.connection() as db:
+            db.execute("INSERT INTO docgems.profiles(id,email,display_name) VALUES (%s,%s,%s) "
+                       "ON CONFLICT (id) DO NOTHING", (uid, email, email.split("@")[0][:80]))
+            user = db.execute("SELECT active,role FROM docgems.profiles WHERE id=%s FOR UPDATE",
+                              (uid,)).fetchone()
+            audit(db, uid, uid, "login", user["active"])
+            if user["active"]:
+                if uid == self.bootstrap and user["role"] != "super_admin":
+                    db.execute("UPDATE docgems.profiles SET role='super_admin' WHERE id=%s", (uid,))
+                    audit(db, uid, uid, "bootstrap_super_admin")
+                db.execute("UPDATE docgems.profiles SET email=%s,last_login=now() WHERE id=%s", (email, uid))
+                db.execute("DELETE FROM docgems.sessions WHERE expires_at<=now() OR digest IN "
+                           "(SELECT digest FROM docgems.sessions WHERE user_id=%s "
+                           "ORDER BY created_at DESC OFFSET 2)", (uid,))
+                db.execute("INSERT INTO docgems.sessions(digest,user_id,expires_at) "
+                           "VALUES (%s,%s,now()+%s * interval '1 second')", (digest(token), uid, lifetime))
+                return token
+        raise HTTPException(403, "Account suspended.")
+
+    def current(self, db, token, lock=False):
+        user = db.execute(f"SELECT {FIELDS} FROM docgems.profiles p JOIN docgems.sessions s "
+                          "ON p.id=s.user_id WHERE s.digest=%s AND s.expires_at>now() AND p.active"
+                          + (" FOR UPDATE OF p" if lock else ""), (digest(token),)).fetchone()
+        if not user or user["email"] not in self.invited:
+            raise HTTPException(401, "Sign in with an invited Google account.")
+        return user
+
+    def profile(self, token, name=None):
+        if not token:
+            raise HTTPException(401, "Sign in first.")
+        with self.connection() as db:
+            user = self.current(db, token, lock=name is not None)
+            if name is not None:
+                db.execute("UPDATE docgems.profiles SET display_name=%s WHERE id=%s", (name, user["id"]))
+                user["display_name"] = name
+            return user
+
+    def logout(self, token):
+        with self.connection() as db:
+            row = db.execute("DELETE FROM docgems.sessions WHERE digest=%s RETURNING user_id",
+                             (digest(token),)).fetchone()
+            if row:
+                audit(db, row["user_id"], row["user_id"], "logout")
+
+    def manage(self, token, target, *, role=None, active=None):
+        with self.connection() as db:
+            # Serialize privileged edits, including checks against simultaneous demotions.
+            db.execute("SELECT pg_advisory_xact_lock(173701)")
+            actor = self.current(db, token, lock=True)
+            row = db.execute("SELECT role FROM docgems.profiles WHERE id=%s FOR UPDATE",
+                             (target,)).fetchone()
+            action = "role:" + role if role else ("activate" if active else "suspend")
+            allowed = bool(row and actor["id"] != target and (
+                actor["role"] == "super_admin" or
+                (actor["role"] == "admin" and row["role"] == "user" and role is None)))
+            audit(db, actor["id"], target, action, allowed)
+            if allowed:
+                db.execute("UPDATE docgems.profiles SET role=COALESCE(%s,role), "
+                           "active=COALESCE(%s,active) WHERE id=%s", (role, active, target))
+                db.execute("DELETE FROM docgems.sessions WHERE user_id=%s", (target,))
+                return {"updated": True}
+        raise HTTPException(403, "Account action denied.")
+
+    def report(self, token, log, offset):
+        with self.connection() as db:
+            actor = self.current(db, token)
+            if actor["role"] == "user":
+                raise HTTPException(403, "Administrator required.")
+            sql = ("SELECT id,occurred_at,actor,target,action,outcome FROM docgems.audit_logs ORDER BY id DESC"
+                   if log else f"SELECT {FIELDS} FROM docgems.profiles p ORDER BY p.created_at,p.id")
+            return db.execute(sql + " LIMIT 50 OFFSET %s", (offset,)).fetchall()

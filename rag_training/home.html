@@ -158,6 +158,13 @@ section.wrap{padding:45px 0}
 #results summary:hover{text-decoration:underline}
 #ai-label{display:inline-block;margin:12px 0 0;padding:4px 11px;font-size:13px;font-weight:600;border-radius:15px;color:#075b4e;background:#e3f7ef}
 body:not([data-privacy="private"]) #ai-label{background:#fff0cf;color:#744311}
+#account{max-width:760px;padding:24px;margin:32px auto;border:1px solid var(--line);border-radius:18px;background:white}
+#account h2{font-size:26px;margin:0}
+#account p{margin:12px 0;overflow-wrap:anywhere}
+#account .flex{gap:14px;flex-wrap:wrap}
+#account label{flex:1;min-width:180px}
+#account .btn{align-self:end}
+#signinMessage{font-size:15px;color:var(--mint);margin-top:12px}
 </style>
 </head>
 <body id="top" data-privacy="private" data-mode="development" data-session="no">
@@ -184,8 +191,11 @@ body:not([data-privacy="private"]) #ai-label{background:#fff0cf;color:#744311}
 <p>Ask questions across your PDFs, notes, and reports—and get exact answers pulled straight from your own documents in seconds.</p>
 <div class="flex actions">
 <button class="btn primary" id="manage" hidden aria-controls="library">Upload Your First Doc <svg class="icon"><use href="#arrow"/></svg></button>
+<a class="btn primary" id="google" hidden href="/auth/google">Sign in with Google</a>
+<a class="btn outline" id="profileLink" hidden href="#account">My profile</a>
 <button class="btn outline" id="open" aria-controls="chat-panel" aria-expanded="false"><svg class="icon"><use href="#chat"/></svg>Chat with my docs</button>
 </div>
+<p id="signinMessage" role="status" hidden></p>
 <p class="reassure" hidden id="privacy">No credit card required • Your files stay private</p>
 </div>
 <svg class="art" viewBox="0 0 610 448" role="img" aria-labelledby="arttitle" xmlns="http://www.w3.org/2000/svg">
@@ -251,6 +261,16 @@ body:not([data-privacy="private"]) #ai-label{background:#fff0cf;color:#744311}
 </svg>
 </div></div></div>
 <main>
+<section class="wrap" id="account" hidden aria-labelledby="accountTitle">
+<div class="flex between"><h2 id="accountTitle">My profile</h2><button class="link" id="googleLogout">Sign out</button></div>
+<p id="identity"></p>
+<form class="flex" id="profileForm">
+<label>Display name<input id="displayName" maxlength="80" required></label>
+<button type="submit" class="btn primary">Save changes</button>
+</form>
+<p class="hint" role="status" id="profileStatus"></p>
+<p class="hint" id="personalIndex">Checking your personal index...</p>
+</section>
 <section class="wrap" id="library" hidden aria-labelledby="libraryTitle">
 <div class="flex between"><h2 id="libraryTitle">Manage documents</h2><button class="link" id="hideLibrary">Close</button></div>
 <p class="hint">Embeddings run locally. Use trusted files with selectable text.</p>
@@ -380,6 +400,50 @@ function updateAccess(signedIn){
     signedIn?'Signed in · Search your assigned document index.':'Enter your account details to access your documents.';
 }
 updateAccess(document.body.dataset.session==='yes');
+if(mode==='supabase'){
+  const google=byId('google'), openChat=byId('open'), message=byId('signinMessage');
+  const reason=new URLSearchParams(location.search).get('signin');
+  const errors={access:'This account is not invited or is suspended.',failed:'Sign-in failed. Please try again.',unavailable:'Account service unavailable. Please try again later.'};
+  message.hidden=false;
+  message.textContent=errors[reason]||'Sign in with your invited Google account.';
+  openChat.hidden=true;
+  google.hidden=false;
+  async function accountRequest(path,body){
+    const response=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+    if(response.status===401&&body)location.replace('/');
+    if(!response.ok)throw Error('Account request failed.');
+    return response.json();
+  }
+  async function session(){
+    try{
+      const me=await accountRequest('/auth/me');
+      google.hidden=true;
+      byId('account').hidden=byId('profileLink').hidden=false;
+      byId('identity').textContent=me.email+' / '+me.role.replace('_',' ');
+      byId('displayName').value=me.display_name;
+      message.textContent='Welcome, '+me.display_name;
+      byId('accessHint').textContent='Search your personal document index.';
+      const ready=await fetch('/ready');
+      openChat.hidden=!ready.ok;
+      byId('personalIndex').textContent=ready.ok?'Your personal index is ready.':'No personal index is available yet. Shared documents are not accessible from this account.';
+    }catch{
+      if(google.hidden)byId('personalIndex').textContent='Could not check index availability.';
+    }
+  }
+  byId('profileForm').onsubmit=async event=>{
+    event.preventDefault();
+    try{
+      const me=await accountRequest('/auth/me',{display_name:byId('displayName').value.trim()});
+      message.textContent='Welcome, '+me.display_name;
+      byId('profileStatus').textContent='Profile saved.';
+    }catch{byId('profileStatus').textContent='Could not save your profile.'}
+  };
+  byId('googleLogout').onclick=async()=>{
+    try{await accountRequest('/auth/logout',{});location.replace('/')}
+    catch{byId('profileStatus').textContent='Sign out failed. Please retry.'}
+  };
+  session();
+}
 async function sessionAction(signIn){
   if(active)return;
   const request=new AbortController();
@@ -494,6 +558,7 @@ form.onsubmit=async e=>{
     const response=await fetch('/v1/'+action,{method:'POST',signal:request.signal,redirect:'error',headers,
       body:JSON.stringify({question,mode:searchMode})});
     if(active!==request)return;
+    if(response.status===401&&mode==='supabase'){location.replace('/');return}
     if(response.status===401&&mode==='production'){
       results.replaceChildren();
       updateAccess(false);statusLine.textContent='Your session expired. Please sign in again.';return;

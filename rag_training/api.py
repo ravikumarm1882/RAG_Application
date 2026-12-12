@@ -21,6 +21,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
+from .google_login import GoogleLogin, register_accounts, token
 from .auth import COOKIE, LIFETIME, Sessions
 from .pipeline import RAGPipeline
 from .local_ai import privacy_mode
@@ -38,8 +39,10 @@ def access_mode():
     fallback = "production" if os.getenv("RAG_USERS") else "api" if configured else "development"
     mode = os.getenv("APP_ENV", fallback).strip().lower()
     enabled = os.getenv("AUTH_ENABLED", "").strip().lower()
-    if mode not in ("development", "production", "api") or enabled not in ("", "true", "false"):
+    if mode not in ("development", "production", "api", "supabase") or enabled not in ("", "true", "false"):
         raise ValueError("Invalid APP_ENV or AUTH_ENABLED.")
+    if mode == "supabase" and configured:
+        raise ValueError("Supabase mode cannot share static API keys or tenant mappings.")
     if mode == "development" and (configured or enabled == "true"):
         mode = "api"
     if mode != "development" and enabled == "false":
@@ -115,17 +118,21 @@ def configured_pipelines():
 def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     """Use loopback development by default. Injected key maps always require auth."""
     mode = "api"
+    google = None
     sessions = None
     local = None
     if pipelines is None:
         load_dotenv(Path(".env"))
         mode = access_mode()
-        if mode == "development":
+        if mode == "supabase":
+            google = GoogleLogin()
+            pipelines = {}
+        elif mode == "development":
             pipelines = {}
             local = (RAGPipeline(), deque())
         else:
             pipelines = configured_pipelines()
-    if (not pipelines and not local) or any(not re.fullmatch(r"[!-~]{32,256}", key) for key in pipelines):
+    if (not pipelines and not local and not google) or any(not re.fullmatch(r"[!-~]{32,256}", key) for key in pipelines):
         raise ValueError("Configure API keys of 32 to 256 non-space ASCII characters.")
     if len({p.index_path.resolve() for p in pipelines.values()}) != len(pipelines):
         raise ValueError("Each tenant requires a separate index.")
@@ -154,10 +161,14 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     async def limit_body(request, call_next):
         if local and not local_request(request):
             return JSONResponse({"detail": "Development access is local only."}, status_code=403)
+        if google and str(request.base_url).rstrip("/") != google.origin:
+            return JSONResponse({"detail": "Invalid application origin."}, status_code=403)
+        if google and request.method == "POST" and request.headers.get("origin") != google.origin:
+            return JSONResponse({"detail": "Same-origin requests only."}, status_code=403)
         if sessions and request.url.scheme != "https":
             return JSONResponse({"detail": "HTTPS required."}, status_code=403)
         uploading = local and request.url.path == "/v1/documents/upload"
-        if request.method == "POST" and (local or sessions):
+        if request.method == "POST" and (local or sessions or google):
             origin = request.headers.get("origin")
             if origin and origin != str(request.base_url).rstrip("/"):
                 return JSONResponse({"detail": "Same-origin requests only."}, status_code=403)
@@ -175,6 +186,8 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             if len(length) > len(str(limit)) or int(length) > limit:
                 return JSONResponse({"detail": "Request too large."}, status_code=413)
         response = await call_next(request)
+        if google:
+            response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -190,7 +203,15 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             history.append(now)
         return pipeline
 
+    personal = {}
+
     async def authorize(request: Request, auth: HTTPAuthorizationCredentials = Depends(bearer)):
+        if google:
+            account = await run_in_threadpool(google.accounts.profile, token(request))
+            uid = str(account["id"])
+            if uid not in personal:
+                personal[uid] = (RAGPipeline(Path(".rag/accounts") / uid), deque())
+            return rate_limited(personal[uid])
         digest = None
         if auth:
             digest = sha256(auth.credentials.encode()).digest()
@@ -225,6 +246,8 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         finally:
             admission.release()
 
+    if google:
+        register_accounts(app, google)
     if local:
         register_library(app, Path(os.getenv("RAG_DOCS_DIR", "docs")), access, execute, limits)
 

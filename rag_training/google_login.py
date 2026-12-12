@@ -1,0 +1,154 @@
+"""Server-side Google OAuth with Supabase PKCE and opaque DocGems sessions."""
+import os
+import re
+from typing import Literal
+from uuid import UUID
+
+import httpx
+from fastapi import HTTPException, Query, Request, Response
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel, ConfigDict, Field
+from supabase_auth import SyncGoTrueClient, SyncMemoryStorage
+from supabase_auth.errors import AuthError
+
+from .accounts import Accounts
+from .auth import COOKIE, LIFETIME
+
+FLOW = "__Host-docgems-pkce"
+
+
+class ProfileEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    display_name: str = Field(min_length=1, max_length=80)
+
+
+class RoleEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: Literal["user", "admin", "super_admin"]
+
+
+class StatusEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    active: bool = Field(strict=True)
+
+
+def verified_google(user):
+    email = (user.email or "").strip().lower()
+    for identity in user.identities or []:
+        data = identity.identity_data or {}
+        if (user.email_confirmed_at and user.app_metadata.get("provider") == "google"
+                and identity.provider == "google" and data.get("email_verified") is True
+                and email and str(data.get("email", "")).lower() == email
+                and str(identity.user_id) == str(user.id)):
+            return UUID(str(user.id)), email
+    raise HTTPException(403, "Verified Google identity required.")
+
+
+class GoogleLogin:
+    def __init__(self):
+        self.url = os.getenv("SUPABASE_URL", "").rstrip("/")
+        self.origin = os.getenv("DOCGEMS_ORIGIN", "").rstrip("/")
+        self.key = os.getenv("SUPABASE_PUBLISHABLE_KEY", "")
+        invited = {s.strip().lower() for s in os.getenv("DOCGEMS_INVITES", "").split(",") if s.strip()}
+        if not all(re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?", url)
+                   for url in (self.origin, self.url)):
+            raise ValueError("Configure HTTPS origins for DOCGEMS_ORIGIN and SUPABASE_URL.")
+        dsn = os.getenv("DATABASE_URL")
+        if not self.key or not dsn or not invited:
+            raise ValueError("Configure SUPABASE_PUBLISHABLE_KEY, DATABASE_URL and DOCGEMS_INVITES.")
+        admin = os.getenv("DOCGEMS_BOOTSTRAP_ID")
+        self.accounts = Accounts(dsn, invited, UUID(admin) if admin else None)
+
+    def client(self, storage):
+        return SyncGoTrueClient(url=self.url + "/auth/v1", headers={"apikey": self.key},
+                                flow_type="pkce", storage=storage, storage_key="docgems",
+                                persist_session=False, auto_refresh_token=False)
+
+    def start(self):
+        storage = SyncMemoryStorage()
+        client = self.client(storage)
+        try:
+            url = client.sign_in_with_oauth({"provider": "google", "options": {
+                "redirect_to": self.origin + "/auth/callback", "scopes": "openid email profile"
+            }}).url
+            verifier = storage.get_item("docgems-code-verifier")
+            if not verifier:
+                raise HTTPException(503, "Could not start sign-in.")
+            response = RedirectResponse(url, status_code=303)
+            response.set_cookie(FLOW, verifier, max_age=300, secure=True, httponly=True, samesite="lax")
+            return response
+        finally:
+            client.close()
+
+    def exchange(self, code, verifier):
+        client = self.client(SyncMemoryStorage())
+        try:
+            result = client.exchange_code_for_session({"auth_code": code, "code_verifier": verifier})
+            if not result.session or not result.user:
+                raise HTTPException(401, "Invalid sign-in.")
+            uid, email = verified_google(result.user)
+            lifetime = min(LIFETIME, int(result.session.expires_in or 0))
+            if lifetime <= 0:
+                raise HTTPException(401, "Expired sign-in.")
+            return self.accounts.sign_in(uid, email, lifetime), lifetime
+        finally:
+            client.close()
+
+
+def token(request):
+    return request.cookies.get(COOKIE, "")
+
+
+def register_accounts(app, google):
+    accounts = google.accounts
+
+    @app.get("/auth/google", include_in_schema=False)
+    def start():
+        return google.start()
+
+    @app.get("/auth/callback", include_in_schema=False)
+    def callback(request: Request, code: str = ""):
+        verifier = request.cookies.get(FLOW)
+        response = RedirectResponse("/", status_code=303)
+        response.delete_cookie(FLOW, secure=True, httponly=True, samesite="lax")
+        try:
+            if not verifier or not code or len(code) > 2048:
+                raise HTTPException(401, "Restart sign-in.")
+            session, lifetime = google.exchange(code, verifier)
+            response.set_cookie(COOKIE, session, max_age=lifetime, secure=True,
+                                httponly=True, samesite="lax")
+        except (AuthError, httpx.HTTPError, ValueError, HTTPException) as exc:
+            status = getattr(exc, "status_code", None)
+            reason = {403: "access", 503: "unavailable"}.get(status, "failed")
+            response.headers["location"] = "/?signin=" + reason
+        return response
+
+    @app.post("/auth/logout")
+    def logout(request: Request, response: Response):
+        accounts.logout(token(request))
+        response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="lax")
+        return {"signed_in": False}
+
+    @app.get("/auth/me")
+    def profile(request: Request):
+        return accounts.profile(token(request))
+
+    @app.post("/auth/me")
+    def edit(request: Request, change: ProfileEdit):
+        return accounts.profile(token(request), change.display_name)
+
+    @app.get("/admin/users")
+    def users(request: Request, offset: int = Query(0, ge=0)):
+        return accounts.report(token(request), False, offset)
+
+    @app.get("/admin/audit")
+    def history(request: Request, offset: int = Query(0, ge=0)):
+        return accounts.report(token(request), True, offset)
+
+    @app.post("/admin/users/{uid}/role")
+    def role(request: Request, uid: UUID, change: RoleEdit):
+        return accounts.manage(token(request), uid, role=change.role)
+
+    @app.post("/admin/users/{uid}/status")
+    def status(request: Request, uid: UUID, change: StatusEdit):
+        return accounts.manage(token(request), uid, active=change.active)
