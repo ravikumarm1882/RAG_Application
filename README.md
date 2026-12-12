@@ -46,7 +46,9 @@ $env:RAG_API_KEY = python -c "import secrets; print(secrets.token_urlsafe(32))"
 python -m uvicorn rag_training.api:create_app --factory --host 127.0.0.1 --port 8000 --workers 1
 ```
 
-Open [interactive API documentation](http://127.0.0.1:8000/docs). To call the service from a second shell, first configure the same key securely in both shells or use the ignored local `.env` file for the server. The generated variable above exists only in the first shell. Use a separate secret from your provider keys.
+Open the [home page](http://127.0.0.1:8000/) to explore three sample questions and their source passages. Select **Search my docs** to use your RAG Training key with the running server. Matching passages uses BM25. Answer with citations also sends the question and matching text to Groq. Closing the dialog clears the key and results. The public examples are static and do not read your index or evaluation reports.
+
+The [interactive API documentation](http://127.0.0.1:8000/docs) lists the REST endpoints. To call the service from a second shell, first configure the same key securely in both shells or use the ignored local `.env` file for the server. The generated variable above exists only in the first shell. Use a separate secret from your provider keys.
 
 ```powershell
 $headers = @{ Authorization = "Bearer $env:RAG_API_KEY" }
@@ -56,6 +58,7 @@ Invoke-RestMethod http://127.0.0.1:8000/v1/retrieve -Method Post -Headers $heade
 
 | Endpoint | Access | Result |
 |---|---|---|
+| GET / | Public | Home page and interactive sample questions |
 | GET /health | Public | Process liveness |
 | GET /ready | Bearer | Checks the caller's local index, independent of provider availability |
 | POST /v1/retrieve | Bearer | Ranked passages with citation IDs, text and locations |

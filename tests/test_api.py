@@ -43,6 +43,18 @@ class ApiTests(unittest.TestCase):
         self.rag = self.pipelines[KEY_A]
         self.client = TestClient(create_app(self.pipelines))
 
+    def test_public_homepage_is_separate_from_tenant_data(self):
+        page = self.client.get("/")
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("text/html", page.headers["content-type"])
+        self.assertIn("frame-ancestors 'none'", page.headers["content-security-policy"])
+        self.assertIn("Ask your documents.", page.text)
+        self.assertIn('href="/docs"', page.text)
+        for secret in (KEY_A, KEY_B, "alpha policy", "bravo policy"):
+            self.assertNotIn(secret, page.text)
+        self.assertNotIn("/", self.client.get("/openapi.json").json()["paths"])
+        self.assertEqual(self.client.post("/v1/retrieve", json=BODY).status_code, 401)
+
     def test_auth_docs_and_health(self):
         self.assertEqual(self.client.get("/health").status_code, 200)
         self.assertEqual(self.client.get("/ready").status_code, 401)

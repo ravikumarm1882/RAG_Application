@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Search Markdown and text files, trace answers to exact source lines, and measure how well your retrieval system works.">
+<title>RAG Training · Answers with sources</title>
+<style>
+:root{--ink:#102d33;--sea:#056d60;--mint:#83efd0;--line:#d9e3e0;--muted:#54696c;--paper:#f5f8f6}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:26px}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,sans-serif}
+h1,h2,h3,p,blockquote{margin:0}
+a{color:inherit;text-decoration:none}
+a,button{touch-action:manipulation}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #458bff;outline-offset:4px}
+.wrap{width:min(1152px,89%);margin:auto}
+.flex,.btn,.brand,nav,.tabs{display:flex;align-items:center}
+.between{justify-content:space-between}
+.dark{background:#09292e;color:#f3fbf9}
+header{border-bottom:1px solid #ffffff1f}
+header .wrap{min-height:80px}
+.brand{font-weight:680;font-size:21px;letter-spacing:-.7px;gap:11px}
+.icon{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.brand svg{width:34px;height:34px}
+nav{gap:34px;font-weight:500;color:#c9dcd9;font-size:15px}
+nav a:hover,footer a:hover{text-decoration:underline;text-underline-offset:5px}
+.btn{gap:10px;justify-content:center;padding:14px 21px;line-height:1.35;font-size:15px;border-radius:9px;font-weight:650;transition:background .18s,transform .18s}
+.btn:hover{transform:translateY(-2px)}
+.outline{border:1px solid #ffffff50}
+.outline:hover{background:#ffffff10}
+header .btn{padding:10px 16px;font-size:14px}
+.primary{background:var(--mint);color:#062d2a}
+.primary:hover{background:#aaf6de}
+.hero{background:radial-gradient(ellipse 44% 78% at 74% 52%,#154e50 0%,transparent 95%);overflow:hidden}
+.hero .wrap{display:grid;grid-template-columns:53% 47%;align-items:center;min-height:514px;padding:38px 0 48px}
+.eyebrow{display:flex;gap:10px;align-items:center;font:600 12px/1.4 ui-monospace,Consolas,monospace;letter-spacing:1.7px;color:var(--sea);text-transform:uppercase}
+.eyebrow:before{content:"";width:23px;height:2px;background:currentColor}
+.dark .eyebrow{color:var(--mint)}
+h1{font-size:clamp(46px,4.86vw,64px);letter-spacing:-.052em;line-height:1.075;margin:20px 0 22px;font-weight:680}
+h1 span{color:var(--mint)}
+.hero p{color:#c1d7d5;font-size:19px;line-height:1.6;max-width:490px}
+.actions{margin-top:32px;gap:13px;flex-wrap:wrap}
+.art{display:block;width:112%;margin-left:-4%;height:auto}
+section.wrap{padding:66px 0}
+h2{font-size:clamp(31px,3.15vw,43px);line-height:1.15;letter-spacing:-.045em;font-weight:660;margin:10px 0 0}
+h3{font-size:21px;letter-spacing:-.55px;line-height:1.35}
+.tabs{gap:5px;flex-wrap:wrap;background:#e7eeeb;padding:5px;border-radius:12px}
+.tabs button{padding:9px 16px;line-height:1.45;font-size:14px;font-weight:600;color:#536663;border-radius:8px}
+.tabs button:hover{color:var(--sea)}
+.tabs [aria-pressed=true]{background:white;color:#075d52;box-shadow:0 1px 4px #163a351c}
+.demo{display:grid;grid-template-columns:1.05fr 1fr;border-radius:18px;margin-top:28px;border:1px solid var(--line);background:white;box-shadow:0 5px 25px #1f453b06}
+.demo>div{padding:32px 36px}
+.demo .source{border-radius:0 18px 18px 0;background:#edf6f1;border-left:1px solid var(--line)}
+.label{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:650;color:var(--sea);margin-bottom:14px}
+.demo h3{margin-bottom:10px;font-size:22px}
+.demo p,blockquote{color:#435959;font-size:17px;line-height:1.65}
+blockquote{border-left:3px solid #38b390;padding-left:16px}
+.source small{display:block;margin-top:18px;color:#3d6862;font:13px ui-monospace,Consolas,monospace}
+.hint{font-size:14px;color:var(--muted);margin-top:16px}
+.white{background:white;border-block:1px solid var(--line)}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:5%;margin:37px 0 0}
+.steps article{position:relative}
+.steps article+article{border-left:1px solid var(--line);padding-left:14%}
+.steps h3{margin:17px 0 9px}
+.steps p,.evaluate p{color:var(--muted);line-height:1.7}
+.badge{display:grid;place-items:center;width:46px;height:46px;color:var(--sea);background:#dcf6eb;border-radius:12px}
+.badge .icon{width:24px;height:24px}
+.evaluate{display:grid;grid-template-columns:1fr 1fr;gap:8%;align-items:center}
+.evaluate p{margin:16px 0 20px;max-width:470px}
+.link{display:inline-flex;align-items:center;gap:7px;color:var(--sea);font-weight:650}
+.link:hover{text-decoration:underline}
+.metrics{padding:12px 25px;background:white;border:1px solid var(--line);border-radius:16px}
+.metrics p{margin:0;padding:15px 0;display:grid;grid-template-columns:36% 1fr;gap:10px;font-size:15px}
+.metrics p+p{border-top:1px solid var(--line)}
+.metrics b{color:var(--ink)}
+footer .wrap{padding:28px 0;gap:16px;flex-wrap:wrap;font-size:14px}
+footer .flex{gap:26px}
+dialog{padding:30px;width:min(530px,94%);max-height:90dvh;border:none;color:var(--ink);border-radius:18px}
+dialog::backdrop{background:#021e23b8}
+dialog h2{font-size:29px;margin:0}
+dialog .hint{margin:12px 0}
+dialog label{display:block;font-weight:600;font-size:14px;margin-top:18px}
+input,select{display:block;background:white;font-size:16px;padding:11px 13px;border:1px solid #b7cfca;border-radius:7px;width:100%;margin-top:6px;font-weight:400}
+dialog .btn{width:100%;margin-top:22px;background:#096c5d;color:white}
+button:disabled{opacity:.6;cursor:wait}
+#results{overflow-wrap:anywhere}
+#results article{margin-top:20px;border-top:1px solid var(--line);padding-top:15px}
+#results p{white-space:pre-wrap;margin-top:6px}
+#results blockquote{font-size:15px;margin:10px 0}
+#results small{color:var(--sea)}
+@media(max-width:980px){
+.actions .btn{padding:12px;font-size:14px;gap:7px}
+.hero .wrap{grid-template-columns:57% 43%;min-height:460px}
+h1{font-size:5.1vw}
+.hero p{font-size:17px;max-width:420px}
+nav{gap:20px}
+.art{width:122%;margin-left:-9%}
+.demo>div{padding:25px}
+#examples>.flex{align-items:start;flex-direction:column;gap:22px}
+.evaluate{gap:4%}
+}
+@media(max-width:760px){
+header .wrap{min-height:68px}.brand{font-size:19px}nav{display:none}
+.hero .wrap{display:flex;flex-direction:column;padding:49px 0 12px;align-items:start}
+h1{font-size:clamp(32px,8.9vw,54px);margin:15px 0 17px}
+.hero p{max-width:510px}
+.actions{margin-top:24px;gap:9px}.actions .btn{padding:12px;font-size:14px;gap:7px}
+.art{width:min(100%,435px);margin:8px auto 0}
+section.wrap{padding:45px 0}
+.steps,.evaluate,.demo{grid-template-columns:1fr;gap:0}
+.demo .source{border-left:0;border-top:1px solid var(--line);border-radius:0 0 18px 18px}
+.tabs{width:100%;gap:2px}.tabs button{flex:1;padding:9px 3px;font-size:13px}
+.steps{margin-top:23px}.steps article+article{border:0;padding:26px 0 0}
+.steps h3{margin-top:11px}.evaluate{gap:25px}
+.metrics{padding:4px 16px}.metrics p{font-size:14px}
+dialog{padding:22px}
+}
+@media(max-width:378px){
+.actions .btn{font-size:13px;gap:5px;padding:12px 8px}
+.actions .icon{width:16px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}}
+</style>
+</head>
+<body id="top">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<symbol id="logo" viewBox="0 0 36 36"><path d="M2 10 18 2l16 8-16 8z" fill="#89efd4"/><path d="M2 18l5-2.5L18 21l11-5.5 5 2.5-16 8z" fill="#47c8af"/><path d="M2 26l5-2.5L18 29l11-5.5 5 2.5-16 8z" fill="#259781"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+<symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+<symbol id="file" viewBox="0 0 24 24"><path d="M14 2H5v20h14V7zm0 0v6h5M9 12h6m-6 4h6"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="m8 12 3 3 6-6"/><circle cx="12" cy="12" r="10"/></symbol>
+<symbol id="chat" viewBox="0 0 24 24"><path d="M3 17V6q0-3 3-3h12q3 0 3 3v9q0 3-3 3H9l-6 4zM8 9h8m-8 4h5"/></symbol>
+</defs></svg>
+<div class="dark">
+<header><div class="wrap flex between">
+<a href="#top" class="brand"><svg aria-hidden="true"><use href="#logo"/></svg>RAG Training</a>
+<nav aria-label="Page sections"><a href="#examples">Examples</a><a href="#how">How it works</a><a href="#evaluation">Evaluation</a></nav>
+<a class="btn outline" href="/docs">API docs <svg class="icon"><use href="#external"/></svg></a>
+</div></header>
+<div class="hero"><div class="wrap">
+<div>
+<div class="eyebrow">Document Q&amp;A</div>
+<h1>Ask your documents.<br><span>Trace every answer.</span></h1>
+<p>Search your Markdown and text files in plain language. Get answers with exact quotes, filenames, and line numbers you can check.</p>
+<div class="flex actions">
+<a class="btn primary" href="#examples">Explore examples <svg class="icon"><use href="#arrow"/></svg></a>
+<button class="btn outline" id="open"><svg class="icon"><use href="#search"/></svg>Search my docs</button>
+</div>
+</div>
+<svg class="art" viewBox="0 0 610 448" role="img" aria-labelledby="arttitle" xmlns="http://www.w3.org/2000/svg">
+<title id="arttitle">A magnifying glass over highlighted evidence in a stack of documents</title>
+<defs>
+<pattern id="grid" width="23" height="23" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#86d6c5" opacity=".4"/></pattern>
+<radialGradient id="fade"><stop offset=".35" stop-color="white"/><stop offset="1"/></radialGradient>
+<mask id="soft"><ellipse cx="310" cy="226" rx="315" ry="247" fill="url(#fade)"/></mask>
+<linearGradient id="paper" x2="1" y2="1"><stop stop-color="#f3fff7"/><stop offset="1" stop-color="#a7dbce"/></linearGradient>
+<linearGradient id="edge"><stop stop-color="#539e95"/><stop offset=".49" stop-color="#96dfcd"/><stop offset=".5" stop-color="#4d9088"/><stop offset="1" stop-color="#1c585a"/></linearGradient>
+<linearGradient id="deep" x2="1" y2="1"><stop stop-color="#4aa499"/><stop offset="1" stop-color="#0c494b"/></linearGradient>
+<linearGradient id="rim" x2=".95" y2=".8"><stop stop-color="#f0fff9"/><stop offset=".2" stop-color="#94fbe2"/><stop offset=".52" stop-color="#39b897"/><stop offset=".82" stop-color="#97fae3"/><stop offset="1" stop-color="#379e90"/></linearGradient>
+<linearGradient id="grip" x2="0" y2="1"><stop stop-color="#4f9392"/><stop offset=".22" stop-color="#246060"/><stop offset=".65" stop-color="#0b343d"/><stop offset="1" stop-color="#051d23"/></linearGradient>
+<linearGradient id="glass" x2="1" y2=".45"><stop stop-color="#fcfffc"/><stop offset="1" stop-color="#b0e7d9"/></linearGradient>
+<filter id="shadow" x="-50%" y="-50%" width="220%" height="230%"><feDropShadow dx="0" dy="16" stdDeviation="13" flood-color="#001d24" flood-opacity=".55"/></filter>
+<filter id="glow" x="-150%" y="-150%" width="400%" height="400%"><feGaussianBlur stdDeviation="5"/></filter>
+<g id="page">
+<path d="M73 199v10q0 5 9 10l203 117q10 6 20 0l205-118q8-5 8-10v-10" fill="url(#edge)" stroke="#88dbca" stroke-width="1.4"/>
+<path d="M82 190 283 74q12-7 24 0l202 116q18 10 0 20L307 327q-12 7-24 0L82 210q-18-10 0-20Z" stroke="#c1f6e9" stroke-width="1.5"/>
+</g>
+<g id="pin"><circle r="12" fill="#6dffda" opacity=".44" filter="url(#glow)"/><circle r="7" fill="#144544" stroke="#86eccf"/><circle r="3" fill="#a0ffe5"/></g>
+<clipPath id="inside"><circle cx="361" cy="189" r="80"/></clipPath>
+</defs>
+<rect width="610" height="448" fill="url(#grid)" mask="url(#soft)"/>
+<g fill="none" stroke="#69b8ae" stroke-width="1.25" opacity=".78" stroke-dasharray="5 5">
+<path d="M55 132 185 57 242 89M405 95 472 56l88 50v62l-72 42M147 328l-61 35-54-31v-68l68-40M378 363l78 45 95-55v-63"/>
+</g>
+<use href="#pin" x="55" y="132"/><use href="#pin" x="185" y="57"/><use href="#pin" x="560" y="106"/><use href="#pin" x="32" y="264"/><use href="#pin" x="456" y="408"/>
+<g filter="url(#shadow)">
+<use href="#page" fill="#12454b" y="65"/>
+<use href="#page" fill="url(#deep)" y="35"/>
+<use href="#page" fill="url(#paper)"/>
+</g>
+<g transform="matrix(.866 .5 -.866 .5 295 71)">
+<rect x="25" y="28" width="35" height="33" rx="5" fill="#267e75"/>
+<path d="M34 39h17m-17 6h17m-17 6h10" stroke="#c4fff0" stroke-width="3"/>
+<g fill="#397c78"><rect x="71" y="30" width="105" height="12" rx="4"/><rect x="71" y="50" width="66" height="6" rx="3" opacity=".56"/></g>
+<path d="M25 77H229" stroke="#86bfb2" stroke-width="2"/>
+<g fill="#81b4a9"><rect x="26" y="96" width="201" height="6" rx="3"/><rect x="26" y="112" width="182" height="6" rx="3"/>
+<rect x="26" y="159" width="193" height="6" rx="3"/><rect x="26" y="175" width="148" height="6" rx="3"/>
+<rect x="26" y="203" width="201" height="6" rx="3"/><rect x="26" y="219" width="132" height="6" rx="3"/></g>
+<rect x="23" y="127" width="204" height="20" rx="4" fill="#77ebba"/><rect x="27" y="134" width="185" height="6" rx="3" fill="#298b72"/>
+</g>
+<g filter="url(#shadow)">
+<g transform="translate(361 189) rotate(43)">
+<rect x="79" y="-12" width="57" height="26" rx="7" fill="url(#rim)" stroke="#164846" stroke-width="3"/>
+<rect x="113" y="-21" width="135" height="44" rx="20" fill="url(#grip)" stroke="#65aeaa" stroke-width="2"/>
+<path d="M134-20h10v42h-10Z" fill="url(#rim)"/><path d="M155-12h72" stroke="#a2e8d4" opacity=".55" stroke-width="3" stroke-linecap="round"/>
+</g>
+<circle cx="361" cy="195" r="97" fill="#0b4148" stroke="#102f32" stroke-width="3"/>
+<circle cx="361" cy="189" r="96" stroke="url(#rim)" stroke-width="8" fill="#175957"/>
+<circle cx="361" cy="189" r="82" stroke="#70ceb4" stroke-width="3" fill="url(#glass)"/>
+<g clip-path="url(#inside)">
+<g transform="translate(361 189) rotate(30)">
+<path d="M-100-54H99M-100-34H99M-100 37H99M-100 58H99" stroke="#689e96" stroke-width="7" stroke-linecap="round"/>
+<rect x="-110" y="-17" width="220" height="36" fill="#6ef3b6"/>
+<path d="M-71 0h27m12 0h55m12 0h32" stroke="#08675d" stroke-width="9" stroke-linecap="round"/>
+</g>
+<path d="M276 209Q339 137 438 153L380 85 263 129Z" fill="white" opacity=".22"/>
+<path d="M296 170a68 68 0 0 1 49-46" fill="none" stroke="white" stroke-width="6" opacity=".85" stroke-linecap="round"/>
+</g></g>
+<g fill="#b8ffdb"><path d="M475 70q2 17 17 19-15 2-17 19-2-17-17-19 15-2 17-19"/><path d="M100 280q2 13 13 15-11 2-13 15-2-13-13-15 11-2 13-15"/><path d="M506 55q1 9 9 10-8 1-9 10-1-9-9-10 8-1 9-10"/></g>
+</svg>
+</div></div></div>
+<main>
+<section class="wrap" id="examples" aria-labelledby="examples-title">
+<div class="flex between">
+<div><div class="eyebrow">Sample policy guide</div><h2 id="examples-title">See it in action</h2></div>
+<div class="tabs" role="group" aria-label="Example topic">
+<button aria-pressed="true">Time off</button><button aria-pressed="false">Billing</button><button aria-pressed="false">Support</button>
+</div></div>
+<div class="demo" aria-live="polite" aria-atomic="true">
+<div>
+<div class="label"><svg class="icon"><use href="#chat"/></svg>Example question</div>
+<h3 id="question">How much unused PTO can I carry over?</h3>
+<p id="answer">You can carry over up to 5 days of unused PTO into the first quarter of the next year.</p>
+</div>
+<div class="source">
+<div class="label"><svg class="icon"><use href="#file"/></svg>Source passage</div>
+<blockquote id="quote">Unused PTO up to 5 days rolls over into Q1 of the following calendar year.</blockquote>
+<small id="location">observatory.md · Line 10</small>
+</div>
+</div>
+<p class="hint">These examples use the bundled Acme Cloud Services guide. Choose a topic to see another question and its source.</p>
+</section>
+<div class="white">
+<section class="wrap" id="how" aria-labelledby="how-title">
+<div class="eyebrow">How it works</div><h2 id="how-title">From files to cited answers</h2>
+<div class="steps">
+<article><div class="badge"><svg class="icon"><use href="#file"/></svg></div>
+<h3>Index your files</h3><p>Point the command-line tool at a folder of Markdown or text files. It splits them into searchable passages and keeps their original line numbers.</p></article>
+<article><div class="badge"><svg class="icon"><use href="#search"/></svg></div>
+<h3>Find relevant passages</h3><p>Look up exact terms such as a plan name, search by meaning, or combine both. You can also follow links between related documents.</p></article>
+<article><div class="badge"><svg class="icon"><use href="#check"/></svg></div>
+<h3>Check the evidence</h3><p>Each answer includes quotes checked against the retrieved text. Read the source to judge whether it supports the claim. If no claims pass, the app says so.</p></article>
+</div>
+</section></div>
+<section class="wrap evaluate" id="evaluation" aria-labelledby="eval-title">
+<div><div class="eyebrow">Evaluation</div><h2 id="eval-title">Test what the system finds</h2>
+<p>Compare search methods on the same questions. The local evaluation dashboard shows which passages were missed, where answers lacked support, and how results changed over time.</p>
+<a class="link" href="https://github.com/ravikumarm1882/RAG_Application/blob/main/EVALUATION.md">Read the evaluation guide <svg class="icon"><use href="#external"/></svg></a>
+</div>
+<div class="metrics"><p><b>Recall</b><span>Did search find the evidence?</span></p>
+<p><b>Faithfulness</b><span>Do the quotes support the answer?</span></p>
+<p><b>Abstention</b><span>Did the app hold back when the files had no answer?</span></p></div>
+</section>
+</main>
+<footer class="dark"><div class="wrap flex between">
+<a class="brand" href="#top"><svg aria-hidden="true"><use href="#logo"/></svg>RAG Training</a>
+<div class="flex"><a href="https://github.com/ravikumarm1882/RAG_Application#readme">Setup guide</a><a href="/docs">API docs</a><a href="https://github.com/ravikumarm1882/RAG_Application">GitHub</a></div>
+</div></footer>
+<dialog id="searchDialog" aria-labelledby="dialog-title">
+<div class="flex between"><h2 id="dialog-title">Search my docs</h2><button type="button" aria-label="Close search" id="close"><svg class="icon" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+<p class="hint">Search the index linked to your RAG Training API key. Use the <a class="link" href="https://github.com/ravikumarm1882/RAG_Application#local-rest-api">setup guide</a> to create an index and key.</p>
+<form id="queryForm" autocomplete="off">
+<label>Search terms or question<input id="terms" required maxlength="2000" placeholder="e.g. PTO rollover" autofocus></label>
+<label>RAG Training API key<input id="key" type="password" autocomplete="off" required maxlength="256" placeholder="Enter your server key"></label>
+<label>Show<select id="kind"><option value="retrieve">Matching passages</option><option value="ask">Answer with citations</option></select></label>
+<p class="hint" id="notice">Keyword search uses the local index. No AI provider is needed for the default server.</p>
+<button type="submit" class="btn" id="submit">Search documents <svg class="icon"><use href="#arrow"/></svg></button>
+</form>
+<p class="hint" role="status" id="status"></p>
+<div id="results"></div>
+</dialog>
+<script>
+const byId=id=>document.getElementById(id);
+const samples=[
+  [byId('question').textContent,byId('answer').textContent,byId('quote').textContent,10],
+  ['When is my invoice due?','Payment is due within 15 days. Invoices are issued on the first day of each month.','Invoices are generated on the 1st of each month and are due within 15 days.',16],
+  ['How quickly does Pro support respond?','The Pro plan includes live chat and a 4-hour response time under its service agreement.','Pro Plan ($149/month) includes live chat and a 4-hour response SLA with 99.9% uptime guarantee.',20]
+];
+const topics=document.querySelectorAll('.tabs button');
+topics.forEach((button,i)=>button.onclick=()=>{
+  topics.forEach(t=>t.setAttribute('aria-pressed',String(t===button)));
+  const [question,answer,quote,line]=samples[i];
+  byId('question').textContent=question;
+  byId('answer').textContent=answer;
+  byId('quote').textContent=quote;
+  byId('location').textContent='observatory.md · Line '+line;
+});
+const dialog=byId('searchDialog'), form=byId('queryForm'), results=byId('results'), statusLine=byId('status');
+const key=byId('key'), kind=byId('kind'), terms=byId('terms'), submit=byId('submit');
+let active;
+function notice(){
+  byId('notice').textContent=kind.value==='ask'
+    ? 'This sends your question and matching passages to Groq to generate a cited answer.'
+    : 'Keyword search uses the local index. No AI provider is needed for the default server.';
+}
+kind.onchange=notice;
+if(location.protocol==='file:'){
+  document.querySelectorAll('a[href="/docs"]').forEach(a=>a.href='http://127.0.0.1:8000/docs');
+}
+byId('open').onclick=()=>{
+  if(location.protocol==='file:'){location.href='http://127.0.0.1:8000/';return}
+  dialog.showModal();
+};
+byId('close').onclick=()=>dialog.close();
+dialog.onclose=()=>{
+  active?.abort();active=null;form.reset();notice();submit.disabled=false;
+  results.replaceChildren();statusLine.textContent='';
+};
+function append(parent,tag,text){
+  const node=document.createElement(tag);
+  node.textContent=text;parent.append(node);return node;
+}
+function cite(article,source){
+  append(article,'small',source.file+' · Lines '+source.start+'–'+source.end);
+}
+form.onsubmit=async e=>{
+  e.preventDefault();
+  if(active)return;
+  const question=terms.value.trim(),token=key.value.trim(),action=kind.value;
+  results.replaceChildren();
+  if(!question||!token){statusLine.textContent='Enter a question and API key.';return}
+  const request=new AbortController();
+  active=request;submit.disabled=true;statusLine.textContent='Searching your index…';
+  try{
+    const response=await fetch('/v1/'+action,{method:'POST',signal:request.signal,redirect:'error',
+      headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+      body:JSON.stringify({question,mode:'bm25'})});
+    if(!response.ok){
+      statusLine.textContent=({401:'Check your RAG Training API key.',422:'Check your question and try again.',
+        429:'Too many requests. Please wait a minute and try again.',503:'The index or provider is unavailable. Check the server and try again.',
+        504:'The query timed out. Try again.'})[response.status]||'Search failed. Please try again.';
+      return;
+    }
+    const data=await response.json();
+    if(active!==request)return;
+    const items=action==='ask'?data.claims:data;
+    statusLine.textContent=items.length?(action==='ask'?'Answer with sources':'Matching passages · '+items.length)
+      :(action==='ask'?'No answer had enough supporting evidence.':'No matching passages. Try a different keyword.');
+    for(const item of items){
+      const article=append(results,'article','');
+      if(action==='retrieve')cite(article,item);
+      append(article,'p',item.text);
+      for(const ref of item.citations||[]){
+        append(article,'blockquote',ref.quote);cite(article,ref);
+      }
+    }
+  }catch(error){
+    if(active===request)statusLine.textContent='Could not reach the RAG Training API. Check your connection.';
+  }finally{
+    if(active===request){active=null;submit.disabled=false}
+  }
+};
+</script>
+</body>
+</html>
