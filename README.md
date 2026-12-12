@@ -36,6 +36,40 @@ The default query budget is 90 seconds per question. A provider request has up t
 
 Transient HTTP failures can trigger retries with jittered exponential backoff and Retry-After handling. Gemini transport failures can also retry. Groq transport timeouts skip replay because the first generation may already have completed. Retried requests may consume additional quota. After three consecutive exhausted transient calls, the pipeline pauses that provider for 30 seconds before allowing one recovery probe. Each provider has its own in-memory circuit for the lifetime of the pipeline. The default retrieval mode can still use BM25 during a Gemini outage.
 
+## Local REST API
+
+Build the index with the CLI first. From the project root in PowerShell, install the API extra and generate a temporary bearer key for this shell.
+
+```powershell
+python -m pip install -e ".[api]"
+$env:RAG_API_KEY = python -c "import secrets; print(secrets.token_urlsafe(32))"
+python -m uvicorn rag_training.api:create_app --factory --host 127.0.0.1 --port 8000 --workers 1
+```
+
+Open [interactive API documentation](http://127.0.0.1:8000/docs). To call the service from a second shell, first configure the same key securely in both shells or use the ignored local `.env` file for the server. The generated variable above exists only in the first shell. Use a separate secret from your provider keys.
+
+```powershell
+$headers = @{ Authorization = "Bearer $env:RAG_API_KEY" }
+$body = @{ question = "How much unused PTO rolls over?"; mode = "bm25" } | ConvertTo-Json
+Invoke-RestMethod http://127.0.0.1:8000/v1/retrieve -Method Post -Headers $headers -ContentType application/json -Body $body
+```
+
+| Endpoint | Access | Result |
+|---|---|---|
+| GET /health | Public | Process liveness |
+| GET /ready | Bearer | Checks the caller's local index, independent of provider availability |
+| POST /v1/retrieve | Bearer | Ranked passages with citation IDs, text and locations |
+| POST /v1/ask | Bearer | Validated claims and citations or insufficient evidence |
+| GET /docs, /openapi.json | Public | Interactive documentation and schema |
+
+The two POST endpoints accept a nonblank question up to 2,000 characters and an optional mode (`fallback`, `dense`, `hybrid`, `bm25`). Use JSON with Content-Length up to 32 KiB. BM25 retrieval works locally. Answer generation uses Groq. By default the service permits 60 authenticated requests per key per rolling minute, four active operations and eight queued for up to 500 ms. Respect Retry-After on rate limits (429) and overload (503).
+
+### Separate tenant indexes
+
+Use either `RAG_API_KEY` for the default index or `RAG_TENANTS` for isolated indexes. The latter is a JSON object mapping lowercase tenant names to distinct random bearer keys of 32–256 printable non-space ASCII characters. Store it in the server environment. For example, a tenant named `alpha` reads only `.rag/tenants/alpha`. Prepare that index with `rag-training index ./alpha-docs --index-path .rag/tenants/alpha`. Restart after key changes. An authenticated key can read all passages in its assigned index.
+
+Keep this service on loopback for local use. Embedded Qdrant and process-local limits require one worker. Before external deployment, provide TLS termination, shared access controls and shared throttling appropriate to the deployment. To run API tests install `python -m pip install -e ".[api,test]"` and run `python -m unittest discover -s tests`.
+
 ## Incremental indexing and query caches
 
 ```powershell

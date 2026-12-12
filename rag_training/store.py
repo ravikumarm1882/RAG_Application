@@ -200,6 +200,18 @@ class QdrantStore:
         finally:
             client.close()
 
+    def ready(self):
+        """Check local index compatibility without contacting an AI provider."""
+        if not self.path.is_dir():
+            return False
+        with self._lock():
+            active = self._search_index()
+            client = QdrantClient(path=str(self.path / active["generation"]))
+            try:
+                return client.count(collection_name=COLLECTION, exact=True).count > 0
+            finally:
+                client.close()
+
     def _search_index(self):
         active = self._active()
         if not active:

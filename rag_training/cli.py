@@ -22,6 +22,7 @@ def main():
     commands = parser.add_subparsers(dest="command")
     index_command = commands.add_parser("index", help="Build the local document index.")
     index_command.add_argument("folder", type=Path)
+    index_command.add_argument("--index-path", type=Path, help="Explicit destination for a tenant index.")
     index_command.add_argument("--rebuild", action="store_true", help="Ignore saved document vectors.")
     migrate_command = commands.add_parser("migrate-index", help="Import a previously saved JSON index.")
     migrate_command.add_argument("source", type=Path, nargs="?", default=LEGACY_INDEX_PATH)
@@ -55,6 +56,8 @@ def main():
     load_dotenv(Path(".env"))
     try:
         options = {}
+        if args.command == "index" and args.index_path is not None:
+            options["index_path"] = args.index_path
         if args.command in ("ask", "evaluate"):
             options = dict(corrective=args.corrective, reranker=MiniLM() if args.rerank else None,
                            mmr_lambda=args.mmr_lambda, candidate_k=args.candidate_k,

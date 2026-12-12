@@ -71,6 +71,12 @@ For the Starter Plan example, the app should retrieve the billing passage and ci
 
 Indexing sends passage text and filenames to Gemini. Asking sends the question to Gemini and the question plus retrieved passages to Groq. The vector database stays on disk. Embedded Qdrant is intended for small local collections and allows one process to open a given store at a time.
 
+## Service layer
+
+[The FastAPI factory](rag_training/api.py) creates a separate pipeline for each configured key. The server owns model settings, index paths and caches. Request bodies can select a retrieval mode and supply a question. Index writes remain CLI operations. The OpenAPI response schemas expose only citation fields and passage text or validated claims.
+
+An authenticated request consumes a slot in its key's sliding rate window. A bounded queue absorbs short bursts. The service sends blocking work to a thread pool so the event loop can still serve liveness checks. The default four execution slots allow up to eight additional waiters. The queue timeout is independent of the pipeline deadline. Each process maintains its own counters and registry. For Python integration use `create_app({key: pipeline}, max_concurrent=4, per_minute=60)` with a trusted pipeline and a strong random key.
+
 ## Tracing and recovery
 
 [The runtime](rag_training/runtime.py) uses a context variable to share a deadline and trace ID across nested operations. The outer operation resets the context even on failure. Stage times include nested work, so adding them together would count some work twice. The store releases its file lock before query embedding and checks the active generation again before opening Qdrant.
