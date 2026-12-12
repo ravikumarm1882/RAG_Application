@@ -4,7 +4,7 @@ import os
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from docx import Document
 from rag_training import RAGPipeline
@@ -131,6 +131,22 @@ class LibraryTests(unittest.TestCase):
                                           headers={"origin": "https://example.org"}).status_code, 403)
         with TestClient(create_app({"a" * 32: self.rag})) as remote:
             self.assertEqual(remote.get("/v1/documents").status_code, 404)
+
+    def test_csv_search_and_pdf_citation_pages(self):
+        self.assertEqual(self.upload({"plan.csv": b"city,year\nBangalore,2040"})[0], 200)
+        self.assertIn("Bangalore", self.rag.retrieve("2040", mode="bm25")[0]["text"])
+        with patch("pypdf.PdfReader") as reader:
+            reader.return_value.pages = [Mock(), Mock()]
+            reader.return_value.pages[0].extract_text.return_value = "Preface"
+            reader.return_value.pages[1].extract_text.return_value = "Mercury"
+            self.assertEqual(self.upload({"plan.pdf": b"fake"})[0], 200)
+        query = {"question": "Mercury", "mode": "bm25"}
+        result = self.client.post("/v1/retrieve", json=query).json()[0]
+        self.assertEqual((result["page"], result["text"]), (2, "Mercury"))
+        self.rag.generator = Mock(return_value={"claims": [
+            {"text": "Mercury", "evidence": [{"id": "S1", "quote": "Mercury"}]}]})
+        claim = self.client.post("/v1/ask", json=query).json()["claims"][0]
+        self.assertEqual(claim["citations"][0]["page"], 2)
 
     def test_docx(self):
         doc = Document()

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Search Markdown and text files, trace answers to exact source lines, and measure how well your retrieval system works.">
-<title>RAG Training · Answers with sources</title>
+<meta name="description" content="Ask questions across your PDFs, notes, and reports with DocGems and check the sources behind each answer.">
+<title>DocGems · Answers with sources</title>
 <style>
 [hidden]{display:none!important}
 :root{--ink:#102d33;--sea:#056d60;--mint:#83efd0;--line:#d9e3e0;--muted:#54696c;--paper:#f5f8f6}
@@ -142,12 +142,26 @@ section.wrap{padding:45px 0}
 #documents span{flex:1;overflow-wrap:anywhere}
 #documents button{color:#a12c31;font-weight:600}
 #libraryStatus{margin:12px 0;color:var(--sea);font-weight:600}
+.hero .reassure{font-size:14px;margin-top:15px;color:#bcddd5}
+#dropzone{display:grid;position:relative;justify-items:center;text-align:center;gap:7px;padding:26px 12px;border:2px dashed #81b9aa;border-radius:14px;background:#f4fbf9;cursor:pointer}
+#dropzone:is(:hover,:focus-within,.over){background:#def8ee;border-color:#086957}
+#dropzone .icon{width:31px;height:31px;color:var(--sea)}
+#dropzone strong{font-size:19px}
+#dropzone span,#selection{font-size:14px;overflow-wrap:anywhere}
+#dropzone .browse{color:var(--sea);font-weight:650;text-decoration:underline}
+#dropzone #uploads{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0}
+#documents .ready,#starters button{color:#075b4e;background:#e3f7ef;font-weight:600;padding:7px 12px;border-radius:16px;font-size:13px}
+#starters{display:flex;flex-wrap:wrap;gap:8px}
+#results:not(:empty)+form #starters{display:none}
+#starters button:hover,#documents .ready:hover{background:#c0efde}
+#results summary{cursor:pointer;color:var(--sea);font-size:14px;font-weight:600;margin-top:8px}
+#results summary:hover{text-decoration:underline}
 </style>
 </head>
 <body id="top" data-mode="development" data-session="no">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
 <defs>
-<symbol id="logo" viewBox="0 0 36 36"><path d="M2 10 18 2l16 8-16 8z" fill="#89efd4"/><path d="M2 18l5-2.5L18 21l11-5.5 5 2.5-16 8z" fill="#47c8af"/><path d="M2 26l5-2.5L18 29l11-5.5 5 2.5-16 8z" fill="#259781"/></symbol>
+<symbol id="logo" viewBox="0 0 36 36"><path fill="#62d7b9" d="M1 13 9 4h18l8 9-17 20z"/><path fill="#baffdd" d="m1 13 8-9 3 9h12l3-9 8 9zM12 13l6-9 6 9z"/><path fill="#209a85" d="M1 13h11l6 20zM24 13h11L18 33z"/></symbol>
 <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
 <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
 <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
@@ -157,20 +171,20 @@ section.wrap{padding:45px 0}
 </defs></svg>
 <div class="dark">
 <header><div class="wrap flex between">
-<a href="#top" class="brand"><svg aria-hidden="true"><use href="#logo"/></svg>RAG Training</a>
+<a href="#top" class="brand"><svg aria-hidden="true"><use href="#logo"/></svg>DocGems</a>
 <nav aria-label="Page sections"><a href="#examples">Examples</a><a href="#how">How it works</a><a href="#evaluation">Evaluation</a></nav>
 <a class="btn outline" href="/docs">API docs <svg class="icon"><use href="#external"/></svg></a>
 </div></header>
 <div class="hero"><div class="wrap">
 <div>
 <div class="eyebrow">Document Q&amp;A</div>
-<h1>Ask your documents.<br><span>Trace every answer.</span></h1>
-<p>Search your Markdown, text, PDF and Word files in plain language. Get answers with exact quotes, filenames, and line numbers you can check.</p>
+<h1>Upload your files.<br><span>Uncover the gems.</span></h1>
+<p>Ask questions across your PDFs, notes, and reports—and get exact answers pulled straight from your own documents in seconds.</p>
 <div class="flex actions">
-<a class="btn primary" href="#examples">Explore examples <svg class="icon"><use href="#arrow"/></svg></a>
+<button class="btn primary" id="manage" hidden aria-controls="library">Upload Your First Doc <svg class="icon"><use href="#arrow"/></svg></button>
 <button class="btn outline" id="open" aria-controls="chat-panel" aria-expanded="false"><svg class="icon"><use href="#chat"/></svg>Chat with my docs</button>
-<button class="btn outline" id="manage" hidden aria-controls="library">Manage documents</button>
 </div>
+<p class="reassure" hidden id="privacy">No credit card required • Original files stay on this computer</p>
 </div>
 <svg class="art" viewBox="0 0 610 448" role="img" aria-labelledby="arttitle" xmlns="http://www.w3.org/2000/svg">
 <title id="arttitle">A magnifying glass over highlighted evidence in a stack of documents</title>
@@ -237,9 +251,16 @@ section.wrap{padding:45px 0}
 <main>
 <section class="wrap" id="library" hidden aria-labelledby="libraryTitle">
 <div class="flex between"><h2 id="libraryTitle">Manage documents</h2><button class="link" id="hideLibrary">Close</button></div>
-<p class="hint">Upload Markdown, TXT, PDF or DOCX files. Indexing sends new or changed passages to Gemini. Use trusted files with selectable text.</p>
+<p class="hint">Indexing sends new or changed passages to Gemini. Use trusted files with selectable text.</p>
 <fieldset id="tools" disabled>
-<label><span id="uploadLimits">Choose files</span><input type="file" multiple accept=".txt,.md,.pdf,.docx" id="uploads"></label>
+<label id="dropzone">
+<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 15v5h18v-5"/></svg>
+<strong>Drop your documents here to start mining</strong>
+<span id="uploadLimits"></span>
+<span class="browse">Choose files</span>
+<input type="file" multiple accept=".txt,.md,.pdf,.docx,.csv" id="uploads">
+</label>
+<p id="selection" class="hint" aria-live="polite"></p>
 <div class="flex"><button id="upload" class="btn">Upload and index</button><button class="link" id="reindex">Reindex folder</button>
 <label><input type="checkbox" id="watch">Auto-index folder changes while open</label></div>
 </fieldset>
@@ -259,8 +280,13 @@ section.wrap{padding:45px 0}
 <button type="button" id="logout" class="link" hidden>Sign out</button>
 <div id="results" role="log" aria-label="Chat history" tabindex="0"></div>
 <form id="queryForm" autocomplete="off">
-<label>Search terms or question<input id="terms" required maxlength="2000" placeholder="e.g. PTO rollover"></label>
-<label id="keyLabel" hidden>RAG Training API key<input id="key" type="password" autocomplete="off" disabled maxlength="256" placeholder="Enter your server key"></label>
+<div id="starters" role="group" aria-label="Suggested questions">
+<button type="button">Summarize the key takeaways</button>
+<button type="button">Find specific dates, numbers, or clauses</button>
+<button type="button">Compare details across my uploaded files</button>
+</div>
+<label>Search terms or question<input id="terms" required maxlength="2000" placeholder="Ask a specific question about your uploaded files..."></label>
+<label id="keyLabel" hidden>DocGems API key<input id="key" type="password" autocomplete="off" disabled maxlength="256" placeholder="Enter your server key"></label>
 <label>Show<select id="kind"><option value="retrieve">Matching passages</option><option value="ask">Answer with citations</option></select></label>
 <p class="hint" id="notice">Keyword search uses the local index. No AI provider is needed for the default server.</p>
 <button type="submit" class="btn" id="submit">Send <svg class="icon"><use href="#arrow"/></svg></button>
@@ -289,14 +315,14 @@ section.wrap{padding:45px 0}
 </section>
 <div class="white">
 <section class="wrap" id="how" aria-labelledby="how-title">
-<div class="eyebrow">How it works</div><h2 id="how-title">From files to cited answers</h2>
+<div class="eyebrow">How it works</div><h2 id="how-title">Three steps to your answer</h2>
 <div class="steps">
 <article><div class="badge"><svg class="icon"><use href="#file"/></svg></div>
-<h3>Index your files</h3><p>Point the command-line tool at a folder of Markdown or text files. It splits them into searchable passages and keeps their original line numbers.</p></article>
+<h3>Drop your files</h3><p>Upload reports, contracts, manuals, or study notes in seconds.</p></article>
 <article><div class="badge"><svg class="icon"><use href="#search"/></svg></div>
-<h3>Find relevant passages</h3><p>Look up exact terms such as a plan name, search by meaning, or combine both. You can also follow links between related documents.</p></article>
+<h3>Ask in plain English</h3><p>Skip Ctrl+F and ask specific questions just like you would a researcher.</p></article>
 <article><div class="badge"><svg class="icon"><use href="#check"/></svg></div>
-<h3>Check the evidence</h3><p>Each answer includes quotes checked against the retrieved text. Read the source to judge whether it supports the claim. If no claims pass, the app says so.</p></article>
+<h3>Get exact gems</h3><p>Receive clear answers backed by clickable citations from your own pages.</p></article>
 </div>
 </section></div>
 <section class="wrap evaluate" id="evaluation" aria-labelledby="eval-title">
@@ -310,7 +336,7 @@ section.wrap{padding:45px 0}
 </section>
 </main>
 <footer class="dark"><div class="wrap flex between">
-<a class="brand" href="#top"><svg aria-hidden="true"><use href="#logo"/></svg>RAG Training</a>
+<a class="brand" href="#top"><svg aria-hidden="true"><use href="#logo"/></svg>DocGems</a>
 <div class="flex"><a href="https://github.com/ravikumarm1882/RAG_Application#readme">Setup guide</a><a href="/docs">API docs</a><a href="https://github.com/ravikumarm1882/RAG_Application">GitHub</a></div>
 </div></footer>
 
@@ -342,7 +368,7 @@ function updateAccess(signedIn){
   key.required=mode==='api';
   byId('chat-title').textContent=login.hidden?'Chat with my docs':'Sign in to chat';
   byId('accessHint').textContent=mode==='development'?'Development mode · Search your local document index.':
-    mode==='api'?'Use your RAG Training API key to search its linked index.':
+    mode==='api'?'Use your DocGems API key to search its linked index.':
     signedIn?'Signed in · Search your assigned document index.':'Enter your account details to access your documents.';
 }
 updateAccess(document.body.dataset.session==='yes');
@@ -372,12 +398,30 @@ async function sessionAction(signIn){
 }
 login.onsubmit=e=>{e.preventDefault();sessionAction(true)};
 logout.onclick=()=>sessionAction(false);
+let selectedStarter='';
+function starterQuery(){
+  return kind.value==='ask'&&selectedStarter!==''&&terms.value===selectedStarter;
+}
+terms.oninput=()=>{selectedStarter='';notice()};
 function notice(){
+  if(starterQuery()){
+    byId('notice').textContent='This starter uses Gemini for question search and sends your question and matching passages to Groq for a cited answer.';
+    return;
+  }
   byId('notice').textContent=kind.value==='ask'
     ? 'This sends your question and matching passages to Groq to generate a cited answer.'
     : 'Keyword search uses the local index. No AI provider is needed for the default server.';
 }
 kind.onchange=notice;
+for(const chip of byId('starters').children){
+  chip.onclick=()=>{
+    selectedStarter=terms.value=chip.textContent;
+    kind.value='ask';
+    notice();
+    terms.focus();
+  };
+}
+if(mode!=='development'||location.protocol==='file:')byId('open').className='btn primary';
 key.oninput=()=>{results.replaceChildren();statusLine.textContent=''};
 if(location.protocol==='file:'){
   document.querySelectorAll('a[href="/docs"]').forEach(a=>a.href='http://127.0.0.1:8000/docs');
@@ -402,7 +446,12 @@ function append(parent,tag,text){
   node.textContent=text;parent.append(node);return node;
 }
 function cite(article,source){
-  append(article,'small',source.file+' · Lines '+source.start+'–'+source.end);
+  const where=source.page?'Page '+source.page:
+    source.start===source.end?'Line '+source.start:'Lines '+source.start+'–'+source.end;
+  const detail=append(article,'details','');
+  append(detail,'summary','Found in: '+source.file+' • '+where);
+  append(detail,'blockquote',source.quote||('Indexed lines '+source.start+'–'+source.end+' in '+source.file));
+  detail.open=Boolean(source.quote);
 }
 form.onsubmit=async e=>{
   e.preventDefault();
@@ -410,7 +459,8 @@ form.onsubmit=async e=>{
   const question=terms.value.trim(),token=key.value.trim(),action=kind.value;
   statusLine.textContent='';
   if(!question){statusLine.textContent='Enter a search term or question.';return}
-  if(mode==='api'&&!token){statusLine.textContent='Enter your RAG Training API key.';return}
+  if(mode==='api'&&!token){statusLine.textContent='Enter your DocGems API key.';return}
+  const searchMode=starterQuery()?'hybrid':'bm25';
   const request=new AbortController();
   active=request;submit.disabled=true;key.readOnly=true;
   const message=append(results,'div','');
@@ -419,8 +469,8 @@ form.onsubmit=async e=>{
   append(message,'span',question);
   const reply=append(results,'div','');
   reply.className='reply';
-  const summary=append(reply,'strong','Searching your index...');
-  terms.value='';
+  const summary=append(reply,'strong','Searching your docs for exact matches...');
+  selectedStarter=terms.value='';notice();
   terms.focus({preventScroll:true});
   results.scrollTop=results.scrollHeight;
   reply.scrollIntoView({block:'nearest'});
@@ -428,14 +478,14 @@ form.onsubmit=async e=>{
     const headers={'Content-Type':'application/json'};
     if(mode==='api')headers.Authorization='Bearer '+token;
     const response=await fetch('/v1/'+action,{method:'POST',signal:request.signal,redirect:'error',headers,
-      body:JSON.stringify({question,mode:'bm25'})});
+      body:JSON.stringify({question,mode:searchMode})});
     if(active!==request)return;
     if(response.status===401&&mode==='production'){
       results.replaceChildren();
       updateAccess(false);statusLine.textContent='Your session expired. Please sign in again.';return;
     }
     if(!response.ok){
-      summary.textContent=({401:'Check your RAG Training API key.',422:'Check your question and try again.',
+      summary.textContent=({401:'Check your DocGems API key.',422:'Check your question and try again.',
         429:'Too many requests. Please wait a minute and try again.',503:'The index or provider is unavailable. Check the server and try again.',
         504:'The query timed out. Try again.'})[response.status]||'Search failed. Please try again.';
       return;
@@ -444,17 +494,17 @@ form.onsubmit=async e=>{
     if(active!==request)return;
     const items=action==='ask'?data.claims:data;
     summary.textContent=items.length?(action==='ask'?'Answer with sources':'Matching passages · '+items.length)
-      :(action==='ask'?'No answer had enough supporting evidence.':'No matching passages. Try a different keyword.');
+      :"I couldn't find a clear answer to that in your uploaded files. Try rephrasing or uploading another document.";
     for(const item of items){
       const article=append(reply,'article','');
-      if(action==='retrieve')cite(article,item);
       append(article,'p',item.text);
+      if(action==='retrieve')cite(article,item);
       for(const ref of item.citations||[]){
-        append(article,'blockquote',ref.quote);cite(article,ref);
+        cite(article,ref);
       }
     }
   }catch(error){
-    if(active===request)summary.textContent='Could not reach the RAG Training API. Check your connection.';
+    if(active===request)summary.textContent='Could not reach the DocGems API. Check your connection.';
   }finally{
     if(active===request){
       active=null;submit.disabled=false;key.readOnly=false;
@@ -493,7 +543,7 @@ if(mode==='development' && location.protocol!=='file:'){
         return stats.unchanged?'Index is up to date.':'Indexed successfully. '+stats.embedded+' new embeddings, '+stats.reused+' reused.';
       }
       const count=job.total && job.percent<95?' ('+job.done+'/'+job.total+')':'';
-      info.textContent=job.phase+count+' \u00b7 '+job.percent+'%';
+      info.textContent='Polishing your docs... indexing every detail for instant answers. '+job.phase+count+' \u00b7 '+job.percent+'%';
       await new Promise(resolve=>setTimeout(resolve,800));
     }
   }
@@ -506,7 +556,9 @@ if(mode==='development' && location.protocol!=='file:'){
   async function refresh(){
     state=await requestLibrary();
     const limits=state.limits;
-    byId('uploadLimits').textContent='Choose up to '+limits.files+' files ('+limits.file/1048576+' MiB each, '+limits.batch/1048576+' MiB total)';
+    byId('uploadLimits').textContent='Supports PDF, DOCX, TXT, and CSV • Max '+limits.file/1048576+' MB per file';
+    byId('selection').textContent=picker.files.length?selectionText():
+      'Markdown also supported • Up to '+limits.files+' files, '+limits.batch/1048576+' MB total';
     list.replaceChildren();
     const count=state.documents.filter(d=>d.chunks).length;
     byId('counts').textContent=count+' indexed document'+(count===1?'':'s')+' \u00b7 '+state.chunks+' chunks';
@@ -516,6 +568,11 @@ if(mode==='development' && location.protocol!=='file:'){
       row.className='flex between';
       append(row,'span',doc.name);
       append(row,'small',!doc.present?'Missing from folder':doc.chunks?doc.chunks+(doc.chunks===1?' chunk':' chunks'):'Not indexed');
+      if(doc.present&&doc.chunks){
+        const ready=append(row,'button','Ready — Ask anything about this file');
+        ready.className='ready';
+        ready.onclick=()=>{byId('open').click();terms.value='In '+doc.name+', ';notice();terms.focus()};
+      }
       if(doc.present){
         const remove=append(row,'button','Delete');
         remove.setAttribute('aria-label','Delete '+doc.name);
@@ -561,6 +618,21 @@ if(mode==='development' && location.protocol!=='file:'){
       xhr.send(form);
     });
   }
+  const drop=byId('dropzone');
+  function selectionText(){
+    return Array.from(picker.files,f=>f.name).join(', ');
+  }
+  picker.onchange=()=>{byId('selection').textContent=selectionText()};
+  drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
+  drop.ondragleave=()=>drop.classList.remove('over');
+  drop.ondrop=e=>{
+    e.preventDefault();drop.classList.remove('over');
+    if(!busy&&state&&e.dataTransfer.files.length){
+      picker.files=e.dataTransfer.files;
+      picker.onchange();
+    }
+  };
+  byId('privacy').hidden=false;
   byId('manage').hidden=false;
   byId('manage').onclick=()=>{
     library.hidden=false;library.scrollIntoView();run(resume);

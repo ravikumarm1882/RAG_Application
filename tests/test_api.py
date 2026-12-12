@@ -48,7 +48,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertIn("text/html", page.headers["content-type"])
         self.assertIn("frame-ancestors 'none'", page.headers["content-security-policy"])
-        self.assertIn("Ask your documents.", page.text)
+        self.assertIn("Upload your files.", page.text)
         self.assertIn('href="/docs"', page.text)
         for secret in (KEY_A, KEY_B, "alpha policy", "bravo policy"):
             self.assertNotIn(secret, page.text)

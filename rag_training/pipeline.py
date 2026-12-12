@@ -26,18 +26,26 @@ def document_input(chunk):
     return f'title: {title} | text: {chunk["text"]}'
 
 
-FORMATS = {".md", ".txt", ".pdf", ".docx"}
+FORMATS = {".md", ".txt", ".csv", ".pdf", ".docx"}
 
 
-def read_document(path):
+def read_document(path, *, page_starts=None):
     suffix = path.suffix.lower()
-    if suffix in {".md", ".txt"}:
+    if suffix in {".md", ".txt", ".csv"}:
         return path.read_text(encoding="utf-8-sig")
     try:
         if suffix == ".pdf":
             from pypdf import PdfReader
             with path.open("rb") as source:
-                text = "\n".join(page.extract_text() for page in PdfReader(source).pages)
+                pages = []
+                line = 1
+                for page in PdfReader(source).pages:
+                    if page_starts is not None:
+                        page_starts.append(line)
+                    body = page.extract_text().replace("\r\n", "\n")
+                    pages.append(body)
+                    line += body.count("\n") + 1
+                text = "\n".join(pages)
         else:
             from docx import Document
             from docx.table import Table
@@ -91,6 +99,7 @@ def validate_claims(output, passages):
                 break
             citations.append({
                 **{key: passage[key] for key in ("id", "file", "start", "end")},
+                **({"page": passage["page"]} if "page" in passage else {}),
                 "quote": quote.strip(),
             })
         else:
@@ -176,7 +185,9 @@ class RAGPipeline:
             if progress:
                 progress("Reading files", number, len(paths))
             file = path.relative_to(directory).as_posix()
-            chunks.extend(chunk_document(read_document(path), file))
+            page_starts = []
+            text = read_document(path, page_starts=page_starts)
+            chunks.extend(chunk_document(text, file, page_starts=page_starts))
         if not chunks:
             raise RuntimeError("No readable text found in supported files.")
         unchanged = chunks == [p.payload for p in previous]

@@ -67,6 +67,7 @@ class Source(BaseModel):
     file: str
     start: int
     end: int
+    page: int | None = None
 
 
 class Passage(Source):
@@ -140,7 +141,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     admission = BoundedSemaphore(max_concurrent * 3)
     lock = Lock()
     bearer = HTTPBearer(auto_error=False)
-    app = FastAPI(title="RAG Training", version=version("rag-training"))
+    app = FastAPI(title="DocGems", version=version("rag-training"))
 
     limits = upload_limits() if local else None
 
@@ -270,11 +271,11 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             raise HTTPException(503, "Index unavailable.")
         return {"status": "ready"}
 
-    @app.post("/v1/retrieve", response_model=list[Passage])
+    @app.post("/v1/retrieve", response_model=list[Passage], response_model_exclude_none=True)
     async def retrieve(query: Query, pipeline=Depends(access)):
         return await execute(pipeline.retrieve, query.question, mode=query.mode)
 
-    @app.post("/v1/ask", response_model=Answer)
+    @app.post("/v1/ask", response_model=Answer, response_model_exclude_none=True)
     async def ask(query: Query, pipeline=Depends(access)):
         claims = await execute(pipeline.ask, query.question, mode=query.mode)
         return {"status": "answered" if claims else "insufficient_evidence", "claims": claims}

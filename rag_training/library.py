@@ -59,7 +59,7 @@ def upload_target(root, name):
             or re.fullmatch(r"con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9\u00b9\u00b2\u00b3]",
                             name.split(".")[0].rstrip(), re.I)
             or Path(name).suffix.lower() not in FORMATS):
-        raise HTTPException(422, "Use a simple MD, TXT, PDF or DOCX filename.")
+        raise HTTPException(422, "Use a simple MD, TXT, CSV, PDF or DOCX filename.")
     path = root / name
     if path.is_symlink() or path.resolve().parent != root.resolve() or (path.exists() and not path.is_file()):
         raise HTTPException(422, "Invalid destination.")
@@ -116,7 +116,7 @@ def apply_change(root, pipeline, expected, updates, progress):
             backups[target] = backup
             if content is not None:
                 content.replace(target)
-                if target.suffix.lower() in {".md", ".txt"}:
+                if target.suffix.lower() in {".md", ".txt", ".csv"}:
                     with target.open(encoding="utf-8-sig") as source:
                         readable = False
                         while block := source.read(65536):

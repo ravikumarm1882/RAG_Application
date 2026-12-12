@@ -1,6 +1,6 @@
-# RAG Training
+# DocGems
 
-A hands-on Python training project with a reusable package and CLI for asking questions across a folder of Markdown, plain text, PDF and DOCX documents. Gemini Embedding 2 powers cosine-similarity retrieval. Groq runs GPT-OSS 20B by default to draft claims with evidence.
+A hands-on Python training project with a reusable package and CLI for asking questions across a folder of Markdown, plain text, PDF, CSV and DOCX documents. Gemini Embedding 2 powers cosine-similarity retrieval. Groq runs GPT-OSS 20B by default to draft claims with evidence.
 
 ## Run it
 
@@ -45,7 +45,7 @@ python -m pip install -e ".[api]"
 python -m uvicorn rag_training.api:create_app --factory --host 127.0.0.1 --port 8000 --workers 1 --no-proxy-headers
 ```
 
-Open the [home page](http://127.0.0.1:8000/), select **Chat with my docs** and enter a question. Matching passages uses local BM25. Answer with citations sends the question and matching text to Groq. The examples are static. Provider keys stay on the backend.
+Open the [home page](http://127.0.0.1:8000/), select **Chat with my docs** and enter a question. Matching passages uses local BM25. Answer with citations sends the question and matching text to Groq. Choosing a starter fills the question field and selects cited answers. Sending an unchanged starter uses Gemini for hybrid search and Groq for generation. The examples are static. Provider keys stay on the backend.
 
 Development mode accepts loopback requests only. Other software and users on this computer can read the development index and trigger provider calls. Use this mode only on a trusted computer. Do not proxy it or expose it to a network. For an explicit local configuration set `APP_ENV=development` and `AUTH_ENABLED=false` with no application credentials. If you previously set a temporary key, run `Remove-Item Env:RAG_API_KEY -ErrorAction SilentlyContinue` in your shell before launching. Keep Gemini and Groq settings unchanged.
 
@@ -107,7 +107,7 @@ The browser streams multipart uploads and shows the percentage transferred. The 
 
 Upload, delete and reindex requests start one background job at a time. Chat continues using the published index while the next one builds. The first index must finish before search is available. The progress estimate weights file reading at 10%, passage processing at 85% and publication at 5%. Reopen **Manage documents** to resume monitoring. Job status lives in the server process. Use one server worker and let jobs finish before restarting.
 
-The default folder is `docs` in your working directory. Files there may appear in Git. For private files, set `RAG_DOCS_DIR=.rag/private-docs` in your local `.env` before starting the server. Use the same folder for CLI indexing. Only use trusted documents. Gemini receives new or changed passages for embedding. PDFs need selectable text. Word support covers DOCX body paragraphs and tables. Citation lines refer to extracted text. There is no OCR.
+The default folder is `docs` in your working directory. Files there may appear in Git. For private files, set `RAG_DOCS_DIR=.rag/private-docs` in your local `.env` before starting the server. Use the same folder for CLI indexing. Only use trusted documents. Gemini receives new or changed passages for embedding. PDFs need selectable text. Word support covers DOCX body paragraphs and tables. Reindex existing PDFs to enable page citations. CSV files are indexed as UTF-8 text. Other citations use extracted line numbers. There is no OCR.
 
 Select **Auto-index folder changes while open** to check for external changes every ten seconds using filenames, sizes and modification times. Close the panel to stop watching. After a failure, correct the problem and reindex before enabling the watcher again. Avoid concurrent CLI or disk edits during indexing. The browser can restore files after an indexing error, but it does not provide backups against crashes or intentional deletions.
 

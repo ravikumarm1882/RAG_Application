@@ -67,16 +67,23 @@ def _children(lines, start, end):
         yield first, last, buffer
 
 
-def chunk_document(text, file):
+def chunk_document(text, file, *, page_starts=None):
     lines = text.split("\n")
     version = sha256(text.encode()).hexdigest()
-    for start, end, path in _sections(lines, file.lower().endswith(".md")):
+    if page_starts:
+        # Split on page boundaries while retaining global line numbers and IDs.
+        starts = [line - 1 for line in page_starts]
+        sections = ((start, end, []) for start, end in zip(starts, starts[1:] + [len(lines)]))
+    else:
+        sections = _sections(lines, file.lower().endswith(".md"))
+    for page, (start, end, path) in enumerate(sections, 1):
         children = list(_children(lines, start, end))
         if not children:
             continue
         parent = sha256(f"{file}:{version}:{start}".encode()).hexdigest()
         for position, (first, last, body) in enumerate(children):
             yield dict(
+                **({"page": page} if page_starts else {}),
                 file=file, start=first, end=last, text=body,
                 section=" > ".join(path), parent_id=parent,
                 parent_start=children[0][0], parent_end=children[-1][1],
