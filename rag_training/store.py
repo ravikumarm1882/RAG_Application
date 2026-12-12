@@ -179,6 +179,19 @@ class QdrantStore:
                 temporary.unlink(missing_ok=True)
                 rmtree(database, ignore_errors=True)
 
+    def clear(self):
+        """Unpublish the last document under the same lock used by readers."""
+        self.path.mkdir(parents=True, exist_ok=True)
+        with self._lock():
+            active = self._active()
+            if active:
+                self.manifest.unlink()
+            self._queries.clear()
+            self._results.clear()
+            self._generation = None
+        if active:
+            rmtree(self.path / active["generation"], ignore_errors=True)
+
     def _write_database(self, database, chunks):
         client = QdrantClient(path=str(database))
         try:

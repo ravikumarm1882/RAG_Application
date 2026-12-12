@@ -1,4 +1,4 @@
-# DocGems v1.7 account pilot
+# DocGems v1.8 accounts and personal libraries
 
 Use a dedicated Supabase project with Google as the only enabled identity provider. The application creates a profile only for an invited, verified Google identity. Supabase may create its own Auth record before the application checks the invitation list. Limit Google OAuth test users or use a Supabase before-user-created hook if registration must also be restricted upstream.
 
@@ -43,9 +43,28 @@ Sessions are opaque, HTTPS-only cookies with a maximum lifetime of one hour, cap
 | POST /admin/users/{uuid}/status | JSON active boolean. Admins can change ordinary users only. |
 | POST /admin/users/{uuid}/role | JSON role string. Only super admins may assign user, admin or super_admin. |
 
-All POSTs require a same-origin browser request and JSON. Self-administration is denied. Administrative changes and denied mutations record actor, target, action, timestamp and outcome. The admin screens are a later phase.
+Account and admin POSTs require a same-origin browser request and JSON. Self-administration is denied. Administrative changes and denied mutations record actor, target, action, timestamp and outcome. The admin screens are a later phase.
 
-Personal retrieval uses only `.rag/accounts/<verified-user-uuid>`. No shared development index or management routes are exposed. For an approved test account, an operator may prepare synthetic data with `rag-training index ./pilot-files --index-path .rag/accounts/UUID`. New accounts without an index show an empty state until personal document management is available. Private AI keeps model inference local. Account details still use Google, Supabase and the configured database.
+## Personal document management
+
+1. Sign in and select **Upload Your First Doc**. Choose trusted PDF, DOCX, CSV, Markdown or TXT files with readable text. Select **Upload and index**.
+2. Wait for the ready badge and open **Chat with my docs**. Queries use the last published index while a replacement builds.
+3. Open **Manage my documents** to review files, replace a file by uploading the same name, or delete a file. Deleting the last file unpublishes the index and disables chat until the next successful upload. Earlier messages remain visible in the current page until reload.
+
+The server checks the active session on each request, including progress polls. Its verified UUID selects `.rag/accounts/<uuid>/documents/` for files and `.rag/accounts/<uuid>/` for the index. Admin roles use their own libraries too. The development folder and RAG_DOCS_DIR are never selected in this mode. Private AI runs inference on the application host. Account services still use Google, Supabase and PostgreSQL.
+
+**Upgrading a v1.7 pilot index** — Existing indexes remain searchable. Before the first change, copy the original source files for that account into its documents directory while the server is stopped. Verify ownership first. Reindexing or uploading rebuilds from that directory alone. Files available only in the previous index will drop out.
+
+Use a single server worker with a persistent private disk. Keep the library outside public web roots. Restrict disk access to the application operator. Account isolation is enforced by the app. Files are not encrypted individually. Old vector directories are removed on a best-effort basis. Jobs and their progress are process-local, so let indexing finish before restarting. Set MAX_FILE_SIZE_MB, MAX_UPLOAD_SIZE_MB and MAX_UPLOAD_FILES as described in the README.
+
+| Request | Purpose |
+| --- | --- |
+| GET /v1/documents | List personal files, index counts, revision and upload limits. |
+| POST /v1/documents/upload?revision=… | Send multipart files under the files field with X-Document-Upload set to 1. |
+| POST /v1/documents | Submit JSON with the current revision and action index or delete. Include the filename as name for delete. |
+| GET /v1/documents/job | Read the current account's latest job. |
+
+Both document POSTs require the configured Origin. The browser sends X-DocGems-Account to reject requests from a stale tab after an account switch. This header cannot select a different library.
 
 ## Testing
 

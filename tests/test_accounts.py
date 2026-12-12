@@ -1,5 +1,8 @@
 import os
 import unittest
+import time
+from tempfile import TemporaryDirectory
+from threading import Event
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -55,7 +58,8 @@ class GoogleTests(unittest.TestCase):
                 self.assertEqual(c.get("/auth/callback?code=sample").headers["location"], "/?signin=failed")
                 self.assertEqual(exchange.call_count, 1)
             self.assertEqual(c.post("/auth/me", json={}).status_code, 403)
-            self.assertEqual(c.get("/v1/documents").status_code, 404)
+            c.cookies.clear()
+            self.assertEqual(c.get("/v1/documents").status_code, 401)
             self.assertEqual(c.get("/", headers={"host": "other.example"}).status_code, 403)
 
     def test_identity_and_config(self):
@@ -71,6 +75,122 @@ class GoogleTests(unittest.TestCase):
             client(dict(ENV, DOCGEMS_INVITES=""))
         with self.assertRaises(ValueError):
             client(dict(ENV, DOCGEMS_ORIGIN="http://localhost:8000"))
+
+
+class PersonalLibraryTests(unittest.TestCase):
+    def setUp(self):
+        from rag_training import RAGPipeline
+
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.ids = {"a": uuid4(), "b": uuid4()}
+        self.started, self.release = Event(), Event()
+
+        def profile(session):
+            if session not in self.ids:
+                raise HTTPException(401, "Sign in first.")
+            return {"id": self.ids[session]}
+
+        def embed(text):
+            if "paused" in text:
+                self.started.set()
+                self.release.wait(10)
+            return [1., 0.]
+
+        def pipeline(path):
+            return RAGPipeline(path, embedder=embed, embedding_model="test")
+
+        self.client = client(ENV)
+        self.addCleanup(self.client.close)
+        for name, options in [
+            ("rag_training.api.ACCOUNT_ROOT", dict(new=self.root)),
+            ("rag_training.accounts.Accounts.profile", dict(side_effect=profile)),
+            ("rag_training.api.RAGPipeline", dict(side_effect=pipeline)),
+        ]:
+            mocked = patch(name, **options)
+            mocked.start()
+            self.addCleanup(mocked.stop)
+        self.addCleanup(self.release.set)
+        self.client.headers.update(POST)
+
+    def switch(self, user):
+        self.client.cookies.set(COOKIE, user)
+
+    def listing(self):
+        response = self.client.get("/v1/documents")
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def upload(self, data, name="same.txt"):
+        return self.client.post("/v1/documents/upload", params={"revision": self.listing()["revision"]},
+                                headers={"X-Document-Upload": "1"}, files={"files": (name, data)})
+
+    def delete(self, name):
+        return self.client.post("/v1/documents", json={
+            "action": "delete", "name": name, "revision": self.listing()["revision"]})
+
+    def finish(self, response):
+        self.assertEqual(response.status_code, 202)
+        for _ in range(250):
+            job = self.client.get("/v1/documents/job").json()
+            self.assertEqual(job["id"], response.json()["id"])
+            if job["state"] != "running":
+                self.assertEqual(job["state"], "complete", job)
+                return
+            time.sleep(.02)
+        self.fail("Indexing did not finish")
+
+    def search(self, word="policy", mode="bm25"):
+        result = self.client.post("/v1/retrieve", json={"question": word, "mode": mode})
+        self.assertEqual(result.status_code, 200)
+        return [item["text"] for item in result.json()]
+
+    def test_concurrent_jobs_and_private_content(self):
+        self.switch("a")
+        first = self.upload("Policy paused")
+        self.assertTrue(self.started.wait(5))
+        self.assertEqual(self.client.get("/v1/documents").status_code, 409)
+        self.switch("b")
+        self.assertEqual(self.client.get("/v1/documents/job").json(), {})
+        self.assertEqual(self.listing()["documents"], [])
+        self.finish(self.upload("Policy Clover"))
+        self.assertEqual(self.search(), ["Policy Clover"])
+        self.switch("a")
+        self.release.set()
+        self.finish(first)
+        self.assertEqual(self.search(), ["Policy paused"])
+        self.assertEqual(self.search("Clover"), [])
+        answer = self.client.post("/v1/ask", json={"question": "Clover", "mode": "bm25"})
+        self.assertEqual(answer.json(), {"status": "insufficient_evidence", "claims": []})
+        self.finish(self.upload("Policy Orchid"))
+        self.assertEqual(self.search(), ["Policy Orchid"])
+        self.assertEqual(self.search(mode="dense"), ["Policy Orchid"])
+        self.finish(self.upload("Secret", "only-a.txt"))
+        self.switch("b")
+        self.assertEqual(self.delete("only-a.txt").status_code, 404)
+        self.assertEqual(self.search(mode="dense"), ["Policy Clover"])
+        self.finish(self.delete("same.txt"))
+        self.assertEqual(self.listing()["documents"], [])
+        self.assertEqual(self.client.get("/ready").status_code, 503)
+        self.assertFalse((self.root / str(self.ids["b"]) / "active.json").exists())
+        self.switch("a")
+        self.assertEqual(self.search(), ["Policy Orchid"])
+        self.assertEqual(self.search("Secret"), ["Secret"])
+
+    def test_session_and_path_boundaries(self):
+        self.assertEqual(self.client.get("/v1/documents/job").status_code, 401)
+        self.assertEqual(self.client.post("/v1/documents", json={
+            "action": "index", "revision": ""}).status_code, 401)
+        self.assertEqual(self.client.post("/v1/documents/upload?revision=x",
+                         headers={"X-Document-Upload": "1"}, files={"files": ("a.txt", "a")}).status_code, 401)
+        self.switch("a")
+        self.assertEqual(self.upload("data", "../other.txt").status_code, 422)
+        self.client.headers.update({"X-DocGems-Account": str(self.ids["b"])})
+        for path in ("/v1/documents", "/v1/documents/job", "/ready"):
+            self.assertEqual(self.client.get(path).status_code, 401)
+        self.assertEqual(self.client.post("/v1/documents", json={
+            "action": "index", "revision": ""}).status_code, 401)
 
 
 @unittest.skipUnless(DSN, "Use a disposable PostgreSQL database for account integration tests.")

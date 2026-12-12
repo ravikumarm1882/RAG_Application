@@ -2,6 +2,12 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.8.0 — Personal document libraries
+
+Invited Google users can upload, replace, reindex and delete documents in their own library. Each account has a separate Qdrant index and indexing progress. Removing the last file clears the active index. Tests cover concurrent uploads with identical filenames, private retrieval and account changes.
+
+Run one application worker with persistent storage. If you prepared a pilot index outside the library, follow the [upgrade instructions](ACCOUNTS.md) before uploading.
+
 ## v1.7.0 — Google sign-in and account roles
 
 Invited users can sign in with Google through Supabase. PostgreSQL stores profiles and roles. Setup utilities verify database connections and configure passwords. Personal document management is still pending.

@@ -12,6 +12,7 @@ from importlib.metadata import version
 from pathlib import Path
 from threading import BoundedSemaphore, Lock
 from typing import Literal
+from uuid import UUID
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
@@ -115,6 +116,9 @@ def configured_pipelines():
     return pipelines
 
 
+ACCOUNT_ROOT = Path(".rag/accounts")
+
+
 def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     """Use loopback development by default. Injected key maps always require auth."""
     mode = "api"
@@ -151,7 +155,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     bearer = HTTPBearer(auto_error=False)
     app = FastAPI(title="DocGems", version=version("rag-training"))
 
-    limits = upload_limits() if local else None
+    limits = upload_limits() if local or google else None
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request, exc):
@@ -167,7 +171,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             return JSONResponse({"detail": "Same-origin requests only."}, status_code=403)
         if sessions and request.url.scheme != "https":
             return JSONResponse({"detail": "HTTPS required."}, status_code=403)
-        uploading = local and request.url.path == "/v1/documents/upload"
+        uploading = limits is not None and request.url.path == "/v1/documents/upload"
         if request.method == "POST" and (local or sessions or google):
             origin = request.headers.get("origin")
             if origin and origin != str(request.base_url).rstrip("/"):
@@ -205,13 +209,26 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
 
     personal = {}
 
+    async def personal_entry(request):
+        account = await run_in_threadpool(google.accounts.profile, token(request))
+        uid = str(UUID(str(account["id"])))
+        if request.headers.get("x-docgems-account", uid) != uid:
+            raise HTTPException(401, "Account changed. Reload this page.")
+        path = ACCOUNT_ROOT / uid
+        if path.resolve() != ACCOUNT_ROOT.resolve() / uid or (path / "documents").resolve() != path.resolve() / "documents":
+            raise HTTPException(503, "Personal storage unavailable.")
+        if uid not in personal:
+            personal[uid] = (RAGPipeline(path), deque())
+        return personal[uid]
+
+    async def job_access(request: Request):
+        # Polling authenticates each time without spending the query budget.
+        entry = local or await personal_entry(request)
+        return entry[0]
+
     async def authorize(request: Request, auth: HTTPAuthorizationCredentials = Depends(bearer)):
         if google:
-            account = await run_in_threadpool(google.accounts.profile, token(request))
-            uid = str(account["id"])
-            if uid not in personal:
-                personal[uid] = (RAGPipeline(Path(".rag/accounts") / uid), deque())
-            return rate_limited(personal[uid])
+            return rate_limited(await personal_entry(request))
         digest = None
         if auth:
             digest = sha256(auth.credentials.encode()).digest()
@@ -248,8 +265,9 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
 
     if google:
         register_accounts(app, google)
-    if local:
-        register_library(app, Path(os.getenv("RAG_DOCS_DIR", "docs")), access, execute, limits)
+    if local or google:
+        root = Path(os.getenv("RAG_DOCS_DIR", "docs")) if local else None
+        register_library(app, root, access, job_access, execute, limits)
 
     home_page = Path(__file__).with_name("home.html").read_text(encoding="utf-8")
 

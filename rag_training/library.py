@@ -1,4 +1,4 @@
-"""Local document management. Source changes are rolled back on index failure."""
+"""Document management. Source changes are rolled back on index failure."""
 
 import os
 import shutil
@@ -99,7 +99,7 @@ def stage(root, directory, parts, limits):
     return updates
 
 
-def apply_change(root, pipeline, expected, updates, progress):
+def apply_change(root, pipeline, expected, updates, progress, *, personal):
     current = sources(root)
     if expected != revision(current):
         raise HTTPException(409, "Files changed. Refresh the list and try again.")
@@ -125,9 +125,15 @@ def apply_change(root, pipeline, expected, updates, progress):
                             readable |= bool(block.strip())
                         if not readable:
                             raise ValueError("Empty text file.")
-        if not sources(root):
+        if sources(root):
+            pipeline.index(root, progress=progress)
+            stats = pipeline.last_index_stats
+        elif personal and updates:
+            pipeline.store.clear()
+            pipeline._graph_cache = None
+            stats = dict(embedded=0, reused=0, unchanged=False, cleared=True)
+        else:
             raise HTTPException(409, "Keep at least one document. Upload a replacement first.")
-        pipeline.index(root, progress=progress)
     except Exception as error:
         for path, backup in backups.items():
             if backup:
@@ -140,23 +146,34 @@ def apply_change(root, pipeline, expected, updates, progress):
     for backup in backups.values():
         if backup:
             backup.unlink()
-    return pipeline.last_index_stats
+    return stats
 
 
-def register_library(app, root, access, execute, limits):
-    # A single writer owns staging, rollback and publication. Polls do not take
-    # a query slot or consume the per-minute provider request budget.
-    writer = Lock()
-    latest = {}
+class Library:
+    def __init__(self, root):
+        self.root = root
+        self.writer = Lock()
+        self.latest = {}
 
-    def acquire():
-        if not writer.acquire(blocking=False):
+    def acquire(self):
+        if not self.writer.acquire(blocking=False):
             raise HTTPException(409, "Document operation in progress. Try again shortly.")
+        return self.root
+
+
+def register_library(app, local_root, access, job_access, execute, limits):
+    libraries = {}
+
+    def library(pipeline):
+        # Resolved only from the authenticated pipeline, never a request parameter.
+        if pipeline not in libraries:
+            libraries[pipeline] = Library(local_root or pipeline.index_path / "documents")
+        return libraries[pipeline]
 
     def start(pipeline, expected, updates, temporary=None):
-        nonlocal latest
+        state = library(pipeline)
         job = {"id": uuid4().hex, "state": "running", "phase": "Preparing index", "percent": 0}
-        latest = job
+        state.latest = job
 
         def progress(phase, done, total):
             # Reserve the final step for writing and swapping the database.
@@ -166,7 +183,8 @@ def register_library(app, root, access, execute, limits):
 
         def worker():
             try:
-                stats = apply_change(root, pipeline, expected, updates, progress)
+                stats = apply_change(state.root, pipeline, expected, updates, progress,
+                                     personal=local_root is None)
                 result = dict(state="complete", stats=stats, percent=100, phase="Complete")
             except HTTPException as error:
                 result = dict(state="failed", detail=error.detail, code=error.status_code)
@@ -178,29 +196,31 @@ def register_library(app, root, access, execute, limits):
                     if temporary:
                         temporary.cleanup()
                 finally:
-                    writer.release()
+                    state.writer.release()
                     job.update(result)
 
         Thread(target=worker, name="document-index", daemon=False).start()
         return {"id": job["id"]}
 
     @app.get("/v1/documents/job")
-    async def status():
-        return latest.copy()
+    async def status(pipeline=Depends(job_access)):
+        return library(pipeline).latest.copy()
 
     @app.get("/v1/documents")
     async def listing(check: bool = False, pipeline=Depends(access)):
-        acquire()
+        state = library(pipeline)
+        root = state.acquire()
         try:
             if check:
                 return await execute(lambda: {"revision": revision(sources(root))})
             return {**await execute(inventory, root, pipeline), "limits": limits}
         finally:
-            writer.release()
+            state.writer.release()
 
     @app.post("/v1/documents", status_code=202)
     async def modify(change: Change, pipeline=Depends(access)):
-        acquire()
+        state = library(pipeline)
+        root = state.acquire()
         try:
             updates = {}
             if change.action == "delete":
@@ -210,12 +230,13 @@ def register_library(app, root, access, execute, limits):
                 updates[files[change.name]] = None
             return start(pipeline, change.revision, updates)
         except BaseException:
-            writer.release()
+            state.writer.release()
             raise
 
     @app.post("/v1/documents/upload", status_code=202)
     async def upload(request: Request, revision: str, pipeline=Depends(access)):
-        acquire()
+        state = library(pipeline)
+        root = state.acquire()
         temporary = None
         try:
             # Starlette parses the incoming stream into spooled temporary files.
@@ -226,7 +247,7 @@ def register_library(app, root, access, execute, limits):
                 updates = await run_in_threadpool(stage, root, temporary.name, form.multi_items(), limits)
             return start(pipeline, revision, updates, temporary)
         except BaseException:
-            writer.release()
+            state.writer.release()
             if temporary:
                 temporary.cleanup()
             raise

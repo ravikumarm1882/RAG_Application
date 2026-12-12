@@ -400,6 +400,19 @@ function updateAccess(signedIn){
     signedIn?'Signed in · Search your assigned document index.':'Enter your account details to access your documents.';
 }
 updateAccess(document.body.dataset.session==='yes');
+let accountId;
+function accountHeaders(){
+  return accountId?{'X-DocGems-Account':accountId}:{};
+}
+function personalReady(ready){
+  byId('open').hidden=!ready;
+  byId('manage').textContent=ready?'Manage my documents':'Upload Your First Doc';
+  byId('personalIndex').textContent=ready?'Your personal index is ready.':'Upload a document to start your private library.';
+  if(!ready){
+    panel.hidden=true;
+    byId('open').setAttribute('aria-expanded','false');
+  }
+}
 if(mode==='supabase'){
   const google=byId('google'), openChat=byId('open'), message=byId('signinMessage');
   const reason=new URLSearchParams(location.search).get('signin');
@@ -423,9 +436,14 @@ if(mode==='supabase'){
       byId('displayName').value=me.display_name;
       message.textContent='Welcome, '+me.display_name;
       byId('accessHint').textContent='Search your personal document index.';
-      const ready=await fetch('/ready');
-      openChat.hidden=!ready.ok;
-      byId('personalIndex').textContent=ready.ok?'Your personal index is ready.':'No personal index is available yet. Shared documents are not accessible from this account.';
+      accountId=me.id;
+      byId('manage').hidden=false;
+      byId('libraryTitle').textContent='My documents';
+      byId('watch').parentElement.hidden=true;
+      byId('reindex').textContent='Reindex my documents';
+      const ready=await fetch('/ready',{headers:accountHeaders()});
+      if(ready.status===401){location.replace('/');return}
+      personalReady(ready.ok);
     }catch{
       if(google.hidden)byId('personalIndex').textContent='Could not check index availability.';
     }
@@ -553,7 +571,7 @@ form.onsubmit=async e=>{
   results.scrollTop=results.scrollHeight;
   reply.scrollIntoView({block:'nearest'});
   try{
-    const headers={'Content-Type':'application/json'};
+    const headers={'Content-Type':'application/json',...accountHeaders()};
     if(mode==='api')headers.Authorization='Bearer '+token;
     const response=await fetch('/v1/'+action,{method:'POST',signal:request.signal,redirect:'error',headers,
       body:JSON.stringify({question,mode:searchMode})});
@@ -592,20 +610,23 @@ form.onsubmit=async e=>{
   }
 };
 
-if(mode==='development' && location.protocol!=='file:'){
+if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
   const library=byId('library'), info=byId('libraryStatus'), watch=byId('watch');
   const picker=byId('uploads'), list=byId('documents');
   let state, busy=false;
   async function requestLibrary(body,check=false){
     const response=await fetch('/v1/documents'+(check?'?check=true':''),body?
-      {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+      {method:'POST',headers:{'Content-Type':'application/json',...accountHeaders()},body:JSON.stringify(body)}:
+      {headers:accountHeaders()});
+    if(response.status===401)location.replace('/');
     const data=await response.json();
     if(!response.ok)throw Error(data.detail||'Unable to update documents.');
     return data;
   }
   const bar=byId('working');
   async function jobStatus(){
-    const response=await fetch('/v1/documents/job');
+    const response=await fetch('/v1/documents/job',{headers:accountHeaders()});
+    if(response.status===401)location.replace('/');
     if(!response.ok)throw Error('Unable to check indexing progress.');
     return response.json();
   }
@@ -619,6 +640,7 @@ if(mode==='development' && location.protocol!=='file:'){
         picker.value='';
         await refresh();
         const stats=job.stats;
+        if(stats.cleared)return 'Your library is empty. Upload a document to start again.';
         return stats.unchanged?'Index is up to date.':'Indexed successfully. '+stats.embedded+' new embeddings, '+stats.reused+' reused.';
       }
       const count=job.total && job.percent<95?' ('+job.done+'/'+job.total+')':'';
@@ -640,6 +662,10 @@ if(mode==='development' && location.protocol!=='file:'){
       'Markdown also supported • Up to '+limits.files+' files, '+limits.batch/1048576+' MB total';
     list.replaceChildren();
     const count=state.documents.filter(d=>d.chunks).length;
+    if(accountId){
+      personalReady(Boolean(count));
+      byId('reindex').disabled=!state.documents.some(d=>d.present);
+    }
     byId('counts').textContent=count+' indexed document'+(count===1?'':'s')+' \u00b7 '+state.chunks+' chunks';
     byId('indexed').textContent=state.indexed?'Index published '+new Date(state.indexed*1000).toLocaleString():'No index yet';
     for(const doc of state.documents){
@@ -656,7 +682,7 @@ if(mode==='development' && location.protocol!=='file:'){
         const remove=append(row,'button','Delete');
         remove.setAttribute('aria-label','Delete '+doc.name);
         remove.onclick=()=>{
-          if(confirm('Delete '+doc.name+' from disk and reindex the folder?'))run(()=>change('delete',{name:doc.name}));
+          if(confirm('Delete '+doc.name+' and update your index?'))run(()=>change('delete',{name:doc.name}));
         };
       }
     }
@@ -683,6 +709,7 @@ if(mode==='development' && location.protocol!=='file:'){
       const xhr=new XMLHttpRequest();
       xhr.open('POST','/v1/documents/upload?revision='+encodeURIComponent(state.revision));
       xhr.setRequestHeader('X-Document-Upload','1');
+      if(accountId)xhr.setRequestHeader('X-DocGems-Account',accountId);
       xhr.responseType='json';
       xhr.upload.onprogress=e=>{
         if(!e.lengthComputable)return;
@@ -691,6 +718,7 @@ if(mode==='development' && location.protocol!=='file:'){
       };
       xhr.onerror=()=>reject(Error('Upload interrupted. Check your connection.'));
       xhr.onload=()=>{
+        if(xhr.status===401)location.replace('/');
         if(xhr.status===202)resolve(xhr.response.id);
         else reject(Error(xhr.response?.detail||'Upload failed.'));
       };
@@ -711,8 +739,10 @@ if(mode==='development' && location.protocol!=='file:'){
       picker.onchange();
     }
   };
-  byId('privacy').hidden=false;
-  byId('manage').hidden=false;
+  if(mode==='development'){
+    byId('privacy').hidden=false;
+    byId('manage').hidden=false;
+  }
   byId('manage').onclick=()=>{
     library.hidden=false;library.scrollIntoView();run(resume);
   };
@@ -734,7 +764,7 @@ if(mode==='development' && location.protocol!=='file:'){
       if(names.has(name))return 'Choose distinct filenames.';
       names.add(name);
       if(state.documents.some(d=>d.present&&d.name.toLowerCase()===name)
-         &&!confirm('Replace '+file.name+' on disk?'))return 'Upload cancelled.';
+         &&!confirm('Replace '+file.name+' in your library?'))return 'Upload cancelled.';
       form.append('files',file);
     }
     return waitForJob(await uploadFiles(form));

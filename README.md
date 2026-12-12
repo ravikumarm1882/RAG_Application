@@ -4,9 +4,9 @@
 
 DocGems answers questions about Markdown, TXT, CSV, PDF and DOCX files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
 
-## Google accounts and roles (v1.7 pilot)
+## Google accounts and personal documents (v1.8)
 
-Follow the [Google and PostgreSQL setup guide](ACCOUNTS.md) to enable invitation-only Google sign-in, profile editing and administrative APIs. Existing development, API key and password configurations remain available. The new mode keeps personal indexes separate from the development library.
+Follow the [Google and PostgreSQL setup guide](ACCOUNTS.md) to enable invitation-only Google sign-in, profile editing and administrative APIs. Existing development, API key and password configurations remain available. After Google sign-in, select **Upload Your First Doc** or **Manage my documents**. Each account has a separate document folder, Qdrant index and background job. You can delete the last personal file. Chat becomes available again after the next successful upload.
 
 ## Private setup
 
@@ -147,7 +147,7 @@ The default folder is `docs` in your working directory. Files there may appear i
 
 Select **Auto-index folder changes while open** to check for external changes every ten seconds using filenames, sizes and modification times. Close the panel to stop watching. After a failure, correct the problem and reindex before enabling the watcher again. Avoid concurrent CLI or disk edits during indexing. The browser can restore files after an indexing error, but it does not provide backups against crashes or intentional deletions.
 
-Document management is enabled only in loopback development mode. Other local processes can modify files in this folder. API key and production modes keep their existing query-only access.
+The folder and watcher settings above apply to loopback development. Other local processes can modify files in this folder. Supabase mode uses account-specific storage and the same upload limits. API key and production modes keep their existing query-only access.
 
 ## Incremental indexing and query caches
 
