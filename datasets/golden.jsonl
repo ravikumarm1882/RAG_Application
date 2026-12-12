@@ -1,14 +1,14 @@
-{"question":"When are core hours?","file":"observatory.md","lines":[4]}
-{"question":"Who approves working entirely from home?","file":"observatory.md","lines":[5]}
-{"question":"How often is the equipment stipend available?","file":"observatory.md","lines":[6]}
-{"question":"How many paid vacation days do I accrue?","file":"observatory.md","lines":[9]}
-{"question":"How much unused PTO rolls over?","file":"observatory.md","lines":[10]}
-{"question":"Does sick leave reduce my PTO?","file":"observatory.md","lines":[11]}
-{"question":"What storage is included in Starter?","file":"observatory.md","lines":[14]}
-{"question":"How much do additional API calls cost?","file":"observatory.md","lines":[15]}
-{"question":"When are invoices due?","file":"observatory.md","lines":[16]}
-{"question":"Compare support response times on Starter and Pro.","file":"observatory.md","lines":[19,20]}
-{"question":"Compare monthly prices of Starter and Pro.","file":"observatory.md","lines":[14,20]}
-{"question":"When are customer data incidents reported?","file":"observatory.md","lines":[21]}
-{"question":"What is the parental leave allowance?","file":"observatory.md","lines":[]}
-{"question":"Are annual subscriptions refundable?","file":"observatory.md","lines":[]}
+{"question":"When are core hours?","file":"observatory.md","lines":[4],"reference":"10:00 AM to 3:00 PM local time Monday through Friday."}
+{"question":"Who approves working entirely from home?","file":"observatory.md","lines":[5],"reference":"The team lead."}
+{"question":"How often is the equipment stipend available?","file":"observatory.md","lines":[6],"reference":"Every two years."}
+{"question":"How many paid vacation days do I accrue?","file":"observatory.md","lines":[9],"reference":"Full-time employees accrue 20 days of PTO per year."}
+{"question":"How much unused PTO rolls over?","file":"observatory.md","lines":[10],"reference":"Up to 5 days roll over into Q1 of the following calendar year."}
+{"question":"Does sick leave reduce my PTO?","file":"observatory.md","lines":[11],"reference":"No, sick leave is separate from PTO."}
+{"question":"What storage is included in Starter?","file":"observatory.md","lines":[14],"reference":"25 GB of storage."}
+{"question":"How much do additional API calls cost?","file":"observatory.md","lines":[15],"reference":"$0.40 per 100,000 additional API calls."}
+{"question":"When are invoices due?","file":"observatory.md","lines":[16],"reference":"Within 15 days of invoice generation."}
+{"question":"Compare support response times on Starter and Pro.","file":"observatory.md","lines":[19,20],"reference":"Starter targets 24 hours on business days. Pro has a 4-hour response SLA."}
+{"question":"Compare monthly prices of Starter and Pro.","file":"observatory.md","lines":[14,20],"reference":"Starter costs $29 per month per workspace. Pro costs $149 per month."}
+{"question":"When are customer data incidents reported?","file":"observatory.md","lines":[21],"reference":"Within 72 hours of confirmation."}
+{"question":"What is the parental leave allowance?","file":"observatory.md","lines":[],"reference":""}
+{"question":"Are annual subscriptions refundable?","file":"observatory.md","lines":[],"reference":""}

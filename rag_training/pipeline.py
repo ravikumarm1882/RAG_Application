@@ -247,6 +247,11 @@ class RAGPipeline:
         """Generate claims and keep only those with verifiable quotes."""
         question = question.strip()
         passages = self.retrieve(question, mode=mode)
+        return self.answer_passages(question, passages)
+
+    @operation
+    def answer_passages(self, question, passages):
+        """Generate and validate against an already retrieved ranking."""
         if passages and self.context_tokens is not None:
             fitted = fit_context(question, passages, self.context_tokens)
             if (self.corrective or self.strategy == "agent") and len(fitted) != len(passages):

@@ -138,7 +138,7 @@ Corrective retrieval sends the question and candidate passages to Groq, includin
 
 Allow up to three additional Groq requests per question per mode before generation, excluding transport retries. Vector modes may send two additional search queries to Gemini. The original query deadline covers the entire correction round. Provider errors and malformed reviews raise errors. Model judgments can be wrong.
 
-Compare `negative_empty_rate` (higher is better on unsupported questions) with `answerable_empty_rate` (lower is better on supported questions), recall and latency. These are retrieval metrics. Evaluation does not generate answers.
+Compare `negative_empty_rate` (higher is better on unsupported questions) with `answerable_empty_rate` (lower is better on supported questions), recall and latency. These are retrieval metrics. Use `--answers` for answer evaluation.
 
 To integrate another provider or test offline, pass an `embedder(text)` callable that returns a numeric vector and a unique `embedding_model` identifier. The embedder receives the formatted document or query text. Use a separate `index_path` per corpus or embedding model. Pass a `generator(question, passages)` callable to customize answer generation. It must return a dictionary with a `claims` list, each claim containing `text` and an `evidence` list of `{"id": "S1", "quote": "..."}` objects.
 
@@ -161,7 +161,7 @@ rag-training evaluate --compare-all --k 5
 
 Python callers can pass `mode="hybrid"` to `rag.retrieve` or `rag.ask`. Hybrid search collects up to 20 candidates per method (more if K exceeds 20) from the same Qdrant generation. Each method adds `1 / (60 + rank)` to a point's score, starting at rank 1. Dense order breaks ties. The pipeline assigns citation IDs after fusion and truncation. A missing embedding falls back to BM25. No lexical matches leave dense order intact. Both paths require a readable index.
 
-Comparison returns one JSON array covering BM25, dense, fallback and hybrid. It runs each mode independently and can make three Gemini requests per question before any corrective searches. Dense mode requires a working embedding provider, so a dense failure stops comparison. Use individual modes to test recovery.
+Comparison returns one JSON array covering BM25, dense, fallback and hybrid. It runs each mode independently and can make three Gemini requests per question before any corrective searches. Dense mode requires a working embedding provider. Failed cases are recorded separately from abstentions.
 
 ## Context budgets and claim verification
 
@@ -195,7 +195,7 @@ rag-training evaluate --mode hybrid --k 2 --rerank
 rag-training evaluate --mode hybrid --k 2 --rerank --mmr-lambda 0.7
 ```
 
-Both options are off by default and work with every retrieval mode. Use a multi-passage index for comparisons. With fewer than two candidates, the scorer is skipped. FlashRank downloads `ms-marco-MiniLM-L-12-v2` into `.rag/models` on first use and scores query-passage pairs locally. First-run latency includes model setup. If scoring fails, answering logs a warning and uses retrieval ranks. Evaluation stops to avoid reporting a misleading result.
+Both options are off by default and work with every retrieval mode. Use a multi-passage index for comparisons. With fewer than two candidates, the scorer is skipped. FlashRank downloads `ms-marco-MiniLM-L-12-v2` into `.rag/models` on first use and scores query-passage pairs locally. First-run latency includes model setup. If scoring fails, answering logs a warning and uses retrieval ranks. Evaluation marks the case as failed.
 
 Use `--candidate-k` to change the pool size (default 20, at least the requested result count). MMR uses existing Qdrant vectors and works without the extra. A weight of 1 keeps relevance order. Lower weights favor distinct passages. Try 0.7 and compare against your baseline.
 
@@ -207,7 +207,21 @@ rag = RAGPipeline(top_k=4, candidate_k=20, reranker=MiniLM(), mmr_lambda=0.7)
 passages = rag.retrieve("Compare Starter and Pro support", mode="hybrid")
 ```
 
-## Evaluate retrieval
+## Evaluate retrieval and answers
+
+Every completed CLI benchmark saves `results.json` and `summary.csv` under a unique `.rag/evaluations/` directory. Override the parent with `--results-dir`. Detailed results can include questions, answers and source quotes. Keep them private. See [the metrics guide](EVALUATION.md) for definitions and examples.
+
+To reproduce the local baseline, install the optional dependencies, download the public model files once, and run the following from the repository root.
+
+```powershell
+python -m pip install -e ".[evaluation]"
+python -m rag_training.local_eval
+rag-training evaluate --offline-docs docs --answers --compare-all --k 2
+rag-training evaluate --offline-docs docs --answers --dataset datasets/robustness.jsonl --compare-all --k 2
+rag-training evaluate --offline-docs datasets/linked/docs --dataset datasets/linked/questions.jsonl --strategy graph --answers --compare-all --k 3
+```
+
+Offline mode creates a temporary MiniLM index and extracts sentences locally. It leaves the active index unchanged. Without `--offline-docs`, enabling `--answers` sends questions and retrieved passages to Groq. Existing retrieval-only commands remain available.
 
 From the repository root, with an index built from `docs`, run
 

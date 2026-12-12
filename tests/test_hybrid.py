@@ -35,6 +35,7 @@ class HybridTests(unittest.TestCase):
 
     def test_compare_all(self):
         args = ["rag-training", "evaluate", "--compare-all", "--k", "1",
+                "--results-dir", str(self.dataset.parent / "reports"),
                 "--dataset", str(self.dataset)]
         with (patch("sys.argv", args), patch("rag_training.cli.load_dotenv"),
               patch("rag_training.cli.RAGPipeline", return_value=self.rag),

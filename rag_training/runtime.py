@@ -12,6 +12,17 @@ from uuid import uuid4
 
 
 _current = ContextVar("rag_operation", default=None)
+_meter = ContextVar("rag_meter", default=None)
+
+
+@contextmanager
+def measure():
+    stats = {"provider_calls": 0, "retries": 0, "fallbacks": 0}
+    token = _meter.set(stats)
+    try:
+        yield stats
+    finally:
+        _meter.reset(token)
 
 
 class Circuit:
@@ -68,6 +79,21 @@ def check_time():
 
 
 def event(name, **fields):
+    stats = _meter.get()
+    if stats is not None:
+        if name in ("Gemini", "Groq"):
+            stats["provider_calls"] += 1
+        elif name == "usage":
+            key = fields["provider"].lower() + "_tokens"
+            stats[key] = stats.get(key, 0) + fields["total_tokens"]
+            stats["metered_calls"] = stats.get("metered_calls", 0) + 1
+            if fields["provider"] == "Groq":
+                for field in ("input_tokens", "output_tokens"):
+                    value = fields.get(field)
+                    if type(value) is int and value >= 0:
+                        stats[field] = stats.get(field, 0) + value
+        elif name in ("retry", "fallback"):
+            stats[{"retry": "retries", "fallback": "fallbacks"}[name]] += 1
     state = _current.get()
     if state and state[0].trace:
         # Callers supply only fixed names, counts, statuses and timings.

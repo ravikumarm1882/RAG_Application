@@ -2,10 +2,12 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from dotenv import load_dotenv
 
-from .evaluation import evaluate, load_cases
+from .local_eval import EMBED, LocalModels
+from .reports import benchmark as run_benchmark
 from .pipeline import LEGACY_INDEX_PATH, RAGPipeline
 from .ranking import MiniLM
 from .store import RETRIEVAL_MODES
@@ -40,6 +42,13 @@ def main():
     selection.add_argument("--compare-all", action="store_true",
                            help="Evaluate all modes, including Gemini embedding calls.")
     benchmark.add_argument("--k", type=int, default=5)
+    benchmark.add_argument("--results-dir", type=Path, default=Path(".rag/evaluations"))
+    benchmark.add_argument("--rates", type=float, nargs=3, metavar=("EMBED", "INPUT", "OUTPUT"),
+                           help="USD per million Gemini embedding, Groq input and Groq output tokens.")
+    benchmark.add_argument("--answers", action="store_true",
+                           help="Evaluate answers with local judges. Uses Groq unless --offline-docs is set.")
+    benchmark.add_argument("--offline-docs", type=Path,
+                           help="Build a temporary local MiniLM index and use extractive answers.")
     for command in (index_command, ask_command, benchmark):
         command.add_argument("--trace", action="store_true", help="Write structured trace events to stderr.")
     for command in (ask_command, benchmark):
@@ -70,25 +79,25 @@ def main():
             options.update(context_tokens=args.context_tokens, verify=args.verify)
         if args.command == "evaluate":
             options["cache_size"] = 0
-        pipeline = RAGPipeline(top_k=args.k if args.command == "evaluate" else 6,
+            if args.offline_docs and (args.corrective or args.strategy == "agent" or args.index_path):
+                benchmark.error("--offline-docs requires standard or graph search without --corrective or --index-path")
+            if args.offline_docs and args.rerank and not Path(".rag/models/ms-marco-MiniLM-L-12-v2").is_dir():
+                benchmark.error("Cache the FlashRank MiniLM model before offline reranking.")
+            models = LocalModels(args.answers) if args.offline_docs or args.answers else None
+            with TemporaryDirectory() as temp:
+                if args.offline_docs:
+                    options.update(index_path=Path(temp) / "index", embedder=models.embed,
+                                   embedding_model=EMBED, generator=models.extract)
+                pipeline = RAGPipeline(top_k=args.k, trace=args.trace, deadline=args.deadline, **options)
+                if args.offline_docs:
+                    pipeline.index(args.offline_docs)
+                reports, folder = run_benchmark(args, pipeline, models)
+            print(f"Saved evaluation to {folder}", file=sys.stderr)
+            print(json.dumps(reports if args.compare_all else reports[0], indent=2))
+            return int(any(r["failures"] or r["index_changed"] for r in reports))
+        pipeline = RAGPipeline(top_k=6,
                                trace=getattr(args, "trace", False),
                                deadline=getattr(args, "deadline", 90), **options)
-        if args.command == "evaluate":
-            cases = load_cases(args.dataset)
-            modes = RETRIEVAL_MODES if args.compare_all else [args.mode]
-            reports = []
-            for mode in modes:
-                report = evaluate(cases, lambda q: pipeline.retrieve(q, mode=mode), args.k)
-                if args.strategy != "standard":
-                    report["strategy"] = args.strategy
-                if args.corrective:
-                    report["corrective"] = True
-                if args.rerank or args.mmr_lambda is not None:
-                    report.update(reranker="MiniLM" if args.rerank else None,
-                                  mmr_lambda=args.mmr_lambda, candidate_k=max(args.k, args.candidate_k))
-                reports.append({"mode": mode, **report})
-            print(json.dumps(reports if args.compare_all else reports[0], indent=2))
-            return 0
         if args.command == "index":
             total = pipeline.index(args.folder, rebuild=args.rebuild)
             stats = pipeline.last_index_stats

@@ -1,6 +1,6 @@
-{"question":"Atlas incident SLA","file":"atlas.md","lines":[2],"also":[{"file":"orchid.md","lines":[2]},{"file":"gold.md","lines":[2]}]}
-{"question":"Cedar incident SLA","file":"cedar.md","lines":[2],"also":[{"file":"iris.md","lines":[2]},{"file":"silver.md","lines":[2]}]}
-{"question":"Orchid incident SLA","file":"orchid.md","lines":[2],"also":[{"file":"gold.md","lines":[2]}]}
-{"question":"Iris incident SLA","file":"iris.md","lines":[2],"also":[{"file":"silver.md","lines":[2]}]}
-{"question":"Atlas plan","file":"atlas.md","lines":[2]}
-{"question":"Warehouse inventory","file":"atlas.md","lines":[]}
+{"question":"Atlas incident SLA","file":"atlas.md","lines":[2],"also":[{"file":"orchid.md","lines":[2]},{"file":"gold.md","lines":[2]}],"reference":"Atlas uses Orchid with Gold Support. Priority incidents receive a response within four hours."}
+{"question":"Cedar incident SLA","file":"cedar.md","lines":[2],"also":[{"file":"iris.md","lines":[2]},{"file":"silver.md","lines":[2]}],"reference":"Cedar uses Iris with Silver Support. Priority incidents receive a response within eight hours."}
+{"question":"Orchid incident SLA","file":"orchid.md","lines":[2],"also":[{"file":"gold.md","lines":[2]}],"reference":"Orchid includes Gold Support with a four-hour priority incident response."}
+{"question":"Iris incident SLA","file":"iris.md","lines":[2],"also":[{"file":"silver.md","lines":[2]}],"reference":"Iris includes Silver Support with an eight-hour priority incident response."}
+{"question":"Atlas plan","file":"atlas.md","lines":[2],"reference":"Atlas uses the Orchid plan."}
+{"question":"Warehouse inventory","file":"atlas.md","lines":[],"reference":""}

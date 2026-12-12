@@ -93,7 +93,10 @@ def provider_request(provider, url, headers, body):
                     if isinstance(usage, dict):
                         tokens = usage.get("total_tokens", usage.get("totalTokenCount"))
                         if type(tokens) is int:
-                            event("usage", provider=provider, total_tokens=tokens)
+                            counts = {"input_tokens": usage.get("prompt_tokens"),
+                                      "output_tokens": usage.get("completion_tokens")}
+                            event("usage", provider=provider, total_tokens=tokens,
+                                  **{k: v for k, v in counts.items() if type(v) is int and v >= 0})
                 failed = False
                 return result
             except (URLError, TimeoutError, ConnectionError) as error:
