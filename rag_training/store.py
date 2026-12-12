@@ -148,18 +148,13 @@ class QdrantStore:
 
     def replace(self, chunks, *, only_if_empty=False, expected_generation=None, unchanged=False):
         self.path.mkdir(parents=True, exist_ok=True)
-        with self._lock():
-            previous = self._active()
-            if only_if_empty and previous:
-                raise RuntimeError("A Qdrant index already exists. Use index to rebuild it.")
-            if expected_generation and (not previous or previous["generation"] != expected_generation):
-                raise RuntimeError("Index changed during indexing. Retry with the latest generation.")
-            if unchanged:
-                return
-            generation = uuid4().hex
-            database = self.path / generation
-            temporary = self.path / f"{generation}.tmp"
-            try:
+        # Build a private generation while readers continue using the previous one.
+        generation = uuid4().hex
+        database = self.path / generation
+        temporary = self.path / f"{generation}.tmp"
+        published = False
+        try:
+            if not unchanged:
                 self._write_database(database, chunks)
                 temporary.write_text(json.dumps({
                     "version": FORMAT_VERSION,
@@ -167,13 +162,22 @@ class QdrantStore:
                     "model": self.embedding_model,
                     "dimensions": len(chunks[0]["vector"]),
                 }), encoding="utf-8")
+            with self._lock():
+                previous = self._active()
+                if only_if_empty and previous:
+                    raise RuntimeError("A Qdrant index already exists. Use index to rebuild it.")
+                if expected_generation and (not previous or previous["generation"] != expected_generation):
+                    raise RuntimeError("Index changed during indexing. Retry with the latest generation.")
+                if unchanged:
+                    return
                 temporary.replace(self.manifest)
-            except Exception:
-                temporary.unlink(missing_ok=True)
-                rmtree(database, ignore_errors=True)
-                raise
+                published = True
             if previous:
                 rmtree(self.path / previous["generation"], ignore_errors=True)
+        finally:
+            if not published and not unchanged:
+                temporary.unlink(missing_ok=True)
+                rmtree(database, ignore_errors=True)
 
     def _write_database(self, database, chunks):
         client = QdrantClient(path=str(database))

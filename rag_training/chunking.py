@@ -54,10 +54,13 @@ def _children(lines, start, end):
             buffer += gap
         else:
             first = i + 1
-            while len(line) > CHUNK_SIZE:
-                part, line = line[:CHUNK_SIZE], line[CHUNK_SIZE:]
+            offset = 0
+            while len(line) - offset > CHUNK_SIZE:
+                part = line[offset:offset + CHUNK_SIZE]
+                offset += CHUNK_SIZE
                 if part.strip():
                     yield first, first, part
+            line = line[offset:]
             buffer = line if line.strip() else ""
         last = i + 1
     if buffer:

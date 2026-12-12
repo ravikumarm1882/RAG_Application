@@ -1,6 +1,6 @@
 # RAG Training Framework Guide
 
-RAG Training is a Python project for learning **retrieval-augmented generation**. It searches a local collection of Markdown and text files, gives the most relevant passages to a language model, and shows where the answer came from. Gemini creates embeddings for search. Groq generates claims and supporting quotes. Python manages the index, ranks passages, and checks citations.
+RAG Training is a Python project for learning **retrieval-augmented generation**. It searches a local collection of Markdown, text, PDF and DOCX files, gives the most relevant passages to a language model, and shows where the answer came from. Gemini creates embeddings for search. Groq generates claims and supporting quotes. Python manages the index, ranks passages, and checks citations.
 
 ## Run the project
 
@@ -41,7 +41,7 @@ The CLI reads `.env` from the working directory. On a fresh checkout, run `Copy-
 
 ### Source documents and generated folders
 
-- [docs/](docs/) is the example source collection. The CLI can index any accessible folder of Markdown and text files.
+- [docs/](docs/) is the example source collection. The CLI can index any accessible folder of Markdown, text, PDF and DOCX files.
 - [`docs/observatory.md`](docs/observatory.md) currently contains the Acme Cloud Services employee and customer policy guide. It covers remote work, PTO, billing, and support. The Starter Plan and PTO questions above refer to that content.
 - `.rag/qdrant/` is the generated local vector database. It stores embedding vectors and passage metadata. Rebuild the index after adding, editing, moving, or removing source files.
 - `.rag/index.json` is the index from the previous version when present. Run `rag-training migrate-index` to import its saved embeddings into an empty Qdrant database without API calls.
@@ -53,7 +53,7 @@ The CLI reads `.env` from the working directory. On a fresh checkout, run `Copy-
 
 ## How indexing works
 
-1. **Discover documents.** `RAGPipeline.index("docs")` recursively finds `.md` and `.txt` files. It skips hidden paths, symbolic links, and `node_modules`.
+1. **Discover documents.** `RAGPipeline.index("docs")` recursively finds `.md`, `.txt`, `.pdf` and `.docx` files. It skips hidden paths, symbolic links, and `node_modules`.
 2. **Split them into passages.** [The chunker](rag_training/chunking.py) tracks Markdown heading paths outside fenced code blocks. It splits each section or plain text document into children of at most 1,400 characters. Children share a parent ID and one-based parent line range. They retain their own citation lines, position, content hash and document version. Multiple pieces of a long line share its line number.
 3. **Reuse or embed passages.** The pipeline reads the current Qdrant generation under a lock and releases it before embedding. For a compatible model, it matches SHA-256 hashes of the complete embedding input, including filename, section path and text. Older passages without document version metadata are embedded again. The Gemini adapter requests 768-dimensional vectors for new inputs and the pipeline normalizes them to unit length.
 4. **Publish changes.** The pipeline checks the active generation again under the lock to avoid overwriting concurrent updates. Identical payloads skip the write. Otherwise it writes a complete database before atomically replacing `active.json`. This keeps the previous generation usable if embedding or writing fails. The snapshot and replacement strategy is intended for small local collections.

@@ -1,6 +1,6 @@
 # RAG Training
 
-A hands-on Python training project with a reusable package and CLI for asking questions across a folder of Markdown and plain-text documents. Gemini Embedding 2 powers cosine-similarity retrieval. Groq runs GPT-OSS 20B by default to draft claims with evidence.
+A hands-on Python training project with a reusable package and CLI for asking questions across a folder of Markdown, plain text, PDF and DOCX documents. Gemini Embedding 2 powers cosine-similarity retrieval. Groq runs GPT-OSS 20B by default to draft claims with evidence.
 
 ## Run it
 
@@ -38,14 +38,14 @@ Transient HTTP failures can trigger retries with jittered exponential backoff an
 
 ## Local REST API
 
-Build the index with the CLI first. From the project root in PowerShell, start the default development server. No application key or browser login is required for a fresh local setup.
+From the project root in PowerShell, start the default development server. No application key or browser login is required for a fresh local setup.
 
 ```powershell
 python -m pip install -e ".[api]"
 python -m uvicorn rag_training.api:create_app --factory --host 127.0.0.1 --port 8000 --workers 1 --no-proxy-headers
 ```
 
-Open the [home page](http://127.0.0.1:8000/), select **Search my docs** and enter a question. Matching passages uses local BM25. Answer with citations sends the question and matching text to Groq. The examples are static. Provider keys stay on the backend.
+Open the [home page](http://127.0.0.1:8000/), select **Chat with my docs** and enter a question. Matching passages uses local BM25. Answer with citations sends the question and matching text to Groq. The examples are static. Provider keys stay on the backend.
 
 Development mode accepts loopback requests only. Other software and users on this computer can read the development index and trigger provider calls. Use this mode only on a trusted computer. Do not proxy it or expose it to a network. For an explicit local configuration set `APP_ENV=development` and `AUTH_ENABLED=false` with no application credentials. If you previously set a temporary key, run `Remove-Item Env:RAG_API_KEY -ErrorAction SilentlyContinue` in your shell before launching. Keep Gemini and Groq settings unchanged.
 
@@ -83,13 +83,35 @@ RAG_API_KEY=<random-key>
 RAG_USERS='{"alex":{"tenant":"default","password_hash":"<generated-hash>"}}'
 ```
 
-Production users sign in through **Search my docs**. Sessions use a Secure, HttpOnly, SameSite=Strict cookie, expire after one hour, and are revoked by **Sign out** or server restart. Sign-in attempts are limited to 10 per minute per client address. The account registry is static and the session store is process-local. Use one worker.
+Production users sign in through **Chat with my docs**. Sessions use a Secure, HttpOnly, SameSite=Strict cookie, expire after one hour, and are revoked by **Sign out** or server restart. Sign-in attempts are limited to 10 per minute per client address. The account registry is static and the session store is process-local. Use one worker.
 
 ### Separate tenant indexes
 
 Use either `RAG_API_KEY` for the default index or `RAG_TENANTS` for isolated indexes. The latter is a JSON object mapping lowercase tenant names to distinct random bearer keys of 32–256 printable non-space ASCII characters. Store it in the server environment. For example, a tenant named `alpha` reads only `.rag/tenants/alpha`. Prepare that index with `rag-training index ./alpha-docs --index-path .rag/tenants/alpha`. Restart after key changes. An authenticated key can read all passages in its assigned index.
 
 Keep this service on loopback for local use. Embedded Qdrant and process-local limits require one worker. Before external deployment, provide TLS termination, shared access controls and shared throttling appropriate to the deployment. To run API tests install `python -m pip install -e ".[api,test]"` and run `python -m unittest discover -s tests`.
+
+## Manage documents in the browser
+
+Start the local development server and open **Manage documents**. Use **Reindex folder** to index existing files or **Upload and index** to upload one or more files. Uploading the same name replaces a file after confirmation. **Delete** removes a source file from disk. Keep at least one readable file. Each change indexes the entire folder incrementally and replaces the default index. The panel shows the last publication time, file and chunk counts, and embedding reuse.
+
+Set these positive integer limits in `.env` and restart the server. The browser reads the active limits from the server. Sizes use MiB (1,048,576 bytes).
+
+```dotenv
+MAX_FILE_SIZE_MB=50
+MAX_UPLOAD_SIZE_MB=200
+MAX_UPLOAD_FILES=50
+```
+
+The browser streams multipart uploads and shows the percentage transferred. The server spools large files to disk and stages them in the source folder. Allow temporary disk space for two copies of a batch plus the replacement database. Text extraction, chunks and vectors still use memory. Large inputs may take many embedding calls.
+
+Upload, delete and reindex requests start one background job at a time. Chat continues using the published index while the next one builds. The first index must finish before search is available. The progress estimate weights file reading at 10%, passage processing at 85% and publication at 5%. Reopen **Manage documents** to resume monitoring. Job status lives in the server process. Use one server worker and let jobs finish before restarting.
+
+The default folder is `docs` in your working directory. Files there may appear in Git. For private files, set `RAG_DOCS_DIR=.rag/private-docs` in your local `.env` before starting the server. Use the same folder for CLI indexing. Only use trusted documents. Gemini receives new or changed passages for embedding. PDFs need selectable text. Word support covers DOCX body paragraphs and tables. Citation lines refer to extracted text. There is no OCR.
+
+Select **Auto-index folder changes while open** to check for external changes every ten seconds using filenames, sizes and modification times. Close the panel to stop watching. After a failure, correct the problem and reindex before enabling the watcher again. Avoid concurrent CLI or disk edits during indexing. The browser can restore files after an indexing error, but it does not provide backups against crashes or intentional deletions.
+
+Document management is enabled only in loopback development mode. Other local processes can modify files in this folder. API key and production modes keep their existing query-only access.
 
 ## Incremental indexing and query caches
 

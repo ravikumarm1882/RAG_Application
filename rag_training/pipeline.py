@@ -26,13 +26,46 @@ def document_input(chunk):
     return f'title: {title} | text: {chunk["text"]}'
 
 
+FORMATS = {".md", ".txt", ".pdf", ".docx"}
+
+
+def read_document(path):
+    suffix = path.suffix.lower()
+    if suffix in {".md", ".txt"}:
+        return path.read_text(encoding="utf-8-sig")
+    try:
+        if suffix == ".pdf":
+            from pypdf import PdfReader
+            with path.open("rb") as source:
+                text = "\n".join(page.extract_text() for page in PdfReader(source).pages)
+        else:
+            from docx import Document
+            from docx.table import Table
+            from zipfile import ZipFile
+            with ZipFile(path) as archive:
+                if sum(i.file_size for i in archive.infolist()) > 64 * 1024**2:
+                    raise ValueError("Document too large.")
+            lines = []
+            for block in Document(path).iter_inner_content():
+                if isinstance(block, Table):
+                    lines.extend(" | ".join(cell.text for cell in row.cells) for row in block.rows)
+                else:
+                    lines.append(block.text)
+            text = "\n".join(lines)
+    except Exception as exc:
+        raise ValueError(f"Cannot extract text from {path.name}.") from exc
+    if not text.strip():
+        raise ValueError(f"No readable text in {path.name}.")
+    return text
+
+
 def documents(directory):
     for path in sorted(directory.iterdir()):
-        if path.name.startswith(".") or path.name == "node_modules" or path.is_symlink():
+        if path.name.startswith(".") or path.name == "node_modules" or path.is_symlink() or path.resolve().parent != directory.resolve():
             continue
         if path.is_dir():
             yield from documents(path)
-        elif path.is_file() and path.suffix.lower() in {".md", ".txt"}:
+        elif path.is_file() and path.suffix.lower() in FORMATS:
             yield path
 
 
@@ -130,7 +163,7 @@ class RAGPipeline:
         return [value / norm for value in vector]
 
     @operation
-    def index(self, directory, *, rebuild=False):
+    def index(self, directory, *, rebuild=False, progress=None):
         """Reuse unchanged embedding inputs and publish a complete generation."""
         directory = Path(directory)
         self.last_index_stats = None
@@ -138,11 +171,14 @@ class RAGPipeline:
             raise ValueError("Supply an existing document directory.")
         generation, previous = self.store.snapshot(rebuild=rebuild)
         chunks = []
-        for path in documents(directory):
+        paths = list(documents(directory))
+        for number, path in enumerate(paths):
+            if progress:
+                progress("Reading files", number, len(paths))
             file = path.relative_to(directory).as_posix()
-            chunks.extend(chunk_document(path.read_text(encoding="utf-8-sig"), file))
+            chunks.extend(chunk_document(read_document(path), file))
         if not chunks:
-            raise RuntimeError("No readable text found in Markdown or TXT files.")
+            raise RuntimeError("No readable text found in supported files.")
         unchanged = chunks == [p.payload for p in previous]
         # Only reuse passages with known section-aware embedding provenance.
         vectors = {
@@ -150,7 +186,9 @@ class RAGPipeline:
             for p in previous if "document_version" in p.payload
         }
         embedded = 0
-        for chunk in chunks:
+        for number, chunk in enumerate(chunks):
+            if progress:
+                progress("Embedding passages", number, len(chunks))
             text = document_input(chunk)
             key = sha256(text.encode()).digest()
             if key not in vectors:
@@ -159,6 +197,8 @@ class RAGPipeline:
             chunk["vector"] = vectors[key]
         if len({len(chunk["vector"]) for chunk in chunks}) != 1:
             raise ValueError("The embedder returned vectors of different dimensions.")
+        if progress:
+            progress("Publishing index", len(chunks), len(chunks))
         self.store.replace(chunks, expected_generation=generation,
                            only_if_empty=generation is None, unchanged=unchanged)
         self.last_index_stats = dict(embedded=embedded, reused=len(chunks) - embedded,

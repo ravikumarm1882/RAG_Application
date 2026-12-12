@@ -1,4 +1,4 @@
-"""Read-only API. Run uvicorn rag_training.api:create_app --factory."""
+"""Document retrieval API. Run uvicorn rag_training.api:create_app --factory."""
 
 import asyncio
 import json
@@ -23,6 +23,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .auth import COOKIE, LIFETIME, Sessions
 from .pipeline import RAGPipeline
+from .library import register_library, upload_limits
 
 
 class Login(BaseModel):
@@ -141,6 +142,8 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     bearer = HTTPBearer(auto_error=False)
     app = FastAPI(title="RAG Training", version=version("rag-training"))
 
+    limits = upload_limits() if local else None
+
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request, exc):
         return JSONResponse({"detail": "Invalid request. See /docs for the schema."}, status_code=422)
@@ -151,17 +154,23 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             return JSONResponse({"detail": "Development access is local only."}, status_code=403)
         if sessions and request.url.scheme != "https":
             return JSONResponse({"detail": "HTTPS required."}, status_code=403)
+        uploading = local and request.url.path == "/v1/documents/upload"
         if request.method == "POST" and (local or sessions):
             origin = request.headers.get("origin")
             if origin and origin != str(request.base_url).rstrip("/"):
                 return JSONResponse({"detail": "Same-origin requests only."}, status_code=403)
-            if request.headers.get("content-type", "").split(";")[0].lower() != "application/json":
-                return JSONResponse({"detail": "JSON required."}, status_code=415)
+            expected = "multipart/form-data" if uploading else "application/json"
+            if request.headers.get("content-type", "").split(";")[0].strip().lower() != expected:
+                return JSONResponse({"detail": f"{expected} required."}, status_code=415)
+            if uploading and request.headers.get("x-document-upload") != "1":
+                return JSONResponse({"detail": "Missing upload header."}, status_code=403)
         if request.method == "POST":
             length = request.headers.get("content-length", "")
             if not length.isdecimal() or "transfer-encoding" in request.headers:
                 return JSONResponse({"detail": "Content-Length required."}, status_code=411)
-            if len(length) > 6 or int(length) > 32768:
+            # Allow bounded multipart headers in addition to the file payload.
+            limit = limits["batch"] + 4096 * (limits["files"] + 1) if uploading else 32768
+            if len(length) > len(str(limit)) or int(length) > limit:
                 return JSONResponse({"detail": "Request too large."}, status_code=413)
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
@@ -213,6 +222,9 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
                 slots.release()
         finally:
             admission.release()
+
+    if local:
+        register_library(app, Path(os.getenv("RAG_DOCS_DIR", "docs")), access, execute, limits)
 
     home_page = Path(__file__).with_name("home.html").read_text(encoding="utf-8")
 

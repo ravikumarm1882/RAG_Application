@@ -79,15 +79,20 @@ blockquote{border-left:3px solid #38b390;padding-left:16px}
 .metrics b{color:var(--ink)}
 footer .wrap{padding:28px 0;gap:16px;flex-wrap:wrap;font-size:14px}
 footer .flex{gap:26px}
-dialog{padding:30px;width:min(530px,94%);max-height:90dvh;border:none;color:var(--ink);border-radius:18px}
-dialog::backdrop{background:#021e23b8}
-dialog h2{font-size:29px;margin:0}
-dialog .hint{margin:12px 0}
-dialog label{display:block;font-weight:600;font-size:14px;margin-top:18px}
+#chat-panel{width:min(760px,92%);margin:36px auto;padding:30px;border:1px solid var(--line);border-radius:18px;background:white;color:var(--ink);scroll-margin-top:24px}
+#chat-panel[hidden]{display:none}
+#chat-panel h2{font-size:29px;margin:0}
+#chat-panel .hint{margin:12px 0}
+#chat-panel label{display:block;font-weight:600;font-size:14px;margin-top:18px}
 input,select{display:block;background:white;font-size:16px;padding:11px 13px;border:1px solid #b7cfca;border-radius:7px;width:100%;margin-top:6px;font-weight:400}
-dialog .btn{width:100%;margin-top:22px;background:#096c5d;color:white}
+#chat-panel .btn{width:100%;margin-top:22px;background:#096c5d;color:white}
 button:disabled{opacity:.6;cursor:wait}
-#results{overflow-wrap:anywhere}
+#results{position:relative;overflow-wrap:anywhere;max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px);overflow-y:auto;padding-right:6px}
+#results:empty{display:none}
+#results .question,#results .reply{width:fit-content;max-width:94%;padding:12px 16px;border-radius:16px;margin:12px 0}
+#results .question{margin-left:auto;background:#096c5d;color:white;border-bottom-right-radius:4px;white-space:pre-wrap}
+#results .reply{background:#eff7f5;border-bottom-left-radius:4px}
+#results strong{display:block;font-size:13px;margin-bottom:4px}
 #results article{margin-top:20px;border-top:1px solid var(--line);padding-top:15px}
 #results p{white-space:pre-wrap;margin-top:6px}
 #results blockquote{font-size:15px;margin:10px 0}
@@ -117,13 +122,26 @@ section.wrap{padding:45px 0}
 .steps{margin-top:23px}.steps article+article{border:0;padding:26px 0 0}
 .steps h3{margin-top:11px}.evaluate{gap:25px}
 .metrics{padding:4px 16px}.metrics p{font-size:14px}
-dialog{padding:22px}
+#chat-panel{padding:22px}
 }
 @media(max-width:378px){
 .actions .btn{font-size:13px;gap:5px;padding:12px 8px}
 .actions .icon{width:16px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}}
+#library{max-width:850px;margin:36px auto;padding:clamp(16px,4vw,32px);background:white;border:1px solid var(--line);border-radius:18px}
+#library h2{font-size:26px;margin:0}
+#library .flex{gap:12px;flex-wrap:wrap}
+#library .btn{padding:10px 16px;background:#096c5d;color:white}
+#library .hint,#library progress{margin:12px 0}
+#library progress{width:100%;accent-color:var(--sea)}
+#library input[type=checkbox]{display:inline;width:auto;margin-right:6px}
+#library fieldset{min-width:0;border:none;margin:18px 0;padding:0}
+#library input[type=file]{margin:10px 0}
+#documents>div{border-top:1px solid var(--line);padding:12px 0;font-size:14px}
+#documents span{flex:1;overflow-wrap:anywhere}
+#documents button{color:#a12c31;font-weight:600}
+#libraryStatus{margin:12px 0;color:var(--sea);font-weight:600}
 </style>
 </head>
 <body id="top" data-mode="development" data-session="no">
@@ -147,10 +165,11 @@ dialog{padding:22px}
 <div>
 <div class="eyebrow">Document Q&amp;A</div>
 <h1>Ask your documents.<br><span>Trace every answer.</span></h1>
-<p>Search your Markdown and text files in plain language. Get answers with exact quotes, filenames, and line numbers you can check.</p>
+<p>Search your Markdown, text, PDF and Word files in plain language. Get answers with exact quotes, filenames, and line numbers you can check.</p>
 <div class="flex actions">
 <a class="btn primary" href="#examples">Explore examples <svg class="icon"><use href="#arrow"/></svg></a>
-<button class="btn outline" id="open"><svg class="icon"><use href="#search"/></svg>Search my docs</button>
+<button class="btn outline" id="open" aria-controls="chat-panel" aria-expanded="false"><svg class="icon"><use href="#chat"/></svg>Chat with my docs</button>
+<button class="btn outline" id="manage" hidden aria-controls="library">Manage documents</button>
 </div>
 </div>
 <svg class="art" viewBox="0 0 610 448" role="img" aria-labelledby="arttitle" xmlns="http://www.w3.org/2000/svg">
@@ -216,6 +235,38 @@ dialog{padding:22px}
 </svg>
 </div></div></div>
 <main>
+<section class="wrap" id="library" hidden aria-labelledby="libraryTitle">
+<div class="flex between"><h2 id="libraryTitle">Manage documents</h2><button class="link" id="hideLibrary">Close</button></div>
+<p class="hint">Upload Markdown, TXT, PDF or DOCX files. Indexing sends new or changed passages to Gemini. Use trusted files with selectable text.</p>
+<fieldset id="tools" disabled>
+<label><span id="uploadLimits">Choose files</span><input type="file" multiple accept=".txt,.md,.pdf,.docx" id="uploads"></label>
+<div class="flex"><button id="upload" class="btn">Upload and index</button><button class="link" id="reindex">Reindex folder</button>
+<label><input type="checkbox" id="watch">Auto-index folder changes while open</label></div>
+</fieldset>
+<progress hidden max="100" id="working" aria-label="Processing documents"></progress>
+<p id="libraryStatus" role="status"></p>
+<div class="flex between"><strong id="counts"></strong><button class="link" id="refresh">Refresh</button></div>
+<p class="hint" id="indexed"></p><div id="documents"></div>
+</section>
+<section id="chat-panel" hidden aria-labelledby="chat-title">
+<div class="flex between"><h2 id="chat-title">Chat with my docs</h2><button type="button" aria-label="Close chat" id="close"><svg class="icon" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
+<p class="hint" id="accessHint"></p>
+<form id="login" hidden>
+<label>Username<input id="username" autocomplete="username" maxlength="128" required></label>
+<label>Password<input id="password" type="password" autocomplete="current-password" maxlength="256" required></label>
+<button class="btn" type="submit" id="signIn">Sign in</button>
+</form>
+<button type="button" id="logout" class="link" hidden>Sign out</button>
+<div id="results" role="log" aria-label="Chat history" tabindex="0"></div>
+<form id="queryForm" autocomplete="off">
+<label>Search terms or question<input id="terms" required maxlength="2000" placeholder="e.g. PTO rollover"></label>
+<label id="keyLabel" hidden>RAG Training API key<input id="key" type="password" autocomplete="off" disabled maxlength="256" placeholder="Enter your server key"></label>
+<label>Show<select id="kind"><option value="retrieve">Matching passages</option><option value="ask">Answer with citations</option></select></label>
+<p class="hint" id="notice">Keyword search uses the local index. No AI provider is needed for the default server.</p>
+<button type="submit" class="btn" id="submit">Send <svg class="icon"><use href="#arrow"/></svg></button>
+</form>
+<p class="hint" role="status" id="status"></p>
+</section>
 <section class="wrap" id="examples" aria-labelledby="examples-title">
 <div class="flex between">
 <div><div class="eyebrow">Sample policy guide</div><h2 id="examples-title">See it in action</h2></div>
@@ -262,25 +313,7 @@ dialog{padding:22px}
 <a class="brand" href="#top"><svg aria-hidden="true"><use href="#logo"/></svg>RAG Training</a>
 <div class="flex"><a href="https://github.com/ravikumarm1882/RAG_Application#readme">Setup guide</a><a href="/docs">API docs</a><a href="https://github.com/ravikumarm1882/RAG_Application">GitHub</a></div>
 </div></footer>
-<dialog id="searchDialog" aria-labelledby="dialog-title">
-<div class="flex between"><h2 id="dialog-title">Search my docs</h2><button type="button" aria-label="Close search" id="close"><svg class="icon" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
-<p class="hint" id="accessHint"></p>
-<form id="login" hidden>
-<label>Username<input id="username" autocomplete="username" maxlength="128" required></label>
-<label>Password<input id="password" type="password" autocomplete="current-password" maxlength="256" required></label>
-<button class="btn" type="submit" id="signIn">Sign in</button>
-</form>
-<button type="button" id="logout" class="link" hidden>Sign out</button>
-<form id="queryForm" autocomplete="off">
-<label>Search terms or question<input id="terms" required maxlength="2000" placeholder="e.g. PTO rollover" autofocus></label>
-<label id="keyLabel" hidden>RAG Training API key<input id="key" type="password" autocomplete="off" disabled maxlength="256" placeholder="Enter your server key"></label>
-<label>Show<select id="kind"><option value="retrieve">Matching passages</option><option value="ask">Answer with citations</option></select></label>
-<p class="hint" id="notice">Keyword search uses the local index. No AI provider is needed for the default server.</p>
-<button type="submit" class="btn" id="submit">Search documents <svg class="icon"><use href="#arrow"/></svg></button>
-</form>
-<p class="hint" role="status" id="status"></p>
-<div id="results"></div>
-</dialog>
+
 <script>
 const byId=id=>document.getElementById(id);
 const samples=[
@@ -297,7 +330,7 @@ topics.forEach((button,i)=>button.onclick=()=>{
   byId('quote').textContent=quote;
   byId('location').textContent='observatory.md · Line '+line;
 });
-const dialog=byId('searchDialog'), form=byId('queryForm'), results=byId('results'), statusLine=byId('status');
+const panel=byId('chat-panel'), form=byId('queryForm'), results=byId('results'), statusLine=byId('status');
 const key=byId('key'), kind=byId('kind'), terms=byId('terms'), submit=byId('submit');
 const mode=document.body.dataset.mode,login=byId('login'),logout=byId('logout');
 let active;
@@ -307,7 +340,7 @@ function updateAccess(signedIn){
   form.hidden=!login.hidden;
   key.disabled=byId('keyLabel').hidden=mode!=='api';
   key.required=mode==='api';
-  byId('dialog-title').textContent=login.hidden?'Search my docs':'Sign in to search';
+  byId('chat-title').textContent=login.hidden?'Chat with my docs':'Sign in to chat';
   byId('accessHint').textContent=mode==='development'?'Development mode · Search your local document index.':
     mode==='api'?'Use your RAG Training API key to search its linked index.':
     signedIn?'Signed in · Search your assigned document index.':'Enter your account details to access your documents.';
@@ -345,17 +378,22 @@ function notice(){
     : 'Keyword search uses the local index. No AI provider is needed for the default server.';
 }
 kind.onchange=notice;
+key.oninput=()=>{results.replaceChildren();statusLine.textContent=''};
 if(location.protocol==='file:'){
   document.querySelectorAll('a[href="/docs"]').forEach(a=>a.href='http://127.0.0.1:8000/docs');
 }
 byId('open').onclick=()=>{
   if(location.protocol==='file:'){location.href='http://127.0.0.1:8000/';return}
-  dialog.showModal();
+  panel.hidden=false;
+  byId('open').setAttribute('aria-expanded','true');
+  panel.scrollIntoView({block:'start'});
   (login.hidden?terms:byId('username')).focus();
 };
-byId('close').onclick=()=>dialog.close();
-dialog.onclose=()=>{
-  active?.abort();active=null;form.reset();login.reset();notice();
+byId('close').onclick=()=>{
+  panel.hidden=true;
+  byId('open').setAttribute('aria-expanded','false');
+  byId('open').focus();
+  active?.abort();active=null;key.readOnly=false;form.reset();login.reset();notice();
   logout.disabled=byId('signIn').disabled=submit.disabled=false;
   results.replaceChildren();statusLine.textContent='';
 };
@@ -370,11 +408,22 @@ form.onsubmit=async e=>{
   e.preventDefault();
   if(active)return;
   const question=terms.value.trim(),token=key.value.trim(),action=kind.value;
-  results.replaceChildren();
+  statusLine.textContent='';
   if(!question){statusLine.textContent='Enter a search term or question.';return}
   if(mode==='api'&&!token){statusLine.textContent='Enter your RAG Training API key.';return}
   const request=new AbortController();
-  active=request;submit.disabled=true;statusLine.textContent='Searching your index…';
+  active=request;submit.disabled=true;key.readOnly=true;
+  const message=append(results,'div','');
+  message.className='question';
+  append(message,'strong','You');
+  append(message,'span',question);
+  const reply=append(results,'div','');
+  reply.className='reply';
+  const summary=append(reply,'strong','Searching your index...');
+  terms.value='';
+  terms.focus({preventScroll:true});
+  results.scrollTop=results.scrollHeight;
+  reply.scrollIntoView({block:'nearest'});
   try{
     const headers={'Content-Type':'application/json'};
     if(mode==='api')headers.Authorization='Bearer '+token;
@@ -382,10 +431,11 @@ form.onsubmit=async e=>{
       body:JSON.stringify({question,mode:'bm25'})});
     if(active!==request)return;
     if(response.status===401&&mode==='production'){
+      results.replaceChildren();
       updateAccess(false);statusLine.textContent='Your session expired. Please sign in again.';return;
     }
     if(!response.ok){
-      statusLine.textContent=({401:'Check your RAG Training API key.',422:'Check your question and try again.',
+      summary.textContent=({401:'Check your RAG Training API key.',422:'Check your question and try again.',
         429:'Too many requests. Please wait a minute and try again.',503:'The index or provider is unavailable. Check the server and try again.',
         504:'The query timed out. Try again.'})[response.status]||'Search failed. Please try again.';
       return;
@@ -393,10 +443,10 @@ form.onsubmit=async e=>{
     const data=await response.json();
     if(active!==request)return;
     const items=action==='ask'?data.claims:data;
-    statusLine.textContent=items.length?(action==='ask'?'Answer with sources':'Matching passages · '+items.length)
+    summary.textContent=items.length?(action==='ask'?'Answer with sources':'Matching passages · '+items.length)
       :(action==='ask'?'No answer had enough supporting evidence.':'No matching passages. Try a different keyword.');
     for(const item of items){
-      const article=append(results,'article','');
+      const article=append(reply,'article','');
       if(action==='retrieve')cite(article,item);
       append(article,'p',item.text);
       for(const ref of item.citations||[]){
@@ -404,11 +454,149 @@ form.onsubmit=async e=>{
       }
     }
   }catch(error){
-    if(active===request)statusLine.textContent='Could not reach the RAG Training API. Check your connection.';
+    if(active===request)summary.textContent='Could not reach the RAG Training API. Check your connection.';
   }finally{
-    if(active===request){active=null;submit.disabled=false}
+    if(active===request){
+      active=null;submit.disabled=false;key.readOnly=false;
+      if(reply.isConnected)results.scrollTop=Math.max(message.offsetTop,reply.offsetTop-results.clientHeight/3);
+    }
   }
 };
+
+if(mode==='development' && location.protocol!=='file:'){
+  const library=byId('library'), info=byId('libraryStatus'), watch=byId('watch');
+  const picker=byId('uploads'), list=byId('documents');
+  let state, busy=false;
+  async function requestLibrary(body,check=false){
+    const response=await fetch('/v1/documents'+(check?'?check=true':''),body?
+      {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+    const data=await response.json();
+    if(!response.ok)throw Error(data.detail||'Unable to update documents.');
+    return data;
+  }
+  const bar=byId('working');
+  async function jobStatus(){
+    const response=await fetch('/v1/documents/job');
+    if(!response.ok)throw Error('Unable to check indexing progress.');
+    return response.json();
+  }
+  async function waitForJob(id){
+    for(;;){
+      const job=await jobStatus();
+      if(job.id!==id)throw Error('Job status changed. Refresh the document list.');
+      if(job.state==='failed')throw Error(job.detail);
+      bar.value=job.percent;
+      if(job.state==='complete'){
+        picker.value='';
+        await refresh();
+        const stats=job.stats;
+        return stats.unchanged?'Index is up to date.':'Indexed successfully. '+stats.embedded+' new embeddings, '+stats.reused+' reused.';
+      }
+      const count=job.total && job.percent<95?' ('+job.done+'/'+job.total+')':'';
+      info.textContent=job.phase+count+' \u00b7 '+job.percent+'%';
+      await new Promise(resolve=>setTimeout(resolve,800));
+    }
+  }
+  async function resume(){
+    const job=await jobStatus();
+    if(job.state==='running')return waitForJob(job.id);
+    await refresh();
+    if(job.state==='failed')return 'Last job failed. '+job.detail;
+  }
+  async function refresh(){
+    state=await requestLibrary();
+    const limits=state.limits;
+    byId('uploadLimits').textContent='Choose up to '+limits.files+' files ('+limits.file/1048576+' MiB each, '+limits.batch/1048576+' MiB total)';
+    list.replaceChildren();
+    const count=state.documents.filter(d=>d.chunks).length;
+    byId('counts').textContent=count+' indexed document'+(count===1?'':'s')+' \u00b7 '+state.chunks+' chunks';
+    byId('indexed').textContent=state.indexed?'Index published '+new Date(state.indexed*1000).toLocaleString():'No index yet';
+    for(const doc of state.documents){
+      const row=append(list,'div','');
+      row.className='flex between';
+      append(row,'span',doc.name);
+      append(row,'small',!doc.present?'Missing from folder':doc.chunks?doc.chunks+(doc.chunks===1?' chunk':' chunks'):'Not indexed');
+      if(doc.present){
+        const remove=append(row,'button','Delete');
+        remove.setAttribute('aria-label','Delete '+doc.name);
+        remove.onclick=()=>{
+          if(confirm('Delete '+doc.name+' from disk and reindex the folder?'))run(()=>change('delete',{name:doc.name}));
+        };
+      }
+    }
+  }
+  async function run(task){
+    if(busy)return;
+    busy=true;
+    byId('tools').disabled=byId('refresh').disabled=list.inert=true;
+    bar.removeAttribute('value');bar.hidden=false;
+    info.textContent='Checking documents...';
+    try{info.textContent=await task()||''}
+    catch(error){watch.checked=false;info.textContent=error.message}
+    finally{
+      busy=false;byId('tools').disabled=!state;byId('refresh').disabled=list.inert=false;
+      byId('working').hidden=true;
+    }
+  }
+  async function change(action,extra={},revision=state.revision){
+    const job=await requestLibrary({action,revision,...extra});
+    return waitForJob(job.id);
+  }
+  function uploadFiles(form){
+    return new Promise((resolve,reject)=>{
+      const xhr=new XMLHttpRequest();
+      xhr.open('POST','/v1/documents/upload?revision='+encodeURIComponent(state.revision));
+      xhr.setRequestHeader('X-Document-Upload','1');
+      xhr.responseType='json';
+      xhr.upload.onprogress=e=>{
+        if(!e.lengthComputable)return;
+        bar.value=Math.floor(100*e.loaded/e.total);
+        info.textContent='Uploading '+bar.value+'%';
+      };
+      xhr.onerror=()=>reject(Error('Upload interrupted. Check your connection.'));
+      xhr.onload=()=>{
+        if(xhr.status===202)resolve(xhr.response.id);
+        else reject(Error(xhr.response?.detail||'Upload failed.'));
+      };
+      xhr.send(form);
+    });
+  }
+  byId('manage').hidden=false;
+  byId('manage').onclick=()=>{
+    library.hidden=false;library.scrollIntoView();run(resume);
+  };
+  byId('hideLibrary').onclick=()=>{
+    library.hidden=true;watch.checked=false;byId('manage').focus();
+  };
+  byId('refresh').onclick=()=>run(resume);
+  byId('reindex').onclick=()=>run(()=>change('index'));
+  byId('upload').onclick=()=>run(async()=>{
+    const selected=Array.from(picker.files);
+    if(!selected.length)return 'Choose files first.';
+    const limits=state.limits;
+    if(selected.length>limits.files)return 'Choose fewer files.';
+    if(selected.some(f=>!f.size||f.size>limits.file))return 'Check for empty or oversized files.';
+    if(selected.reduce((n,f)=>n+f.size,0)>limits.batch)return 'Batch exceeds the total upload limit.';
+    const form=new FormData(), names=new Set();
+    for(const file of selected){
+      const name=file.name.toLowerCase();
+      if(names.has(name))return 'Choose distinct filenames.';
+      names.add(name);
+      if(state.documents.some(d=>d.present&&d.name.toLowerCase()===name)
+         &&!confirm('Replace '+file.name+' on disk?'))return 'Upload cancelled.';
+      form.append('files',file);
+    }
+    return waitForJob(await uploadFiles(form));
+  });
+  setInterval(async()=>{
+    if(!watch.checked||busy||library.hidden||!state)return;
+    try{
+      const latest=await requestLibrary(null,true);
+      if(watch.checked&&!busy&&latest.revision!==state.revision)
+        run(()=>change('index',{},latest.revision));
+    }catch(error){watch.checked=false;info.textContent=error.message}
+  },10000);
+}
 </script>
 </body>
 </html>
