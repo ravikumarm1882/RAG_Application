@@ -1,0 +1,90 @@
+"""Administrative metadata only. Never return file paths, chat text or vectors."""
+from pathlib import Path
+from shutil import disk_usage
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import HTTPException, Request
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+from .google_login import token
+from .library import sources
+from .usage import Usage, storage
+
+Limit = Annotated[int, Field(strict=True, ge=1, le=1000000000)]
+
+
+class Settings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    plan: Literal["free", "premium"] | None = None
+    storage_mb: Limit | None = None
+    documents: Limit | None = None
+    daily: Limit | None = None
+    monthly: Limit | None = None
+
+
+def register_admin(app, accounts, plan, root):
+    page = Path(__file__).with_name("admin.html").read_text(encoding="utf-8")
+
+    def authorize(db, request):
+        actor = accounts.current(db, token(request))
+        if actor["role"] not in ("admin", "super_admin"):
+            raise HTTPException(403, "Administrator required.")
+        return actor
+
+    @app.get("/admin", response_class=HTMLResponse, include_in_schema=False)
+    def portal(request: Request):
+        with accounts.connection() as db:
+            authorize(db, request)
+        return HTMLResponse(page, headers={"Content-Security-Policy":
+            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+            "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
+
+    @app.get("/admin/overview")
+    def overview(request: Request):
+        with accounts.connection() as db:
+            actor = authorize(db, request)
+            counts = db.execute("SELECT count(*) AS total, count(*) FILTER (WHERE active) AS active "
+                                "FROM docgems.profiles").fetchone()
+        jobs = [lib.latest.copy() for lib in app.state.libraries.copy().values()]
+        return dict(**counts, actor=actor["id"], role=actor["role"],
+                    running=sum(j.get("state") == "running" for j in jobs),
+                    failed=sum(j.get("state") == "failed" for j in jobs),
+                    free_bytes=disk_usage(root if root.exists() else Path.cwd()).free)
+
+    @app.get("/admin/users/{uid}/usage")
+    def metrics(request: Request, uid: UUID):
+        with accounts.connection() as db:
+            authorize(db, request)
+            row = db.execute("SELECT quota_settings FROM docgems.profiles WHERE id=%s", (uid,)).fetchone()
+            if not row:
+                raise HTTPException(404, "Unknown user.")
+        path = root / str(uid)
+        directory = path / "documents"
+        if path.resolve() != root.resolve() / str(uid) or directory.resolve() != path.resolve() / "documents":
+            raise HTTPException(503, "Storage unavailable.")
+        library = next((lib for lib in app.state.libraries.copy().values() if lib.root == directory), None)
+        job = library.latest.copy() if library else {}
+        counts = {}
+        if library and not library.writer.acquire(blocking=False):
+            state = "Busy"
+        else:
+            try:
+                counts = storage(sources(directory).values())
+                state = "Published" if (path / "active.json").is_file() else "No index"
+            except OSError:
+                state = "Storage unavailable"
+            finally:
+                if library:
+                    library.writer.release()
+        if job.get("state") == "running":
+            state = f"Indexing {job['percent']}%"
+        elif job.get("state") == "failed":
+            state += " (last job failed)"
+        meter = Usage(accounts, str(uid), plan(str(uid), row["quota_settings"]))
+        return dict(index=state, **meter.dashboard(counts))
+
+    @app.post("/admin/users/{uid}/limits")
+    def update(request: Request, uid: UUID, change: Settings):
+        return accounts.manage(token(request), uid, settings=change.model_dump(exclude_none=True))

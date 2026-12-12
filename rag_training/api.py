@@ -27,6 +27,7 @@ from .google_login import GoogleLogin, register_accounts, token
 from .auth import COOKIE, LIFETIME, Sessions
 from .pipeline import RAGPipeline
 from .local_ai import privacy_mode
+from .admin import register_admin
 from .usage import Usage, plans
 from .library import register_library, upload_limits
 
@@ -227,8 +228,9 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             raise HTTPException(503, "Personal storage unavailable.")
         if uid not in personal:
             pipeline = RAGPipeline(path)
-            pipeline.usage = Usage(google.accounts, uid, plan(uid))
             personal[uid] = (pipeline, deque())
+        # Re-evaluate settings on every authenticated request, including cached pipelines.
+        personal[uid][0].usage = Usage(google.accounts, uid, plan(uid, account.get("quota_settings", {})))
         return personal[uid]
 
     async def job_access(request: Request):
@@ -345,6 +347,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         return {"status": "answered" if claims else "insufficient_evidence", "claims": claims}
 
     if google:
+        register_admin(app, google.accounts, plan, ACCOUNT_ROOT)
         chats = Conversations(google.accounts)
         chats.register(app)
 

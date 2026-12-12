@@ -138,8 +138,8 @@ def register_accounts(app, google):
         return accounts.profile(token(request), change.display_name)
 
     @app.get("/admin/users")
-    def users(request: Request, offset: int = Query(0, ge=0)):
-        return accounts.report(token(request), False, offset)
+    def users(request: Request, offset: int = Query(0, ge=0), search: str = Query("", max_length=254)):
+        return accounts.report(token(request), False, offset, search.strip())
 
     @app.get("/admin/audit")
     def history(request: Request, offset: int = Query(0, ge=0)):

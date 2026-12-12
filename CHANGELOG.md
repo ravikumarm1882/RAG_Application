@@ -2,6 +2,12 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.11.0 — Admin portal
+
+Admins can search profiles, suspend and reactivate ordinary users, assign plans and individual quotas, and review usage, indexing status and audit records. Super admins can also manage other administrators and assign roles. The portal excludes document and conversation content.
+
+**Upgrade** — Run [004_admin.sql](migrations/004_admin.sql) as the migration owner before restarting. See the [admin guide](ACCOUNTS.md#admin-portal) for permissions and quota precedence.
+
 ## v1.10.0 — User quotas and usage tracking
 
 Google users can check document storage, file counts, remaining question allowances and measured AI tokens in My profile. Warnings start at 80%. Free and Premium limits are configurable in .env. Daily and monthly limits use UTC and count accepted searches and questions, including failed inference attempts.

@@ -226,6 +226,7 @@ class DatabaseTests(unittest.TestCase):
         self.db.execute(Path("migrations/001_accounts.sql").read_text())
         self.db.execute(Path("migrations/002_conversations.sql").read_text())
         self.db.execute(Path("migrations/003_usage.sql").read_text())
+        self.db.execute(Path("migrations/004_admin.sql").read_text())
         self.config = dict(ENV, DOCGEMS_BOOTSTRAP_ID=str(self.owner),
                            DOCGEMS_INVITES=",".join(f"{u}@example.org" for u in
                                                    (self.owner, self.member, self.other)),
@@ -241,6 +242,53 @@ class DatabaseTests(unittest.TestCase):
             result = c.get("/auth/callback?code=fixture")
             self.assertEqual(result.headers["location"], "/")
         return c
+
+    def test_admin_storage_metadata_only(self):
+        with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp)):
+            owner = self.login(self.owner)
+            self.login(self.member)
+            root = Path(tmp) / str(self.member) / "documents"
+            root.mkdir(parents=True)
+            (root / "confidential.txt").write_bytes(b"Private content")
+            response = owner.get(f"/admin/users/{self.member}/usage")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["used"]["storage"], 15)
+            self.assertEqual(response.json()["used"]["documents"], 1)
+            self.assertNotIn("confidential", response.text)
+            self.assertNotIn("Private content", response.text)
+
+    def test_admin_portal(self):
+        owner, member, other = map(self.login, (self.owner, self.member, self.other))
+        path = f"/admin/users/{self.member}"
+        for route in ("/admin", "/admin/overview", path + "/usage"):
+            self.assertEqual(member.get(route).status_code, 403)
+            self.assertEqual(owner.get(route).status_code, 200)
+        self.assertIn("Admin portal", owner.get("/admin").text)
+        found = owner.get("/admin/users", params={"search": str(self.member)}).json()
+        self.assertEqual([r["id"] for r in found], [str(self.member)])
+        self.assertEqual(owner.get("/admin/users", params={"search": "%"}).json(), [])
+        endpoint = path + "/limits"
+        settings = {"plan": "premium", "daily": 3, "documents": 8, "storage_mb": 12}
+        self.assertEqual(member.post(endpoint, headers=POST, json=settings).status_code, 403)
+        self.assertEqual(owner.post(f"/admin/users/{self.owner}/limits", headers=POST, json={}).status_code, 403)
+        self.assertEqual(owner.post(endpoint, json=settings).status_code, 403)
+        for change in ({"daily": False}, {"monthly": 0}, {"plan": "invalid"}, {"role": "admin"}):
+            self.assertEqual(owner.post(endpoint, headers=POST, json=change).status_code, 422)
+        with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp)):
+            # Populate a cached pipeline before the change.
+            self.assertEqual(member.get("/v1/usage").json()["limits"]["plan"], "free")
+            self.assertEqual(owner.post(endpoint, headers=POST, json=settings).status_code, 200)
+            limits = member.get("/v1/usage").json()["limits"]
+            self.assertEqual(limits, dict(plan="premium", daily=3, monthly=10000, documents=8, storage=12<<20))
+            self.assertEqual(owner.get(path + "/usage").json()["limits"], limits)
+            self.assertEqual(owner.post(endpoint, headers=POST, json={}).status_code, 200)
+            self.assertEqual(member.get("/v1/usage").json()["limits"]["plan"], "free")
+        self.assertEqual(owner.post(path + "/role", headers=POST, json={"role": "admin"}).status_code, 200)
+        admin = self.login(self.member)
+        self.assertEqual(admin.post(f"/admin/users/{self.other}/limits", headers=POST, json=settings).status_code, 200)
+        self.assertEqual(admin.post(f"/admin/users/{self.owner}/limits", headers=POST, json=settings).status_code, 403)
+        logs = owner.get("/admin/audit").json()
+        self.assertEqual({r["outcome"] for r in logs if r["action"].startswith("limits:")}, {"allowed", "denied"})
 
     def test_access_lifecycle(self):
         owner, user, other = map(self.login, (self.owner, self.member, self.other))

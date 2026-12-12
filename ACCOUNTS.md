@@ -1,4 +1,4 @@
-# DocGems v1.10 accounts, libraries, chats and usage
+# DocGems v1.11 accounts and administration
 
 Use a dedicated Supabase project with Google as the only enabled identity provider. The application creates a profile only for an invited, verified Google identity. Supabase may create its own Auth record before the application checks the invitation list. Limit Google OAuth test users or use a Supabase before-user-created hook if registration must also be restricted upstream.
 
@@ -7,7 +7,7 @@ Use a dedicated Supabase project with Google as the only enabled identity provid
 1. Install the API and CPU dependencies with `python -m pip install -e ".[api,local]"`. Follow the [local AI instructions](README.md#private-setup) for model setup.
 2. Follow [Supabase's Google sign-in guide](https://supabase.com/docs/guides/auth/social-sign-in/auth-google). Register the provider callback shown by Supabase in Google Cloud, typically `https://PROJECT.supabase.co/auth/v1/callback`. Keep the Google secret in the Supabase provider configuration.
 3. In Supabase Auth, allow the exact application callback, for example `https://localhost:8000/auth/callback`. Use a trusted HTTPS certificate for the application origin. See [PKCE flow](https://supabase.com/docs/guides/auth/sessions/pkce-flow).
-4. Review and run [001_accounts.sql](migrations/001_accounts.sql), [002_conversations.sql](migrations/002_conversations.sql) and [003_usage.sql](migrations/003_usage.sql) in the project SQL editor with a migration owner. The SQL creates the private docgems schema and a backend group role. Create a dedicated non-owner PostgreSQL login named docgems_app with a strong password using secure provisioning, then run `GRANT docgems_backend TO docgems_app;`. Keep this schema out of the exposed Data API schemas. The backend group has cross-account privileges within the schema, so only FastAPI may hold its credentials. It cannot edit or delete audit records. Keep credentials and session cookies out of logs.
+4. Review and run [001_accounts.sql](migrations/001_accounts.sql), [002_conversations.sql](migrations/002_conversations.sql), [003_usage.sql](migrations/003_usage.sql) and [004_admin.sql](migrations/004_admin.sql) in the project SQL editor with a migration owner. The SQL creates the private docgems schema and a backend group role. Create a dedicated non-owner PostgreSQL login named docgems_app with a strong password using secure provisioning, then run `GRANT docgems_backend TO docgems_app;`. Keep this schema out of the exposed Data API schemas. The backend group has cross-account privileges within the schema, so only FastAPI may hold its credentials. It cannot edit or delete audit records. Keep credentials and session cookies out of logs.
 5. Set the following values in your ignored .env. Use a direct or session-mode PostgreSQL connection and verify the server certificate with the Supabase CA. Use a URL-encoded password. Keep static RAG_API_KEY, RAG_TENANTS and RAG_USERS unset, and remove any AUTH_ENABLED=false setting.
 
 ```dotenv
@@ -43,7 +43,21 @@ Sessions are opaque, HTTPS-only cookies with a maximum lifetime of one hour, cap
 | POST /admin/users/{uuid}/status | JSON active boolean. Admins can change ordinary users only. |
 | POST /admin/users/{uuid}/role | JSON role string. Only super admins may assign user, admin or super_admin. |
 
-Account and admin POSTs require a same-origin browser request and JSON. Self-administration is denied. Administrative changes and denied mutations record actor, target, action, timestamp and outcome. The admin screens are a later phase.
+Account and admin POSTs require a same-origin browser request and JSON. Self-administration is denied. Administrative changes and denied mutations record actor, target, action, timestamp and outcome.
+
+## Admin portal
+
+Upgrading from v1.10 requires running [004_admin.sql](migrations/004_admin.sql) in Supabase as migration owner before restarting. Earlier versions also need the intervening migrations in order. Existing profiles inherit the server defaults.
+
+1. Sign in with an admin or super admin account and select **Admin portal**, or visit /admin on the configured HTTPS origin.
+2. Search registered profiles by name, email or complete UUID. Select a result for usage and account controls. Registration still requires an invitation. Activating a suspended profile does not add it to the invitation list.
+3. Admins can suspend, reactivate and adjust limits for ordinary users. Super admins can also change roles and manage other administrators. Nobody can change their own access or limits here. Role and status changes revoke the target's sessions.
+4. **Save limits** replaces the account settings. Explicit quota values override the selected plan. Blank values inherit the plan. Server default follows PREMIUM_USER_IDS, and **Restore defaults** removes all overrides. Changes apply on subsequent requests without requiring a new login. No billing provider is involved.
+5. Review **Audit log** for allowed and denied account actions. Copy a UUID into Users search to find the actor or target. Both lists use pages of 50.
+
+The dashboard shows API and database connectivity, free disk space, account counts and the most recent job per user since restart. Refresh to update. Published means an active index manifest exists. This does not test AI providers or run a retrieval query. Usage is per selected user. File contents, filenames, vectors, questions and answers are excluded. Storage totals may be unavailable while indexing.
+
+GET /admin/overview supplies dashboard counts. GET /admin/users accepts search and offset. GET /admin/users/{uid}/usage supplies metadata. POST /admin/users/{uid}/limits accepts optional plan (free or premium), storage_mb, documents, daily and monthly. Numeric overrides must be integers between 1 and 1,000,000,000. An empty object clears all overrides.
 
 ## Personal document management
 
@@ -78,7 +92,7 @@ In Supabase mode the browser sends questions to POST /v1/chats/send with an acti
 
 ## Usage and plans
 
-For an existing v1.9 installation, run only [003_usage.sql](migrations/003_usage.sql) in the Supabase SQL Editor as migration owner. The application needs the new table before it accepts questions. Restart after updating the package or changing environment settings.
+For an existing v1.9 installation, run [003_usage.sql](migrations/003_usage.sql) in the Supabase SQL Editor as migration owner. The application needs the new table before it accepts questions. Restart after updating the package or changing environment settings.
 
 | Limit | Free default | Premium default |
 | --- | --- | --- |
@@ -87,7 +101,7 @@ For an existing v1.9 installation, run only [003_usage.sql](migrations/003_usage
 | Questions per UTC day | 50 | 500 |
 | Questions per UTC month | 1,000 | 10,000 |
 
-Copy the quota settings from .env.example to .env to override these positive integers. Use the FREE_ or PREMIUM_ prefix with STORAGE_MB, MAX_DOCUMENTS, DAILY_QUESTIONS and MONTHLY_QUESTIONS. Set PREMIUM_USER_IDS to comma-separated profile UUIDs to assign premium access. Other users, including administrators, get Free. This setting does not process payments.
+Copy the quota settings from .env.example to .env to override these positive integers. Use the FREE_ or PREMIUM_ prefix with STORAGE_MB, MAX_DOCUMENTS, DAILY_QUESTIONS and MONTHLY_QUESTIONS. Set PREMIUM_USER_IDS to comma-separated profile UUIDs to assign premium access. Users without an explicit portal plan or premium UUID get Free, including administrators. This setting does not process payments.
 
 **My profile → My usage** displays the signed-in account's GET /v1/usage totals. Warnings start at 80%. The server checks projected source sizes and counts after staging and before indexing. Replacements count once. Indexes, chat records and temporary files are excluded. Per-file and batch upload limits still apply. Lowering a quota keeps existing data and permits changes that do not increase an exceeded limit.
 

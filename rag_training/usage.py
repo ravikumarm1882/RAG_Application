@@ -29,7 +29,18 @@ def plans():
                            documents=positive(name + "_MAX_DOCUMENTS", files),
                            daily=positive(name + "_DAILY_QUESTIONS", daily),
                            monthly=positive(name + "_MONTHLY_QUESTIONS", monthly))
-    return lambda uid: tiers["PREMIUM" if uid in premium else "FREE"]
+
+    def resolve(uid, settings):
+        default = "premium" if uid in premium else "free"
+        limits = tiers[settings.get("plan", default).upper()].copy()
+        for key in ("daily", "monthly", "documents"):
+            if key in settings:
+                limits[key] = settings[key]
+        if "storage_mb" in settings:
+            limits["storage"] = settings["storage_mb"] * 1024**2
+        return limits
+
+    return resolve
 
 
 def storage(files):

@@ -219,6 +219,7 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <div class="flex actions">
 <button class="btn primary" id="manage" hidden aria-controls="library">Upload Your First Doc <svg class="icon"><use href="#arrow"/></svg></button>
 <a class="btn primary" id="google" hidden href="/auth/google">Sign in with Google</a>
+<a class="btn outline" id="adminLink" hidden href="/admin">Admin portal</a>
 <a class="btn outline" id="profileLink" hidden href="#account">My profile</a>
 <button class="btn outline" id="open" aria-controls="chat-panel" aria-expanded="false"><svg class="icon"><use href="#chat"/></svg>Chat with my docs</button>
 </div>
@@ -514,6 +515,7 @@ if(mode==='supabase'){
       message.textContent='Welcome, '+me.display_name;
       byId('accessHint').textContent='Search your personal document index.';
       accountId=me.id;
+      byId('adminLink').hidden=!['admin','super_admin'].includes(me.role);
       refreshUsage();
       byId('manage').hidden=false;
       byId('libraryTitle').textContent='My documents';

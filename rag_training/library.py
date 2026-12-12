@@ -164,6 +164,7 @@ class Library:
 
 def register_library(app, local_root, access, job_access, execute, limits):
     libraries = {}
+    app.state.libraries = libraries
 
     def library(pipeline):
         # Resolved only from the authenticated pipeline, never a request parameter.

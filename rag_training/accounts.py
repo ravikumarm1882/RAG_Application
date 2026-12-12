@@ -6,8 +6,9 @@ from hashlib import sha256
 import psycopg
 from fastapi import HTTPException
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
-FIELDS = "p.id, p.email, p.display_name, p.role, p.active, p.created_at, p.last_login"
+FIELDS = "p.id, p.email, p.display_name, p.role, p.active, p.created_at, p.last_login, p.quota_settings"
 
 
 def digest(token):
@@ -82,7 +83,7 @@ class Accounts:
             if row:
                 audit(db, row["user_id"], row["user_id"], "logout")
 
-    def manage(self, token, target, *, role=None, active=None):
+    def manage(self, token, target, *, role=None, active=None, settings=None):
         with self.connection() as db:
             # Serialize privileged edits, including checks against simultaneous demotions.
             db.execute("SELECT pg_advisory_xact_lock(173701)")
@@ -90,22 +91,33 @@ class Accounts:
             row = db.execute("SELECT role FROM docgems.profiles WHERE id=%s FOR UPDATE",
                              (target,)).fetchone()
             action = "role:" + role if role else ("activate" if active else "suspend")
+            if settings is not None:
+                action = "limits:" + (",".join(f"{k}={v}" for k, v in settings.items()) or "inherit")
             allowed = bool(row and actor["id"] != target and (
                 actor["role"] == "super_admin" or
                 (actor["role"] == "admin" and row["role"] == "user" and role is None)))
             audit(db, actor["id"], target, action, allowed)
             if allowed:
+                if settings is not None:
+                    db.execute("UPDATE docgems.profiles SET quota_settings=%s WHERE id=%s",
+                               (Jsonb(settings), target))
+                    return {"updated": True}
                 db.execute("UPDATE docgems.profiles SET role=COALESCE(%s,role), "
                            "active=COALESCE(%s,active) WHERE id=%s", (role, active, target))
                 db.execute("DELETE FROM docgems.sessions WHERE user_id=%s", (target,))
                 return {"updated": True}
         raise HTTPException(403, "Account action denied.")
 
-    def report(self, token, log, offset):
+    def report(self, token, log, offset, search=""):
         with self.connection() as db:
             actor = self.current(db, token)
             if actor["role"] == "user":
                 raise HTTPException(403, "Administrator required.")
-            sql = ("SELECT id,occurred_at,actor,target,action,outcome FROM docgems.audit_logs ORDER BY id DESC"
-                   if log else f"SELECT {FIELDS} FROM docgems.profiles p ORDER BY p.created_at,p.id")
-            return db.execute(sql + " LIMIT 50 OFFSET %s", (offset,)).fetchall()
+            if log:
+                sql = "SELECT id,occurred_at,actor,target,action,outcome FROM docgems.audit_logs ORDER BY id DESC"
+                return db.execute(sql + " LIMIT 50 OFFSET %s", (offset,)).fetchall()
+            return db.execute(
+                f"SELECT {FIELDS} FROM docgems.profiles p "
+                "WHERE strpos(lower(p.email),lower(%s))>0 OR strpos(lower(p.display_name),lower(%s))>0 "
+                "OR p.id::text=%s ORDER BY p.created_at DESC,p.id LIMIT 50 OFFSET %s",
+                (search, search, search, offset)).fetchall()
