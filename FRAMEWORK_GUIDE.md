@@ -83,6 +83,12 @@ An authenticated request consumes a slot in its key's sliding rate window. A bou
 
 [Provider requests](rag_training/providers.py) retry HTTP 408, 429, 500, 502, 503 and 504 within the available budget. Authentication and invalid request errors fail immediately. Each exhausted transient call counts once toward the provider's circuit breaker. An open circuit rejects new calls until cooldown. A successful recovery probe closes it. These policies apply to the built-in HTTP adapters. Injected callables remain responsible for their own I/O timeouts.
 
+## Graph traversal and tool selection
+
+[The passage graph](rag_training/graph.py) loads payloads without vectors from one Qdrant generation. It resolves local links using indexed filenames and heading metadata. A new generation invalidates the graph. Breadth-first traversal starts at the highest-ranked passage, avoids cycles, and stops at two hops or the requested result count. Links are explicit rather than inferred from unstructured prose.
+
+For agent mode the planner receives the original question, numbered passages and a flag for the final decision. It returns a dictionary with `tool`, `ids` and `query`. Allowed actions are `follow`, `lookup`, `finish` and `abstain`. Only local BM25 handles generated searches. The controller checks source IDs and enforces the step budget under the original query deadline. Inject a callable using `planner=` to test decisions offline. The generator receives the final renumbered evidence and citation checks still apply.
+
 ## Corrective retrieval
 
 [The corrective controller](rag_training/corrective.py) reviews ranked passages before generation when enabled. The assessor receives the original question and a list of passages. It returns a dictionary with `status` (sufficient, partial, insufficient or conflicting) and `ids` (a list of known source IDs). The rewriter receives only the question and returns a list of query strings. Python applications can supply these callables via `assessor=` and `rewriter=`.

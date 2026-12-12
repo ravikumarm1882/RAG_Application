@@ -43,6 +43,9 @@ def main():
     for command in (index_command, ask_command, benchmark):
         command.add_argument("--trace", action="store_true", help="Write structured trace events to stderr.")
     for command in (ask_command, benchmark):
+        command.add_argument("--strategy", choices=["standard", "graph", "agent"], default="standard",
+                             help="Expand indexed links or let Groq select bounded retrieval actions.")
+        command.add_argument("--index-path", type=Path, help="Choose a local index.")
         command.add_argument("--corrective", action="store_true",
                              help="Use Groq evidence review and up to two follow-up searches.")
         command.add_argument("--deadline", type=float, default=90, help="Query time budget in seconds.")
@@ -56,12 +59,13 @@ def main():
     load_dotenv(Path(".env"))
     try:
         options = {}
-        if args.command == "index" and args.index_path is not None:
-            options["index_path"] = args.index_path
         if args.command in ("ask", "evaluate"):
-            options = dict(corrective=args.corrective, reranker=MiniLM() if args.rerank else None,
+            options = dict(strategy=args.strategy, corrective=args.corrective,
+                           reranker=MiniLM() if args.rerank else None,
                            mmr_lambda=args.mmr_lambda, candidate_k=args.candidate_k,
                            strict_rerank=args.command == "evaluate")
+        if getattr(args, "index_path", None) is not None:
+            options["index_path"] = args.index_path
         if args.command == "ask":
             options.update(context_tokens=args.context_tokens, verify=args.verify)
         if args.command == "evaluate":
@@ -75,6 +79,8 @@ def main():
             reports = []
             for mode in modes:
                 report = evaluate(cases, lambda q: pipeline.retrieve(q, mode=mode), args.k)
+                if args.strategy != "standard":
+                    report["strategy"] = args.strategy
                 if args.corrective:
                     report["corrective"] = True
                 if args.rerank or args.mmr_lambda is not None:

@@ -117,7 +117,7 @@ class QdrantStore:
         except portalocker.exceptions.LockException as error:
             raise RuntimeError("The local Qdrant index is busy. Retry when the other operation finishes.") from error
 
-    def snapshot(self, *, rebuild=False):
+    def snapshot(self, *, rebuild=False, with_vectors=True):
         """Read one consistent generation, then release the lock before embedding."""
         self.path.mkdir(parents=True, exist_ok=True)
         with self._lock():
@@ -138,7 +138,7 @@ class QdrantStore:
                 while True:
                     batch, offset = client.scroll(
                         collection_name=COLLECTION, offset=offset, limit=BATCH_SIZE,
-                        with_payload=True, with_vectors=True,
+                        with_payload=True, with_vectors=with_vectors,
                     )
                     points.extend(batch)
                     if offset is None:

@@ -107,6 +107,23 @@ for claim in claims:
 
 By default, `rag.retrieve(question)` returns passages with IDs and source locations without calling Groq. `rag.ask(question)` returns validated claims and their citations, or an empty list when none pass validation. The CLI loads `.env` automatically. Applications importing the package can set environment variables or load their own `.env` file.
 
+## Graph and agent retrieval
+
+The default strategy is `standard`. Use `--strategy graph` for explicit relationships between indexed documents. A [sample project](datasets/linked/docs/atlas.md) links to a plan which references a support tier. Its answer requires three sources. Use a separate index for this example.
+
+```powershell
+rag-training index datasets/linked/docs --index-path .rag/linked
+rag-training evaluate --index-path .rag/linked --dataset datasets/linked/questions.jsonl --mode bm25 --k 3
+rag-training evaluate --index-path .rag/linked --dataset datasets/linked/questions.jsonl --mode bm25 --k 3 --strategy graph
+rag-training ask "Atlas incident SLA" --index-path .rag/linked --mode bm25 --strategy agent --trace --json
+```
+
+Indexing uses Gemini. Both BM25 benchmarks run locally. The graph follows relative Markdown links and unique `[[Heading]]` or `[[filename]]` references from the strongest hit for up to two hops. It fills unused slots from the original ranking. External URLs are never fetched. This works best on deliberately linked documents. Unlinked text gains no additional edges. A graph hop can displace an otherwise relevant passage.
+
+Agent mode sends the original question and current passages to Groq on each decision, including during evaluation. The planner may follow links from one visible passage or issue a local BM25 lookup. It gets up to two tool executions and three planning calls before answer generation, excluding HTTP retries. It can finish by selecting known source IDs or abstain. Repeated actions, no progress or an exhausted budget produce no result. Malformed actions raise an error. Agent mode and `--corrective` are mutually exclusive.
+
+Python callers can set `RAGPipeline(strategy="graph", top_k=3)` or `strategy="agent"`. The API uses the strategy on the server-configured pipeline. The sample evaluation rows include an optional `also` list of additional file and line references so recall measures coverage across the entire evidence chain.
+
 ## Corrective retrieval
 
 Enable `--corrective` or `RAGPipeline(corrective=True)` to review evidence before answering.
@@ -198,7 +215,7 @@ From the repository root, with an index built from `docs`, run
 rag-training evaluate --mode bm25 --k 1
 ```
 
-BM25 runs locally by default. Modes `dense` and `fallback` send questions to the configured embedding provider. Dense mode stops on embedding errors. Fallback mode measures the default retrieval path including any BM25 recovery. Only corrective evaluation calls Groq.
+BM25 runs locally by default. Modes `dense` and `fallback` send questions to the configured embedding provider. Dense mode stops on embedding errors. Fallback mode measures the default retrieval path including any BM25 recovery. Corrective and agent evaluation call Groq.
 
 Use `--dataset datasets/golden.jsonl` to select a JSONL file. Each row contains a question, an index-relative file and the one-based source lines required as evidence. Update labels and rebuild the index when source lines change.
 

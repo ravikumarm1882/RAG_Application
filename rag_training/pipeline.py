@@ -6,7 +6,10 @@ from pathlib import Path
 from .chunking import chunk_document
 from .corrective import correct
 from .grounding import fit_context, quantities_supported
-from .providers import EMBEDDING_MODEL, gemini_embed, groq_assess, groq_generate, groq_rewrite, groq_verify
+from .graph import PassageGraph, run_agent
+from .providers import (
+    EMBEDDING_MODEL, gemini_embed, groq_assess, groq_generate, groq_plan, groq_rewrite, groq_verify,
+)
 from .ranking import select_passages
 from .runtime import Runtime, event, operation, stage
 from .store import QdrantStore
@@ -72,6 +75,7 @@ class RAGPipeline:
         context_tokens=None, verify="quotes", cache_size=128,
         trace=False, deadline=90,
         corrective=False, assessor=groq_assess, rewriter=groq_rewrite,
+        strategy="standard", planner=groq_plan,
     ):
         if type(top_k) is not int or top_k < 1:
             raise ValueError("top_k must be a positive integer.")
@@ -82,6 +86,13 @@ class RAGPipeline:
         self.index_path = Path(index_path)
         self.top_k = top_k
         self.runtime = Runtime(trace, deadline)
+        if strategy not in ("standard", "graph", "agent"):
+            raise ValueError("Unknown retrieval strategy.")
+        if strategy == "agent" and corrective:
+            raise ValueError("Use agent or corrective retrieval separately.")
+        self.strategy = strategy
+        self.planner = planner
+        self._graph_cache = None
         self.corrective = corrective
         self.assessor = assessor
         self.rewriter = rewriter
@@ -178,15 +189,39 @@ class RAGPipeline:
         question = question.strip()
         if not question:
             raise ValueError("Supply a non-empty question.")
-        if not self.corrective:
+        if not self.corrective and self.strategy == "standard":
             return self._search(question, mode)
 
         generation = self.store.generation()
-        passages = correct(question, lambda q: self._search(q, mode),
-                           self.assessor, self.rewriter, self.top_k)
+        def search(query):
+            seeds = self._search(query, mode)
+            if self.strategy == "standard":
+                return seeds
+            with stage("graph_load"):
+                graph = self._graph(generation)
+            if self.strategy == "agent":
+                return run_agent(query, seeds, graph, lambda q: self._search(q, "bm25"),
+                                 self.planner, self.top_k)
+            return graph.expand(seeds, self.top_k)
+
+        if self.corrective:
+            passages = correct(question, search, self.assessor, self.rewriter, self.top_k)
+        else:
+            passages = search(question)
         if generation != self.store.generation():
-            raise RuntimeError("Index changed during corrective retrieval. Retry the question.")
+            raise RuntimeError("Index changed during retrieval. Retry the question.")
         return passages
+
+    def _graph(self, generation):
+        cached = self._graph_cache
+        if cached and cached[0] == generation:
+            return cached[1]
+        current, points = self.store.snapshot(with_vectors=False)
+        if current != generation:
+            raise RuntimeError("Index changed during graph loading. Retry the question.")
+        graph = PassageGraph(p.payload for p in points)
+        self._graph_cache = (generation, graph)
+        return graph
 
     def _search(self, question, mode):
         def embed_query():
@@ -214,7 +249,7 @@ class RAGPipeline:
         passages = self.retrieve(question, mode=mode)
         if passages and self.context_tokens is not None:
             fitted = fit_context(question, passages, self.context_tokens)
-            if self.corrective and len(fitted) != len(passages):
+            if (self.corrective or self.strategy == "agent") and len(fitted) != len(passages):
                 event("abstain", reason="context_limit")
                 return []
             passages = fitted

@@ -1,0 +1,6 @@
+{"question":"Atlas incident SLA","file":"atlas.md","lines":[2],"also":[{"file":"orchid.md","lines":[2]},{"file":"gold.md","lines":[2]}]}
+{"question":"Cedar incident SLA","file":"cedar.md","lines":[2],"also":[{"file":"iris.md","lines":[2]},{"file":"silver.md","lines":[2]}]}
+{"question":"Orchid incident SLA","file":"orchid.md","lines":[2],"also":[{"file":"gold.md","lines":[2]}]}
+{"question":"Iris incident SLA","file":"iris.md","lines":[2],"also":[{"file":"silver.md","lines":[2]}]}
+{"question":"Atlas plan","file":"atlas.md","lines":[2]}
+{"question":"Warehouse inventory","file":"atlas.md","lines":[]}
