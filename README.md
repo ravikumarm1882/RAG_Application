@@ -23,6 +23,19 @@ rag-training ask --json "How much unused PTO rolls over?"
 
 From the project root you can also run `python -m rag_training` with the same arguments. Replace `docs` with your document folder. Run `index` again after editing the documents. The local database lives in `.rag/qdrant/` and stores source text, relative filenames, line ranges, and vectors. Hidden paths and symbolic links are skipped.
 
+## Tracing and provider resilience
+
+```powershell
+rag-training evaluate --mode bm25 --trace
+rag-training ask "When are invoices due?" --trace --deadline 45 --json
+```
+
+Use `--trace` with `ask`, `evaluate` or `index`, or construct `RAGPipeline(trace=True, deadline=45)`. Each query has a trace ID shared across its stages. JSON events go to stderr and normal results stay on stdout. Events include elapsed milliseconds, candidate and claim counts, cache hits, provider token totals when available, retries and fallback reasons. They omit questions, filenames, passage text, answers, credentials and raw errors. Other diagnostics may also appear on stderr.
+
+The default query budget is 90 seconds per question. A provider request has up to 60 seconds across at most three attempts. The pipeline checks remaining time at stage boundaries and caps socket timeouts and retry waits. Deadlines are cooperative. An in-progress local model, custom function or blocking read can finish late. Indexing uses a separate provider budget for each passage.
+
+Transient HTTP failures can trigger retries with jittered exponential backoff and Retry-After handling. Gemini transport failures can also retry. Groq transport timeouts skip replay because the first generation may already have completed. Retried requests may consume additional quota. After three consecutive exhausted transient calls, the pipeline pauses that provider for 30 seconds before allowing one recovery probe. Each provider has its own in-memory circuit for the lifetime of the pipeline. The default retrieval mode can still use BM25 during a Gemini outage.
+
 ## Incremental indexing and query caches
 
 ```powershell

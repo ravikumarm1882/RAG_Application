@@ -71,6 +71,12 @@ For the Starter Plan example, the app should retrieve the billing passage and ci
 
 Indexing sends passage text and filenames to Gemini. Asking sends the question to Gemini and the question plus retrieved passages to Groq. The vector database stays on disk. Embedded Qdrant is intended for small local collections and allows one process to open a given store at a time.
 
+## Tracing and recovery
+
+[The runtime](rag_training/runtime.py) uses a context variable to share a deadline and trace ID across nested operations. The outer operation resets the context even on failure. Stage times include nested work, so adding them together would count some work twice. The store releases its file lock before query embedding and checks the active generation again before opening Qdrant.
+
+[Provider requests](rag_training/providers.py) retry HTTP 408, 429, 500, 502, 503 and 504 within the available budget. Authentication and invalid request errors fail immediately. Each exhausted transient call counts once toward the provider's circuit breaker. An open circuit rejects new calls until cooldown. A successful recovery probe closes it. These policies apply to the built-in HTTP adapters. Injected callables remain responsible for their own I/O timeouts.
+
 ## Generation safeguards
 
 With `context_tokens` set, [context selection](rag_training/grounding.py) runs after retrieval and before generation. It keeps original passage IDs even when a higher-ranked passage is skipped. Only selected evidence is eligible for citation validation.

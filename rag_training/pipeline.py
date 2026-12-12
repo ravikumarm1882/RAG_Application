@@ -7,6 +7,7 @@ from .chunking import chunk_document
 from .grounding import fit_context, quantities_supported
 from .providers import EMBEDDING_MODEL, gemini_embed, groq_generate, groq_verify
 from .ranking import select_passages
+from .runtime import Runtime, event, operation, stage
 from .store import QdrantStore
 
 
@@ -68,6 +69,7 @@ class RAGPipeline:
         generator=groq_generate, embedding_model=None,
         reranker=None, mmr_lambda=None, candidate_k=20, strict_rerank=False,
         context_tokens=None, verify="quotes", cache_size=128,
+        trace=False, deadline=90,
     ):
         if type(top_k) is not int or top_k < 1:
             raise ValueError("top_k must be a positive integer.")
@@ -77,6 +79,7 @@ class RAGPipeline:
             raise ValueError("Set a distinct embedding_model identifier for a custom embedder.")
         self.index_path = Path(index_path)
         self.top_k = top_k
+        self.runtime = Runtime(trace, deadline)
         if context_tokens is not None and (type(context_tokens) is not int or context_tokens < 1):
             raise ValueError("context_tokens must be a positive integer.")
         if verify not in ("quotes", "numbers", "semantic"):
@@ -110,6 +113,7 @@ class RAGPipeline:
             raise ValueError("The embedder returned a vector with invalid length.")
         return [value / norm for value in vector]
 
+    @operation
     def index(self, directory, *, rebuild=False):
         """Reuse unchanged embedding inputs and publish a complete generation."""
         directory = Path(directory)
@@ -143,6 +147,7 @@ class RAGPipeline:
                            only_if_empty=generation is None, unchanged=unchanged)
         self.last_index_stats = dict(embedded=embedded, reused=len(chunks) - embedded,
                                      unchanged=unchanged)
+        event("index_stats", **self.last_index_stats)
         return len(chunks)
 
     def migrate_index(self, source=LEGACY_INDEX_PATH):
@@ -162,6 +167,7 @@ class RAGPipeline:
         self.store.replace(chunks, only_if_empty=True)
         return len(chunks)
 
+    @operation
     def retrieve(self, question, *, mode="fallback"):
         """Return the top passages and their query-local citation IDs."""
         question = question.strip()
@@ -174,15 +180,19 @@ class RAGPipeline:
         depth = self.top_k
         if self.reranker is not None or self.mmr_lambda is not None:
             depth = max(depth, self.candidate_k)
-        candidates = self.store.search(embed_query, depth, question=question, mode=mode,
-                                       include_vectors=self.mmr_lambda is not None)
-        ranked = select_passages(question, candidates, self.top_k, self.reranker,
-                                 self.mmr_lambda, strict=self.strict_rerank)
+        with stage("search"):
+            candidates = self.store.search(embed_query, depth, question=question, mode=mode,
+                                           include_vectors=self.mmr_lambda is not None)
+        with stage("ranking"):
+            ranked = select_passages(question, candidates, self.top_k, self.reranker,
+                                     self.mmr_lambda, strict=self.strict_rerank)
+        event("retrieval", mode=mode, candidates=len(candidates), selected=len(ranked))
         return [
             {**chunk, "id": f"S{number}"}
             for number, chunk in enumerate(ranked, 1)
         ]
 
+    @operation
     def ask(self, question, *, mode="fallback"):
         """Generate claims and keep only those with verifiable quotes."""
         question = question.strip()
@@ -191,11 +201,15 @@ class RAGPipeline:
             passages = fit_context(question, passages, self.context_tokens)
         if not passages:
             return []
-        output = self.generator(question, [passage.copy() for passage in passages])
+        with stage("generation"):
+            output = self.generator(question, [passage.copy() for passage in passages])
         claims = validate_claims(output, passages)
         if self.verify != "quotes":
             claims = [c for c in claims if quantities_supported(c)]
         if claims and self.verify == "semantic":
-            labels = groq_verify(claims, passages)
+            with stage("verification"):
+                labels = groq_verify(claims, passages)
             claims = [c for c, label in zip(claims, labels, strict=True) if label == "supported"]
+        raw = output.get("claims") if isinstance(output, dict) else None
+        event("claims", generated=len(raw) if isinstance(raw, list) else 0, accepted=len(claims))
         return claims

@@ -39,7 +39,10 @@ def main():
     selection.add_argument("--compare-all", action="store_true",
                            help="Evaluate all modes, including Gemini embedding calls.")
     benchmark.add_argument("--k", type=int, default=5)
+    for command in (index_command, ask_command, benchmark):
+        command.add_argument("--trace", action="store_true", help="Write structured trace events to stderr.")
     for command in (ask_command, benchmark):
+        command.add_argument("--deadline", type=float, default=90, help="Query time budget in seconds.")
         command.add_argument("--rerank", action="store_true", help="Use local MiniLM scoring.")
         command.add_argument("--mmr-lambda", type=float, help="MMR relevance weight from 0 to 1.")
         command.add_argument("--candidate-k", type=int, default=20, help="Ranking pool size.")
@@ -58,7 +61,9 @@ def main():
             options.update(context_tokens=args.context_tokens, verify=args.verify)
         if args.command == "evaluate":
             options["cache_size"] = 0
-        pipeline = RAGPipeline(top_k=args.k if args.command == "evaluate" else 6, **options)
+        pipeline = RAGPipeline(top_k=args.k if args.command == "evaluate" else 6,
+                               trace=getattr(args, "trace", False),
+                               deadline=getattr(args, "deadline", 90), **options)
         if args.command == "evaluate":
             cases = load_cases(args.dataset)
             modes = RETRIEVAL_MODES if args.compare_all else [args.mode]

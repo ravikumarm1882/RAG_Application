@@ -1,8 +1,13 @@
 import json
 import os
 import re
+import random
+import time
+from email.utils import parsedate_to_datetime
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+
+from .runtime import check_time, circuit, event, remaining, stage
 
 
 EMBEDDING_MODEL = "gemini-embedding-2"
@@ -43,6 +48,20 @@ CLAIMS_SCHEMA = object_schema({
 })
 
 
+def retry_delay(error, attempt):
+    delay = random.uniform(0.25, 0.5) * 2 ** attempt
+    if isinstance(error, HTTPError) and error.headers:
+        hint = error.headers.get("Retry-After", "").strip()
+        if hint.isdigit():
+            return max(delay, float(hint))
+        if hint:
+            try:
+                return max(delay, parsedate_to_datetime(hint).timestamp() - time.time())
+            except (ValueError, TypeError, OverflowError):
+                pass
+    return delay
+
+
 def provider_request(provider, url, headers, body):
     request = Request(
         url,
@@ -50,17 +69,53 @@ def provider_request(provider, url, headers, body):
         headers={"Content-Type": "application/json", "User-Agent": "rag-training/1.0", **headers},
         method="POST",
     )
+    check_time()
+    breaker = circuit(provider)
+    ticket = breaker.enter() if breaker else 0
+    if ticket is None:
+        event("circuit_open", provider=provider)
+        raise RuntimeError(f"{provider} temporarily unavailable. Retry after cooldown.")
+    end = time.monotonic() + 60
+    failed = True
     try:
-        with urlopen(request, timeout=60) as response:
-            return json.load(response)
-    except HTTPError as error:
-        if provider == "Groq" and error.code == 400:
-            raise RuntimeError(groq_bad_request(error)) from error
-        raise RuntimeError(
-            f"{provider} returned HTTP {error.code}. Check your API key, quota, and model access."
-        ) from error
-    except (URLError, TimeoutError) as error:
-        raise RuntimeError(f"{provider} request failed. Check connectivity and retry.") from error
+        for attempt in range(3):
+            budget = min(remaining(), end - time.monotonic())
+            if budget <= 0:
+                raise TimeoutError(f"{provider} time budget exhausted.")
+            try:
+                with stage(provider):
+                    with urlopen(request, timeout=budget) as response:
+                        result = json.load(response)
+                if time.monotonic() > end:
+                    raise TimeoutError(f"{provider} time budget exhausted.")
+                if isinstance(result, dict):
+                    usage = result.get("usage") or result.get("usageMetadata")
+                    if isinstance(usage, dict):
+                        tokens = usage.get("total_tokens", usage.get("totalTokenCount"))
+                        if type(tokens) is int:
+                            event("usage", provider=provider, total_tokens=tokens)
+                failed = False
+                return result
+            except (URLError, TimeoutError, ConnectionError) as error:
+                code = error.code if isinstance(error, HTTPError) else None
+                transient = code in (408, 429, 500, 502, 503, 504) or code is None
+                # Avoid replaying generation after ambiguous transport failures.
+                retry = transient and (code is not None or provider == "Gemini")
+                delay = retry_delay(error, attempt)
+                message = f"{provider} request failed. Check connectivity and retry."
+                if isinstance(error, HTTPError):
+                    with error:
+                        message = (groq_bad_request(error) if provider == "Groq" and code == 400
+                                   else f"{provider} returned HTTP {code}. Check API key, quota and access.")
+                if not retry or attempt == 2 or delay >= min(remaining(), end - time.monotonic()):
+                    failed = transient
+                    raise RuntimeError(message) from error
+                event("retry", provider=provider, attempt=attempt + 2, http_status=code,
+                      delay_ms=round(delay * 1000))
+                time.sleep(delay)
+    finally:
+        if breaker:
+            breaker.finish(ticket, failed)
 
 
 def groq_bad_request(error):

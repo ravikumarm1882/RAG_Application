@@ -3,6 +3,8 @@
 import logging
 import math
 
+from .runtime import event
+
 
 class MiniLM:
     def __init__(self):
@@ -35,7 +37,8 @@ def select_passages(question, candidates, limit, scorer, mmr_lambda, *, strict=F
             message = f"Reranking failed ({type(exc).__name__}). Check the rerank extra and model cache."
             if strict:
                 raise RuntimeError(message) from exc
-            logging.getLogger(__name__).warning("%s Using retrieval ranks.", message)
+            if not event("fallback", reason="reranker_failure", method="retrieval_order"):
+                logging.getLogger(__name__).warning("%s Using retrieval ranks.", message)
 
     remaining = sorted(range(len(candidates)), key=relevance.__getitem__, reverse=True)
     if mmr_lambda is None:

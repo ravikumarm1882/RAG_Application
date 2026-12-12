@@ -7,8 +7,8 @@ Review each phase after its tests pass. Keep the default CLI behavior stable whi
 3. **Document structure (v0.3.0).** Split Markdown by section, preserve line references and parent metadata, then rerun the benchmark.
 4. **Reranking (v0.4.0).** Compare a local cross-encoder and diversity selection against fusion for quality and latency.
 5. **Evidence checks (v0.5.0).** Budget context, verify claim support and test unsupported numbers and contradictory evidence.
-6. **Index efficiency (v0.6.0, awaiting review).** Cache embeddings by model and content hash. Test incremental edits, deletions and atomic replacement.
-7. **Reliability.** Add privacy-aware tracing, bounded retries, deadlines and circuit breakers. Test simulated failures.
+6. **Index efficiency (v0.6.0).** Cache embeddings by model and content hash. Test incremental edits, deletions and atomic replacement.
+7. **Reliability (v0.7.0, awaiting review).** Add privacy-aware tracing, bounded retries, deadlines and circuit breakers. Test simulated failures.
 8. **Corrective retrieval.** Decompose complex queries and retry weak evidence within a fixed budget. Evaluate abstention.
 9. **Service layer.** Add an API, concurrency controls and access checks. Test isolation and load.
 10. **Graph and agent experiments.** Compare bounded multi-hop retrieval with the simpler baseline on linked documents.

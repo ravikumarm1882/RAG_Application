@@ -11,6 +11,8 @@ from uuid import UUID, uuid4
 import portalocker
 from qdrant_client import QdrantClient, models
 
+from .runtime import check_time, event, remaining
+
 
 COLLECTION = "passages"
 FORMAT_VERSION = 1
@@ -105,7 +107,8 @@ class QdrantStore:
     @contextmanager
     def _lock(self):
         try:
-            with portalocker.Lock(self.path / ".index.lock", timeout=5):
+            with portalocker.Lock(self.path / ".index.lock", timeout=min(5, max(0, remaining()))):
+                check_time()
                 yield
         except portalocker.exceptions.LockException as error:
             raise RuntimeError("The local Qdrant index is busy. Retry when the other operation finishes.") from error
@@ -193,6 +196,20 @@ class QdrantStore:
         finally:
             client.close()
 
+    def _search_index(self):
+        active = self._active()
+        if not active:
+            raise RuntimeError("Index missing. Run index or migrate-index first.")
+        if active.get("version") != FORMAT_VERSION or active.get("model") != self.embedding_model:
+            raise RuntimeError("Index format or embedding model changed. Rebuild the index.")
+        if not (self.path / active["generation"]).is_dir():
+            raise RuntimeError("Qdrant index files are missing. Rebuild the index.")
+        if active["generation"] != self._generation:
+            self._queries.clear()
+            self._results.clear()
+            self._generation = active["generation"]
+        return active
+
     def search(self, embed_query, limit, *, question, mode, include_vectors=False):
         if mode not in RETRIEVAL_MODES:
             raise ValueError("Unknown retrieval mode.")
@@ -201,37 +218,33 @@ class QdrantStore:
         if not self.path.is_dir():
             raise RuntimeError(missing)
         with self._lock():
-            active = self._active()
-            if not active:
-                raise RuntimeError(missing)
-            if active.get("version") != FORMAT_VERSION or active.get("model") != self.embedding_model:
-                raise RuntimeError("Index format or embedding model changed. Rebuild the index.")
-            database = self.path / active["generation"]
-            if not database.is_dir():
-                raise RuntimeError("Qdrant index files are missing. Rebuild the index.")
-            if active["generation"] != self._generation:
-                self._queries.clear()
-                self._results.clear()
-                self._generation = active["generation"]
+            self._search_index()
             key = (question, mode, limit, include_vectors)
             if key in self._results:
+                event("cache_hit", cache="candidates")
                 self._results.move_to_end(key)
                 return deepcopy(self._results[key])
+            vector = None
+            if mode != "bm25" and question in self._queries:
+                event("cache_hit", cache="query")
+                self._queries.move_to_end(question)
+                vector = self._queries[question]
+        # Provider retries and sleeps must never hold the Qdrant file lock.
+        if mode != "bm25" and vector is None:
             try:
-                vector = None
-                if mode != "bm25":
-                    if question in self._queries:
-                        self._queries.move_to_end(question)
-                        vector = self._queries[question]
-                    else:
-                        vector = embed_query()
+                vector = embed_query()
             except (RuntimeError, OSError, ValueError) as error:
+                check_time()
                 if mode == "dense":
                     raise
-                logging.getLogger(__name__).warning(
-                    "Query embedding failed (%s). Using BM25.", type(error).__name__
-                )
-                vector = None
+                if not event("fallback", reason="embedding_failure", method="bm25"):
+                    logging.getLogger(__name__).warning(
+                        "Query embedding failed (%s). Using BM25.", type(error).__name__
+                    )
+        check_time()
+        with self._lock():
+            active = self._search_index()
+            database = self.path / active["generation"]
             if vector is not None and len(vector) != active.get("dimensions"):
                 raise RuntimeError("Embedding dimensions changed. Rebuild the index.")
             if vector is not None and question not in self._queries:
@@ -245,6 +258,8 @@ class QdrantStore:
                         with_payload=True, with_vectors=False,
                     ).points
                 ranked = dense
+                if vector is not None and not dense and mode != "dense":
+                    event("fallback", reason="empty_dense", method="bm25")
                 if mode == "hybrid" or (mode != "dense" and not dense):
                     lexical = bm25_search(client, question, depth)
                     ranked = reciprocal_rank_fusion(dense, lexical, limit) if dense else lexical
