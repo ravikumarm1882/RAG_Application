@@ -29,6 +29,7 @@ def evaluate(cases, retrieve, k):
         raise ValueError("k must be positive.")
     recalls, reciprocal, negatives, times = [], [], [], []
     details = []
+    missed = 0
     for case in cases:
         start = perf_counter()
         results = retrieve(case["question"])[:k]
@@ -44,6 +45,7 @@ def evaluate(cases, retrieve, k):
                 first = first or rank
                 missing -= covered
         if expected:
+            missed += int(not results)
             recalls.append(1 - len(missing) / len(expected))
             reciprocal.append(1 / first if first else 0)
         else:
@@ -55,6 +57,7 @@ def evaluate(cases, retrieve, k):
         "line_recall_at_k": mean(recalls) if recalls else None,
         "mrr_at_k": mean(reciprocal) if reciprocal else None,
         "negative_empty_rate": mean(negatives) if negatives else None,
+        "answerable_empty_rate": missed / len(recalls) if recalls else None,
         "p95_ms": round(sorted(times)[ceil(.95 * len(times)) - 1], 2),
         "cases": details,
     }

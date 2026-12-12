@@ -77,6 +77,12 @@ Indexing sends passage text and filenames to Gemini. Asking sends the question t
 
 [Provider requests](rag_training/providers.py) retry HTTP 408, 429, 500, 502, 503 and 504 within the available budget. Authentication and invalid request errors fail immediately. Each exhausted transient call counts once toward the provider's circuit breaker. An open circuit rejects new calls until cooldown. A successful recovery probe closes it. These policies apply to the built-in HTTP adapters. Injected callables remain responsible for their own I/O timeouts.
 
+## Corrective retrieval
+
+[The corrective controller](rag_training/corrective.py) reviews ranked passages before generation when enabled. The assessor receives the original question and a list of passages. It returns a dictionary with `status` (sufficient, partial, insufficient or conflicting) and `ids` (a list of known source IDs). The rewriter receives only the question and returns a list of query strings. Python applications can supply these callables via `assessor=` and `rewriter=`.
+
+One correction round can issue two follow-up searches using the same retrieval mode and ranking options. The controller drops repeated queries and merges results by chunk ID or by source location and text on older indexes. It grades the merged pool only when new evidence appears, then reassigns citation IDs in selected order. A change of index generation cancels the operation. Trace events record review status, search counts and abstention reasons.
+
 ## Generation safeguards
 
 With `context_tokens` set, [context selection](rag_training/grounding.py) runs after retrieval and before generation. It keeps original passage IDs even when a higher-ranked passage is skipped. Only selected evidence is eligible for citation validation.

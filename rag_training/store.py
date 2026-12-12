@@ -92,6 +92,10 @@ class QdrantStore:
             if len(cache) > self.cache_size:
                 cache.popitem(last=False)
 
+    def generation(self):
+        active = self._active()
+        return active["generation"] if active else None
+
     def _active(self):
         try:
             active = json.loads(self.manifest.read_text(encoding="utf-8"))

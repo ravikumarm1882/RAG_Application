@@ -42,6 +42,8 @@ def main():
     for command in (index_command, ask_command, benchmark):
         command.add_argument("--trace", action="store_true", help="Write structured trace events to stderr.")
     for command in (ask_command, benchmark):
+        command.add_argument("--corrective", action="store_true",
+                             help="Use Groq evidence review and up to two follow-up searches.")
         command.add_argument("--deadline", type=float, default=90, help="Query time budget in seconds.")
         command.add_argument("--rerank", action="store_true", help="Use local MiniLM scoring.")
         command.add_argument("--mmr-lambda", type=float, help="MMR relevance weight from 0 to 1.")
@@ -54,7 +56,7 @@ def main():
     try:
         options = {}
         if args.command in ("ask", "evaluate"):
-            options = dict(reranker=MiniLM() if args.rerank else None,
+            options = dict(corrective=args.corrective, reranker=MiniLM() if args.rerank else None,
                            mmr_lambda=args.mmr_lambda, candidate_k=args.candidate_k,
                            strict_rerank=args.command == "evaluate")
         if args.command == "ask":
@@ -70,6 +72,8 @@ def main():
             reports = []
             for mode in modes:
                 report = evaluate(cases, lambda q: pipeline.retrieve(q, mode=mode), args.k)
+                if args.corrective:
+                    report["corrective"] = True
                 if args.rerank or args.mmr_lambda is not None:
                     report.update(reranker="MiniLM" if args.rerank else None,
                                   mmr_lambda=args.mmr_lambda, candidate_k=max(args.k, args.candidate_k))

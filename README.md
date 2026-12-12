@@ -71,7 +71,23 @@ for claim in claims:
     print(claim["text"], claim["citations"])
 ```
 
-`rag.retrieve(question)` returns passages with IDs and source locations without calling Groq. `rag.ask(question)` returns validated claims and their citations, or an empty list when none pass validation. The CLI loads `.env` automatically. Applications importing the package can set environment variables or load their own `.env` file.
+By default, `rag.retrieve(question)` returns passages with IDs and source locations without calling Groq. `rag.ask(question)` returns validated claims and their citations, or an empty list when none pass validation. The CLI loads `.env` automatically. Applications importing the package can set environment variables or load their own `.env` file.
+
+## Corrective retrieval
+
+Enable `--corrective` or `RAGPipeline(corrective=True)` to review evidence before answering.
+
+```powershell
+rag-training ask "Compare Starter and Pro support" --mode hybrid --corrective --trace --json
+rag-training evaluate --mode bm25 --k 2
+rag-training evaluate --mode bm25 --k 2 --corrective
+```
+
+Corrective retrieval sends the question and candidate passages to Groq, including during BM25 evaluation. A complete review selects the required evidence. Conflicting evidence stops generation. For partial or missing support, a planner sees only the original question and can propose two distinct searches. The pipeline reviews new evidence together with the original results. It returns no passages if support is still incomplete, or if all required sources cannot fit the passage limit. Answering also abstains when its token budget excludes required evidence.
+
+Allow up to three additional Groq requests per question per mode before generation, excluding transport retries. Vector modes may send two additional search queries to Gemini. The original query deadline covers the entire correction round. Provider errors and malformed reviews raise errors. Model judgments can be wrong.
+
+Compare `negative_empty_rate` (higher is better on unsupported questions) with `answerable_empty_rate` (lower is better on supported questions), recall and latency. These are retrieval metrics. Evaluation does not generate answers.
 
 To integrate another provider or test offline, pass an `embedder(text)` callable that returns a numeric vector and a unique `embedding_model` identifier. The embedder receives the formatted document or query text. Use a separate `index_path` per corpus or embedding model. Pass a `generator(question, passages)` callable to customize answer generation. It must return a dictionary with a `claims` list, each claim containing `text` and an `evidence` list of `{"id": "S1", "quote": "..."}` objects.
 
@@ -94,7 +110,7 @@ rag-training evaluate --compare-all --k 5
 
 Python callers can pass `mode="hybrid"` to `rag.retrieve` or `rag.ask`. Hybrid search collects up to 20 candidates per method (more if K exceeds 20) from the same Qdrant generation. Each method adds `1 / (60 + rank)` to a point's score, starting at rank 1. Dense order breaks ties. The pipeline assigns citation IDs after fusion and truncation. A missing embedding falls back to BM25. No lexical matches leave dense order intact. Both paths require a readable index.
 
-Comparison returns one JSON array covering BM25, dense, fallback and hybrid. It runs each mode independently and can make three Gemini requests per question. Dense mode requires a working embedding provider, so a dense failure stops comparison. Use individual modes to test recovery. No evaluation command calls Groq.
+Comparison returns one JSON array covering BM25, dense, fallback and hybrid. It runs each mode independently and can make three Gemini requests per question before any corrective searches. Dense mode requires a working embedding provider, so a dense failure stops comparison. Use individual modes to test recovery.
 
 ## Context budgets and claim verification
 
@@ -148,7 +164,7 @@ From the repository root, with an index built from `docs`, run
 rag-training evaluate --mode bm25 --k 1
 ```
 
-BM25 runs locally. Modes `dense` and `fallback` send questions to the configured embedding provider. Dense mode stops on embedding errors. Fallback mode measures the default retrieval path including any BM25 recovery. Evaluation never calls Groq.
+BM25 runs locally by default. Modes `dense` and `fallback` send questions to the configured embedding provider. Dense mode stops on embedding errors. Fallback mode measures the default retrieval path including any BM25 recovery. Only corrective evaluation calls Groq.
 
 Use `--dataset datasets/golden.jsonl` to select a JSONL file. Each row contains a question, an index-relative file and the one-based source lines required as evidence. Update labels and rebuild the index when source lines change.
 

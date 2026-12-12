@@ -4,8 +4,9 @@ from hashlib import sha256
 from pathlib import Path
 
 from .chunking import chunk_document
+from .corrective import correct
 from .grounding import fit_context, quantities_supported
-from .providers import EMBEDDING_MODEL, gemini_embed, groq_generate, groq_verify
+from .providers import EMBEDDING_MODEL, gemini_embed, groq_assess, groq_generate, groq_rewrite, groq_verify
 from .ranking import select_passages
 from .runtime import Runtime, event, operation, stage
 from .store import QdrantStore
@@ -70,6 +71,7 @@ class RAGPipeline:
         reranker=None, mmr_lambda=None, candidate_k=20, strict_rerank=False,
         context_tokens=None, verify="quotes", cache_size=128,
         trace=False, deadline=90,
+        corrective=False, assessor=groq_assess, rewriter=groq_rewrite,
     ):
         if type(top_k) is not int or top_k < 1:
             raise ValueError("top_k must be a positive integer.")
@@ -80,6 +82,9 @@ class RAGPipeline:
         self.index_path = Path(index_path)
         self.top_k = top_k
         self.runtime = Runtime(trace, deadline)
+        self.corrective = corrective
+        self.assessor = assessor
+        self.rewriter = rewriter
         if context_tokens is not None and (type(context_tokens) is not int or context_tokens < 1):
             raise ValueError("context_tokens must be a positive integer.")
         if verify not in ("quotes", "numbers", "semantic"):
@@ -173,7 +178,17 @@ class RAGPipeline:
         question = question.strip()
         if not question:
             raise ValueError("Supply a non-empty question.")
+        if not self.corrective:
+            return self._search(question, mode)
 
+        generation = self.store.generation()
+        passages = correct(question, lambda q: self._search(q, mode),
+                           self.assessor, self.rewriter, self.top_k)
+        if generation != self.store.generation():
+            raise RuntimeError("Index changed during corrective retrieval. Retry the question.")
+        return passages
+
+    def _search(self, question, mode):
         def embed_query():
             return self._embed(f"task: question answering | query: {question}")
 
@@ -198,7 +213,11 @@ class RAGPipeline:
         question = question.strip()
         passages = self.retrieve(question, mode=mode)
         if passages and self.context_tokens is not None:
-            passages = fit_context(question, passages, self.context_tokens)
+            fitted = fit_context(question, passages, self.context_tokens)
+            if self.corrective and len(fitted) != len(passages):
+                event("abstain", reason="context_limit")
+                return []
+            passages = fitted
         if not passages:
             return []
         with stage("generation"):
