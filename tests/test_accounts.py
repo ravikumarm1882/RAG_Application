@@ -200,6 +200,7 @@ class DatabaseTests(unittest.TestCase):
         self.db = psycopg.connect(DSN, autocommit=True)
         self.addCleanup(self.db.close)
         self.db.execute(Path("migrations/001_accounts.sql").read_text())
+        self.db.execute(Path("migrations/002_conversations.sql").read_text())
         self.config = dict(ENV, DOCGEMS_BOOTSTRAP_ID=str(self.owner),
                            DOCGEMS_INVITES=",".join(f"{u}@example.org" for u in
                                                    (self.owner, self.member, self.other)),
@@ -266,6 +267,52 @@ class DatabaseTests(unittest.TestCase):
             for _ in range(3):
                 self.login(self.member)
             self.assertEqual(user.get("/auth/me").status_code, 401)
+
+    def test_saved_chats(self):
+        user = self.login(self.member)
+        admin = self.login(self.owner)
+        question = {"action": "ask", "question": "When is leave allowed?"}
+        answer = [{"text": "Monday", "citations": [
+            {"id": "P1", "file": "policy.pdf", "start": 1, "end": 2, "page": 4, "quote": "Monday"}]}]
+        with patch("rag_training.api.RAGPipeline.ask", return_value=answer) as ask:
+            def send(c, **extra):
+                return c.post("/v1/chats/send", headers=POST, json={**question, **extra})
+
+            first = send(user)
+            self.assertEqual(first.status_code, 200, first.text)
+            chat_id = first.json()["chat_id"]
+            path = "/v1/chats/" + chat_id
+            # Check database enforcement independently of the API owner filters.
+            with psycopg.connect(self.config["DATABASE_URL"]) as restricted:
+                restricted.execute("SELECT set_config('docgems.account', %s, true)", (str(self.owner),))
+                self.assertIsNone(restricted.execute("SELECT id FROM docgems.conversations WHERE id=%s",
+                                                     (chat_id,)).fetchone())
+                self.assertIsNone(restricted.execute("SELECT id FROM docgems.turns WHERE conversation_id=%s",
+                                                     (chat_id,)).fetchone())
+            self.assertEqual(admin.get("/v1/chats").json(), [])
+            self.assertEqual(admin.get(path).status_code, 404)
+            self.assertEqual(send(admin, chat_id=chat_id).status_code, 404)
+            self.assertEqual(ask.call_count, 1)
+            self.assertEqual(admin.post(path + "/rename", headers=POST, json={"title": "x"}).status_code, 404)
+            self.assertEqual(admin.post(path + "/delete", headers=POST, json={}).status_code, 404)
+            self.assertEqual(user.post(path + "/rename", headers=POST, json={"title": "  "}).status_code, 422)
+            self.assertEqual(user.post(path + "/rename", headers=POST, json={"title": "Leave"}).status_code, 200)
+            second = send(user, question="Second chat").json()["chat_id"]
+            self.assertNotEqual(chat_id, second)
+            with patch("rag_training.api.RAGPipeline.retrieve", return_value=[]):
+                self.assertEqual(send(user, chat_id=chat_id, action="retrieve", question="Next").status_code, 200)
+            user = self.login(self.member)
+            self.assertEqual([r["title"] for r in user.get("/v1/chats").json()], ["Leave", "Second chat"])
+            turns = user.get(path).json()["turns"]
+            self.assertEqual([t["question"] for t in turns], [question["question"], "Next"])
+            self.assertEqual(turns[0]["response"]["claims"], answer)
+            self.assertEqual(turns[1]["response"], [])
+            self.assertEqual(user.post(path + "/delete", headers=POST, json={}).status_code, 200)
+            self.assertEqual(user.get(path).status_code, 404)
+            self.assertEqual(send(user, chat_id=chat_id).status_code, 404)
+            self.assertEqual(len(user.get("/v1/chats").json()), 1)
+            self.assertIsNone(self.db.execute("SELECT id FROM docgems.turns WHERE conversation_id=%s",
+                                             (chat_id,)).fetchone())
 
     def test_uninvited_and_expired(self):
         uid = uuid4()

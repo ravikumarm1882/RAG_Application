@@ -22,6 +22,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
+from .conversations import Conversations
 from .google_login import GoogleLogin, register_accounts, token
 from .auth import COOKIE, LIFETIME, Sessions
 from .pipeline import RAGPipeline
@@ -65,6 +66,11 @@ class Query(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     question: str = Field(min_length=1, max_length=2000)
     mode: Literal["fallback", "dense", "hybrid", "bm25"] = "fallback"
+
+
+class ChatQuery(Query):
+    chat_id: UUID | None = None
+    action: Literal["ask", "retrieve"]
 
 
 class Source(BaseModel):
@@ -328,5 +334,21 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     async def ask(query: Query, pipeline=Depends(access)):
         claims = await execute(pipeline.ask, query.question, mode=query.mode)
         return {"status": "answered" if claims else "insufficient_evidence", "claims": claims}
+
+    if google:
+        chats = Conversations(google.accounts)
+        chats.register(app)
+
+        @app.post("/v1/chats/send")
+        async def send(request: Request, query: ChatQuery, pipeline=Depends(access)):
+            if query.chat_id:
+                await run_in_threadpool(chats.check, request, query.chat_id)
+            if query.action == "ask":
+                result = Answer.model_validate(await ask(query, pipeline)).model_dump(exclude_none=True)
+            else:
+                result = [Passage.model_validate(item).model_dump(exclude_none=True)
+                          for item in await retrieve(query, pipeline)]
+            chat_id = await run_in_threadpool(chats.save, request, query, result)
+            return {"chat_id": chat_id, "response": result}
 
     return app

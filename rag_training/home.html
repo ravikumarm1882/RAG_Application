@@ -165,6 +165,23 @@ body:not([data-privacy="private"]) #ai-label{background:#fff0cf;color:#744311}
 #account label{flex:1;min-width:180px}
 #account .btn{align-self:end}
 #signinMessage{font-size:15px;color:var(--mint);margin-top:12px}
+body[data-mode="supabase"] #chat-panel{width:min(1080px,94%)}
+#chatMain{min-width:0}
+body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:24px}
+#history{background:#f2f8f6;padding:16px;border-radius:14px;align-self:start}
+#history button{font:inherit;text-align:left;color:#12594f;padding:9px;border-radius:8px}
+#history #newChat{background:#096c5d;color:white;width:100%;font-weight:600}
+#chatList{max-height:55vh;overflow:auto;margin:12px 0;font-size:14px}
+#chatList button{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#chatList button:hover,#chatList [aria-current=true]{background:#d7efe7;color:#064337}
+#history #deleteChat{color:#a12c31}
+#historyActions{border-top:1px solid var(--line);font-size:14px}
+#history .hint{font-size:13px;line-height:1.45}
+#currentTitle{overflow-wrap:anywhere;margin:0 0 12px}
+@media(max-width:760px){
+  body[data-mode="supabase"] #chatLayout{grid-template-columns:1fr;gap:14px}
+  #chatList{max-height:135px}
+}
 </style>
 </head>
 <body id="top" data-privacy="private" data-mode="development" data-session="no">
@@ -301,6 +318,15 @@ body:not([data-privacy="private"]) #ai-label{background:#fff0cf;color:#744311}
 <button class="btn" type="submit" id="signIn">Sign in</button>
 </form>
 <button type="button" id="logout" class="link" hidden>Sign out</button>
+<div id="chatLayout">
+<aside id="history" hidden aria-label="Saved conversations">
+<button id="newChat" type="button">+ New chat</button>
+<div id="chatList"></div>
+<div id="historyActions" hidden><button id="renameChat">Rename</button><button id="deleteChat">Delete</button></div>
+<p class="hint">Questions, replies and cited excerpts are saved in PostgreSQL until you delete the chat, even if you remove a file.</p>
+</aside>
+<div id="chatMain">
+<h3 id="currentTitle" hidden></h3>
 <div id="results" role="log" aria-label="Chat history" tabindex="0"></div>
 <form id="queryForm" autocomplete="off">
 <div id="starters" role="group" aria-label="Suggested questions">
@@ -315,6 +341,7 @@ body:not([data-privacy="private"]) #ai-label{background:#fff0cf;color:#744311}
 <button type="submit" class="btn" id="submit">Send <svg class="icon"><use href="#arrow"/></svg></button>
 </form>
 <p class="hint" role="status" id="status"></p>
+</div></div>
 </section>
 <section class="wrap" id="examples" aria-labelledby="examples-title">
 <div class="flex between">
@@ -405,13 +432,12 @@ function accountHeaders(){
   return accountId?{'X-DocGems-Account':accountId}:{};
 }
 function personalReady(ready){
-  byId('open').hidden=!ready;
+  byId('open').hidden=false;
+  form.hidden=!ready;
+  byId('accessHint').textContent=ready?'Search your personal document index.':'View saved chats or upload a document to ask new questions.';
   byId('manage').textContent=ready?'Manage my documents':'Upload Your First Doc';
   byId('personalIndex').textContent=ready?'Your personal index is ready.':'Upload a document to start your private library.';
-  if(!ready){
-    panel.hidden=true;
-    byId('open').setAttribute('aria-expanded','false');
-  }
+
 }
 if(mode==='supabase'){
   const google=byId('google'), openChat=byId('open'), message=byId('signinMessage');
@@ -523,12 +549,16 @@ if(location.protocol==='file:'){
 }
 byId('open').onclick=()=>{
   if(location.protocol==='file:'){location.href='http://127.0.0.1:8000/';return}
+  if(panel.hidden&&accountId)loadChats();
   panel.hidden=false;
   byId('open').setAttribute('aria-expanded','true');
   panel.scrollIntoView({block:'start'});
   (login.hidden?terms:byId('username')).focus();
 };
 byId('close').onclick=()=>{
+  historyVersion++;
+  chatId=null;
+  byId('historyActions').hidden=byId('currentTitle').hidden=true;
   panel.hidden=true;
   byId('open').setAttribute('aria-expanded','false');
   byId('open').focus();
@@ -548,47 +578,16 @@ function cite(article,source){
   append(detail,'blockquote',source.quote||('Indexed lines '+source.start+'–'+source.end+' in '+source.file));
   detail.open=Boolean(source.quote);
 }
-form.onsubmit=async e=>{
-  e.preventDefault();
-  if(active)return;
-  const question=terms.value.trim(),token=key.value.trim(),action=kind.value;
-  statusLine.textContent='';
-  if(!question){statusLine.textContent='Enter a search term or question.';return}
-  if(mode==='api'&&!token){statusLine.textContent='Enter your DocGems API key.';return}
-  const localAnswer=document.body.dataset.privacy==='private'&&action==='ask';
-  const searchMode=localAnswer||starterQuery()?'hybrid':'bm25';
-  const request=new AbortController();
-  active=request;submit.disabled=true;key.readOnly=true;
+function addQuestion(question){
   const message=append(results,'div','');
   message.className='question';
   append(message,'strong','You');
   append(message,'span',question);
   const reply=append(results,'div','');
   reply.className='reply';
-  const summary=append(reply,'strong','Searching your docs for exact matches...');
-  selectedStarter=terms.value='';notice();
-  terms.focus({preventScroll:true});
-  results.scrollTop=results.scrollHeight;
-  reply.scrollIntoView({block:'nearest'});
-  try{
-    const headers={'Content-Type':'application/json',...accountHeaders()};
-    if(mode==='api')headers.Authorization='Bearer '+token;
-    const response=await fetch('/v1/'+action,{method:'POST',signal:request.signal,redirect:'error',headers,
-      body:JSON.stringify({question,mode:searchMode})});
-    if(active!==request)return;
-    if(response.status===401&&mode==='supabase'){location.replace('/');return}
-    if(response.status===401&&mode==='production'){
-      results.replaceChildren();
-      updateAccess(false);statusLine.textContent='Your session expired. Please sign in again.';return;
-    }
-    if(!response.ok){
-      summary.textContent=({401:'Check your DocGems API key.',422:'Check your question and try again.',
-        429:'Too many requests. Please wait a minute and try again.',503:document.body.dataset.privacy==='private'?'Check the local index and Ollama. Try Matching passages for local keyword search.':'The index or provider is unavailable. Check the server and try again.',
-        504:'The query timed out. Try again.'})[response.status]||'Search failed. Please try again.';
-      return;
-    }
-    const data=await response.json();
-    if(active!==request)return;
+  return {message,reply};
+}
+function renderResponse(reply,summary,action,data){
     const items=action==='ask'?data.claims:data;
     summary.textContent=items.length?(action==='ask'?'Answer with sources':'Matching passages · '+items.length)
       :"I couldn't find a clear answer to that in your uploaded files. Try rephrasing or uploading another document.";
@@ -600,10 +599,131 @@ form.onsubmit=async e=>{
         cite(article,ref);
       }
     }
+}
+let chatId=null,historyVersion=0;
+const historyPanel=byId('history'),chatList=byId('chatList');
+async function historyRequest(path='',body){
+  const response=await fetch('/v1/chats'+path,{headers:{...accountHeaders(),'Content-Type':'application/json'},
+    method:body?'POST':'GET',body:body?JSON.stringify(body):undefined});
+  if(response.status===401)location.replace('/');
+  if(!response.ok)throw Error(response.status===404?'This conversation no longer exists.':'Could not load saved chats. Please retry or check the database setup.');
+  return response.json();
+}
+function showTitle(title){
+  byId('currentTitle').hidden=false;
+  byId('currentTitle').textContent=title||'New chat';
+  byId('historyActions').hidden=!chatId;
+  for(const button of chatList.children)button.setAttribute('aria-current',String(button.dataset.id===chatId));
+}
+function resetChat(){
+  chatId=null;
+  results.replaceChildren();
+  terms.value=selectedStarter='';
+  statusLine.textContent='';
+  showTitle();
+  notice();
+}
+async function loadChats(restore=true,selected=null,mutation=null){
+  const version=++historyVersion;
+  historyPanel.hidden=false;
+  historyPanel.inert=true;
+  submit.disabled=true;
+  statusLine.textContent='Loading chats...';
+  try{
+    if(mutation)await mutation();
+    if(version!==historyVersion)return;
+    if(mutation&&restore)resetChat();
+    const chats=await historyRequest();
+    if(version!==historyVersion)return;
+    chatList.replaceChildren();
+    for(const chat of chats){
+      const button=append(chatList,'button',chat.title);
+      button.title=chat.title;
+      button.dataset.id=chat.id;
+      button.onclick=()=>loadChats(true,chat.id);
+    }
+    if(restore){
+      const id=selected||chats[0]?.id;
+      const chat=id?await historyRequest('/'+id):null;
+      if(version!==historyVersion)return;
+      results.replaceChildren();
+      chatId=chat?.id||null;
+      for(const turn of chat?.turns||[]){
+        const {reply}=addQuestion(turn.question);
+        renderResponse(reply,append(reply,'strong',''),turn.action,turn.response);
+      }
+      results.scrollTop=results.scrollHeight;
+    }
+    showTitle(chats.find(chat=>chat.id===chatId)?.title);
+    statusLine.textContent='';
+  }catch(error){
+    if(version===historyVersion)statusLine.textContent=error.message;
+  }finally{
+    if(version===historyVersion){
+      historyPanel.inert=false;
+      submit.disabled=Boolean(active);
+    }
+  }
+}
+byId('newChat').onclick=()=>{resetChat();terms.focus()};
+byId('renameChat').onclick=()=>{
+  const title=prompt('Name this chat',byId('currentTitle').textContent)?.trim();
+  if(!title)return;
+  if(title.length>100){statusLine.textContent='Use a title of 100 characters or fewer.';return}
+  loadChats(false,null,()=>historyRequest('/'+chatId+'/rename',{title}));
+};
+byId('deleteChat').onclick=()=>{
+  if(confirm('Permanently delete this chat and its saved replies?')){
+    loadChats(true,null,()=>historyRequest('/'+chatId+'/delete',{}));
+  }
+};
+form.onsubmit=async e=>{
+  e.preventDefault();
+  if(active||submit.disabled)return;
+  const question=terms.value.trim(),token=key.value.trim(),action=kind.value;
+  statusLine.textContent='';
+  if(!question){statusLine.textContent='Enter a search term or question.';return}
+  if(mode==='api'&&!token){statusLine.textContent='Enter your DocGems API key.';return}
+  const localAnswer=document.body.dataset.privacy==='private'&&action==='ask';
+  const searchMode=localAnswer||starterQuery()?'hybrid':'bm25';
+  const request=new AbortController();
+  historyPanel.inert=true;
+  active=request;submit.disabled=true;key.readOnly=true;
+  const {message,reply}=addQuestion(question);
+  const summary=append(reply,'strong','Searching your docs for exact matches...');
+  selectedStarter=terms.value='';notice();
+  terms.focus({preventScroll:true});
+  results.scrollTop=results.scrollHeight;
+  reply.scrollIntoView({block:'nearest'});
+  try{
+    const headers={'Content-Type':'application/json',...accountHeaders()};
+    if(mode==='api')headers.Authorization='Bearer '+token;
+    const response=await fetch(accountId?'/v1/chats/send':'/v1/'+action,{method:'POST',signal:request.signal,redirect:'error',headers,
+      body:JSON.stringify({question,mode:searchMode,...(accountId?{action,chat_id:chatId}:{})})});
+    if(active!==request)return;
+    if(response.status===401&&mode==='supabase'){location.replace('/');return}
+    if(response.status===401&&mode==='production'){
+      results.replaceChildren();
+      updateAccess(false);statusLine.textContent='Your session expired. Please sign in again.';return;
+    }
+    if(!response.ok){
+      summary.textContent=({404:'This chat was deleted. Start a new chat.',401:'Check your DocGems API key.',422:'Check your question and try again.',
+        429:'Too many requests. Please wait a minute and try again.',503:document.body.dataset.privacy==='private'?'Check the local index and Ollama. Try Matching passages for local keyword search.':'The index or provider is unavailable. Check the server and try again.',
+        504:'The query timed out. Try again.'})[response.status]||'Search failed. Please try again.';
+      return;
+    }
+    const data=await response.json();
+    if(active!==request)return;
+    if(accountId){
+      chatId=data.chat_id;
+      renderResponse(reply,summary,action,data.response);
+      await loadChats(false);
+    }else renderResponse(reply,summary,action,data);
   }catch(error){
     if(active===request)summary.textContent='Could not reach the DocGems API. Check your connection.';
   }finally{
     if(active===request){
+      historyPanel.inert=false;
       active=null;submit.disabled=false;key.readOnly=false;
       if(reply.isConnected)results.scrollTop=Math.max(message.offsetTop,reply.offsetTop-results.clientHeight/3);
     }

@@ -4,9 +4,11 @@
 
 DocGems answers questions about Markdown, TXT, CSV, PDF and DOCX files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
 
-## Google accounts and personal documents (v1.8)
+## Google accounts, personal documents and saved chats (v1.9)
 
 Follow the [Google and PostgreSQL setup guide](ACCOUNTS.md) to enable invitation-only Google sign-in, profile editing and administrative APIs. Existing development, API key and password configurations remain available. After Google sign-in, select **Upload Your First Doc** or **Manage my documents**. Each account has a separate document folder, Qdrant index and background job. You can delete the last personal file. Chat becomes available again after the next successful upload.
+
+**Upgrading from v1.8** — Apply [the conversation migration](migrations/002_conversations.sql) as the database owner before restarting. See the [account guide](ACCOUNTS.md) for details. Google users can create, reopen, rename and delete chats. The configured PostgreSQL database retains questions, replies and source excerpts even under local AI settings. Removing a file leaves saved chats intact.
 
 ## Private setup
 

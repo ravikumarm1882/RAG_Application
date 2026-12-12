@@ -1,4 +1,4 @@
-# DocGems v1.8 accounts and personal libraries
+# DocGems v1.9 accounts, personal libraries and saved chats
 
 Use a dedicated Supabase project with Google as the only enabled identity provider. The application creates a profile only for an invited, verified Google identity. Supabase may create its own Auth record before the application checks the invitation list. Limit Google OAuth test users or use a Supabase before-user-created hook if registration must also be restricted upstream.
 
@@ -7,7 +7,7 @@ Use a dedicated Supabase project with Google as the only enabled identity provid
 1. Install the API and CPU dependencies with `python -m pip install -e ".[api,local]"`. Follow the [local AI instructions](README.md#private-setup) for model setup.
 2. Follow [Supabase's Google sign-in guide](https://supabase.com/docs/guides/auth/social-sign-in/auth-google). Register the provider callback shown by Supabase in Google Cloud, typically `https://PROJECT.supabase.co/auth/v1/callback`. Keep the Google secret in the Supabase provider configuration.
 3. In Supabase Auth, allow the exact application callback, for example `https://localhost:8000/auth/callback`. Use a trusted HTTPS certificate for the application origin. See [PKCE flow](https://supabase.com/docs/guides/auth/sessions/pkce-flow).
-4. Review and run [001_accounts.sql](migrations/001_accounts.sql) in the project SQL editor with a migration owner. The SQL creates the private docgems schema and a backend group role. Create a dedicated non-owner PostgreSQL login named docgems_app with a strong password using secure provisioning, then run `GRANT docgems_backend TO docgems_app;`. Keep this schema out of the exposed Data API schemas. The backend group has cross-account privileges within the schema, so only FastAPI may hold its credentials. It cannot edit or delete audit records. Keep credentials and session cookies out of logs.
+4. Review and run [001_accounts.sql](migrations/001_accounts.sql) and then [002_conversations.sql](migrations/002_conversations.sql) in the project SQL editor with a migration owner. The SQL creates the private docgems schema and a backend group role. Create a dedicated non-owner PostgreSQL login named docgems_app with a strong password using secure provisioning, then run `GRANT docgems_backend TO docgems_app;`. Keep this schema out of the exposed Data API schemas. The backend group has cross-account privileges within the schema, so only FastAPI may hold its credentials. It cannot edit or delete audit records. Keep credentials and session cookies out of logs.
 5. Set the following values in your ignored .env. Use a direct or session-mode PostgreSQL connection and verify the server certificate with the Supabase CA. Use a URL-encoded password. Keep static RAG_API_KEY, RAG_TENANTS and RAG_USERS unset, and remove any AUTH_ENABLED=false setting.
 
 ```dotenv
@@ -65,6 +65,16 @@ Use a single server worker with a persistent private disk. Keep the library outs
 | GET /v1/documents/job | Read the current account's latest job. |
 
 Both document POSTs require the configured Origin. The browser sends X-DocGems-Account to reject requests from a stale tab after an account switch. This header cannot select a different library.
+
+## Saved chats and upgrading from v1.8
+
+1. In the Supabase SQL Editor, run [002_conversations.sql](migrations/002_conversations.sql) once as the migration owner. Existing v1.8 installations already have the first migration. Keep the application login restricted to its existing role.
+2. Install the updated package and restart DocGems. No new environment variables are needed.
+3. Sign in and open **Chat with my docs**. The most recently updated conversation opens first. Select **New chat** to start another. A chat is created on the first successful response. Select a title to reopen it, then choose **Rename** or **Delete**.
+
+In Supabase mode the browser sends questions to POST /v1/chats/send with an action (ask or retrieve), retrieval mode and optional chat_id. The server stores each completed question and response together. GET /v1/chats lists titles and GET /v1/chats/{id} restores the transcript. POST /v1/chats/{id}/rename takes a title and POST /v1/chats/{id}/delete takes an empty JSON object. Sessions are validated for every operation. A transaction-local owner ID scopes PostgreSQL row policies. Admins have no chat override. The server still needs trusted credentials.
+
+**Privacy** — Even with local inference, PostgreSQL stores chat titles, questions, answers, matching passages and cited text. The database may be hosted remotely. Removing a document leaves historical replies intact. Delete a conversation to remove its turns from the active database. Database backup retention is separate. Earlier questions are displayed for reference and are not added to AI prompts. Direct /v1/ask and /v1/retrieve requests and other authentication modes remain stateless.
 
 ## Testing
 

@@ -2,6 +2,12 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.9.0 — Private chat history
+
+Google users can start, reopen, rename and delete conversations from the chat sidebar. DocGems restores the most recent conversation with its answers, matching passages and citations. PostgreSQL row policies restrict chat access to the signed-in owner.
+
+**Upgrade** — Run [002_conversations.sql](migrations/002_conversations.sql) as the migration owner before restarting. Saved replies and excerpts remain in PostgreSQL after document deletion, including in private AI mode. Delete the chat to remove its saved turns.
+
 ## v1.8.0 — Personal document libraries
 
 Invited Google users can upload, replace, reindex and delete documents in their own library. Each account has a separate Qdrant index and indexing progress. Removing the last file clears the active index. Tests cover concurrent uploads with identical filenames, private retrieval and account changes.
