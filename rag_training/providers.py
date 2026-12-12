@@ -7,6 +7,7 @@ from email.utils import parsedate_to_datetime
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from .local_ai import ollama_json, privacy_mode
 from .runtime import check_time, circuit, event, remaining, stage
 
 
@@ -145,6 +146,8 @@ def groq_bad_request(error):
 
 
 def gemini_embed(text):
+    if privacy_mode() != "cloud":
+        raise RuntimeError("Gemini embeddings require cloud mode.")
     key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
     if not key:
         raise RuntimeError("Set GEMINI_API_KEY before indexing or asking a question.")
@@ -252,6 +255,8 @@ Return one verdict per claim with the supplied integer index."""
 
 
 def _groq_json(prompt, content, name, schema):
+    if privacy_mode() == "private":
+        return ollama_json(prompt, content, schema)
     key = os.getenv("GROQ_API_KEY")
     if not key:
         raise RuntimeError("Set GROQ_API_KEY before asking a question.")

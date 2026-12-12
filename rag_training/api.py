@@ -23,6 +23,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .auth import COOKIE, LIFETIME, Sessions
 from .pipeline import RAGPipeline
+from .local_ai import privacy_mode
 from .library import register_library, upload_limits
 
 
@@ -228,6 +229,13 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         register_library(app, Path(os.getenv("RAG_DOCS_DIR", "docs")), access, execute, limits)
 
     home_page = Path(__file__).with_name("home.html").read_text(encoding="utf-8")
+
+    ai_mode = privacy_mode()
+    home_page = home_page.replace('data-privacy="private"', f'data-privacy="{ai_mode}"')
+    if ai_mode == "cloud":
+        home_page = home_page.replace("Embeddings run locally.", "Indexing sends passages to Gemini.")
+    if ai_mode != "private":
+        home_page = home_page.replace("Your files stay private", "Original files stay on this computer")
 
     if sessions:
         @app.post("/auth/login")

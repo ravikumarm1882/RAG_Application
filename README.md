@@ -1,27 +1,57 @@
 # DocGems
 
-A hands-on Python training project with a reusable package and CLI for asking questions across a folder of Markdown, plain text, PDF, CSV and DOCX documents. Gemini Embedding 2 powers cosine-similarity retrieval. Groq runs GPT-OSS 20B by default to draft claims with evidence.
+DocGems answers questions about Markdown, TXT, CSV, PDF and DOCX files. Version 1.6 defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
 
-## Run it
+## Private setup
 
-Use Python 3.10 or newer. From the project root, copy [`.env.example`](.env.example) to a local `.env` file:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Open `.env` and fill in `GEMINI_API_KEY` and `GROQ_API_KEY` with your own keys. Git ignores `.env`. You can also set the keys in your shell environment. The CLI accepts `GOOGLE_API_KEY` as a fallback for Gemini and `GROQ_MODEL` to select a Groq model that supports strict structured outputs.
+Use Python 3.10 or newer. Run these commands from the project root. Copy the sample environment only on a fresh checkout.
 
 ```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -e .
-rag-training index docs
-rag-training ask "How much does the Starter Plan cost?"
-rag-training ask --json "How much unused PTO rolls over?"
+python -m pip install -e ".[api,local]"
+python -m rag_training.install_model bge-small-en-v1.5
 ```
 
-From the project root you can also run `python -m rag_training` with the same arguments. Replace `docs` with your document folder. Run `index` again after editing the documents. The local database lives in `.rag/qdrant/` and stores source text, relative filenames, line ranges, and vectors. Hidden paths and symbolic links are skipped.
+Install [Ollama](https://ollama.com/download) or extract its portable Windows build to `.rag/ollama`. Start the service with `.\Start-DocGemsOllama.ps1` in a separate terminal. It binds loopback, disables cloud features and uses one parallel generation. If using an existing service, set [OLLAMA_NO_CLOUD=1](https://docs.ollama.com/faq) in the service environment and restart it first. App .env variables do not configure a separately running service.
+
+```powershell
+# In your activated application terminal
+if (Test-Path .rag/ollama/ollama.exe) { .\.rag\ollama\ollama.exe pull qwen2.5:3b } else { ollama pull qwen2.5:3b }
+rag-training index docs
+rag-training ask "How much does the Starter Plan cost?"
+```
+
+Downloads require network access during setup. Inference uses pinned, checksum-verified ONNX files and Ollama's [structured JSON output](https://docs.ollama.com/capabilities/structured-outputs). Without Ollama, matching passages still works on an existing index. For an alternate CPU encoder, install `python -m rag_training.install_model e5-small-v2`, set `LOCAL_EMBEDDING_MODEL=e5-small-v2`, restart and index again. BGE and E5 use different query prefixes and pooling. Long inputs are encoded in multiple token windows.
+
+## Ollama deployment decisions for v1.6.0
+
+Keep `OLLAMA_BASE_URL=http://127.0.0.1:11434` when FastAPI and Ollama share a network namespace, including a single-host production deployment. The client accepts only loopback HTTP and does not follow redirects. Keep the service off the public internet.
+
+| Future topology | Example endpoint | Required before use |
+|---|---|---|
+| Separate containers | `http://ollama:11434` | Explicitly authorize the service on an isolated Docker network. |
+| Dedicated GPU host | `http://10.0.1.20:11434` | Restrict access to the application and protect traffic in transit. |
+| Internal gateway | `https://ollama.internal.example.com` | Add authenticated HTTPS with certificate verification. |
+
+These three examples require backend changes. Changing the environment variable alone will fail validation. Review allowed destinations, transport security, and document privacy before enabling any remote inference. Keep cloud fallback disabled.
+
+## Processing modes
+
+| PRIVACY_MODE | Embedding | Generation, verification, planning and review |
+|---|---|---|
+| private (default) | Local BGE or E5 | Local Ollama |
+| hybrid | Local BGE or E5 | Groq |
+| cloud | Gemini | Groq |
+
+External modes require `ALLOW_EXTERNAL_AI=true` plus `GROQ_API_KEY` and, for cloud, `GEMINI_API_KEY`. Cloud embedding sends passage text, titles and search queries to Gemini. Groq receives prompts, selected passages and metadata as required by the enabled features. Automatic cloud fallback is disabled. The hybrid search algorithm is independent of the privacy mode. Restart the server after configuration changes. Shell variables override .env. Keep API keys on the server.
+
+Private mode controls the built-in model calls. It does not encrypt local files, isolate OS users or restrict third-party Python extensions. Use a trusted host. Optional reranking and context tokenizers may need separate model downloads. Keep private documents outside Git.
+
+Each local encoder has a separate default index under `.rag/qdrant-<model>`. The previous Gemini index stays at `.rag/qdrant`. Run **Reindex folder** or the CLI index command once after switching models. For explicit index paths and tenant directories, choose a separate path or back up before rebuilding. Reindexing an explicit path replaces that index.
+
+From the project root you can also run `python -m rag_training` with the same arguments. Replace `docs` with your document folder. Run `index` again after editing the documents. The local database stores source text, relative filenames, line ranges, and vectors. Hidden paths and symbolic links are skipped.
 
 ## Tracing and provider resilience
 
@@ -45,9 +75,9 @@ python -m pip install -e ".[api]"
 python -m uvicorn rag_training.api:create_app --factory --host 127.0.0.1 --port 8000 --workers 1 --no-proxy-headers
 ```
 
-Open the [home page](http://127.0.0.1:8000/), select **Chat with my docs** and enter a question. Matching passages uses local BM25. Answer with citations sends the question and matching text to Groq. Choosing a starter fills the question field and selects cited answers. Sending an unchanged starter uses Gemini for hybrid search and Groq for generation. The examples are static. Provider keys stay on the backend.
+Open the [home page](http://127.0.0.1:8000/), select **Chat with my docs** and enter a question. Matching passages uses local BM25. Answer with citations uses the selected generation provider. Private answers combine local semantic and keyword search. Choosing a starter fills the question field and selects cited answers. Sending an unchanged starter uses hybrid search and the selected generator. The examples are static. Provider keys stay on the backend.
 
-Development mode accepts loopback requests only. Other software and users on this computer can read the development index and trigger provider calls. Use this mode only on a trusted computer. Do not proxy it or expose it to a network. For an explicit local configuration set `APP_ENV=development` and `AUTH_ENABLED=false` with no application credentials. If you previously set a temporary key, run `Remove-Item Env:RAG_API_KEY -ErrorAction SilentlyContinue` in your shell before launching. Keep Gemini and Groq settings unchanged.
+Development mode accepts loopback requests only. Other software and users on this computer can read the development index and trigger provider calls. Use this mode only on a trusted computer. Do not proxy it or expose it to a network. For an explicit local configuration set `APP_ENV=development` and `AUTH_ENABLED=false` with no application credentials. If you previously set a temporary key, run `Remove-Item Env:RAG_API_KEY -ErrorAction SilentlyContinue` in your shell before launching.
 
 Try [the API docs](http://127.0.0.1:8000/docs) or use PowerShell in a second terminal.
 
@@ -107,7 +137,7 @@ The browser streams multipart uploads and shows the percentage transferred. The 
 
 Upload, delete and reindex requests start one background job at a time. Chat continues using the published index while the next one builds. The first index must finish before search is available. The progress estimate weights file reading at 10%, passage processing at 85% and publication at 5%. Reopen **Manage documents** to resume monitoring. Job status lives in the server process. Use one server worker and let jobs finish before restarting.
 
-The default folder is `docs` in your working directory. Files there may appear in Git. For private files, set `RAG_DOCS_DIR=.rag/private-docs` in your local `.env` before starting the server. Use the same folder for CLI indexing. Only use trusted documents. Gemini receives new or changed passages for embedding. PDFs need selectable text. Word support covers DOCX body paragraphs and tables. Reindex existing PDFs to enable page citations. CSV files are indexed as UTF-8 text. Other citations use extracted line numbers. There is no OCR.
+The default folder is `docs` in your working directory. Files there may appear in Git. For private files, set `RAG_DOCS_DIR=.rag/private-docs` in your local `.env` before starting the server. Use the same folder for CLI indexing. Only use trusted documents. The selected embedding model receives new or changed passages. PDFs need selectable text. Word support covers DOCX body paragraphs and tables. Reindex existing PDFs to enable page citations. CSV files are indexed as UTF-8 text. Other citations use extracted line numbers. There is no OCR.
 
 Select **Auto-index folder changes while open** to check for external changes every ten seconds using filenames, sizes and modification times. Close the panel to stop watching. After a failure, correct the problem and reindex before enabling the watcher again. Avoid concurrent CLI or disk edits during indexing. The browser can restore files after an indexing error, but it does not provide backups against crashes or intentional deletions.
 
@@ -132,7 +162,7 @@ By default, `ask` prints each distinct source quote with its citation ID, filena
 
 If query embedding fails or vector search returns no passages, BM25 scans the existing Qdrant passage text for matching words. No rebuild is needed. This scan is intended for small collections. If no words match, the pipeline skips Groq and returns no claims. Indexing still requires embeddings.
 
-Indexing sends document passages to Gemini. Asking sends the question to Gemini and sends the question and up to six retrieved passages, including filenames, to Groq. Qdrant runs in the Python process with no server or database account. Its embedded mode is intended for small local collections and supports one process accessing the store at a time.
+Qdrant runs in the Python process with no server or database account. Its embedded mode is intended for small local collections and supports one process accessing the store at a time.
 
 ## Use from Python
 
@@ -148,7 +178,7 @@ for claim in claims:
     print(claim["text"], claim["citations"])
 ```
 
-By default, `rag.retrieve(question)` returns passages with IDs and source locations without calling Groq. `rag.ask(question)` returns validated claims and their citations, or an empty list when none pass validation. The CLI loads `.env` automatically. Applications importing the package can set environment variables or load their own `.env` file.
+By default, `rag.retrieve(question)` returns passages with IDs and source locations without generating an answer. `rag.ask(question)` returns validated claims and their citations, or an empty list when none pass validation. The CLI loads `.env` automatically. Applications importing the package can set environment variables or load their own `.env` file.
 
 ## Graph and agent retrieval
 
@@ -161,9 +191,9 @@ rag-training evaluate --index-path .rag/linked --dataset datasets/linked/questio
 rag-training ask "Atlas incident SLA" --index-path .rag/linked --mode bm25 --strategy agent --trace --json
 ```
 
-Indexing uses Gemini. Both BM25 benchmarks run locally. The graph follows relative Markdown links and unique `[[Heading]]` or `[[filename]]` references from the strongest hit for up to two hops. It fills unused slots from the original ranking. External URLs are never fetched. This works best on deliberately linked documents. Unlinked text gains no additional edges. A graph hop can displace an otherwise relevant passage.
+Indexing uses the selected embedding model. Both BM25 benchmarks run locally. The graph follows relative Markdown links and unique `[[Heading]]` or `[[filename]]` references from the strongest hit for up to two hops. It fills unused slots from the original ranking. External URLs are never fetched. This works best on deliberately linked documents. Unlinked text gains no additional edges. A graph hop can displace an otherwise relevant passage.
 
-Agent mode sends the original question and current passages to Groq on each decision, including during evaluation. The planner may follow links from one visible passage or issue a local BM25 lookup. It gets up to two tool executions and three planning calls before answer generation, excluding HTTP retries. It can finish by selecting known source IDs or abstain. Repeated actions, no progress or an exhausted budget produce no result. Malformed actions raise an error. Agent mode and `--corrective` are mutually exclusive.
+Agent mode sends the original question and current passages to the configured model on each decision, including during evaluation. The planner may follow links from one visible passage or issue a local BM25 lookup. It gets up to two tool executions and three planning calls before answer generation, excluding HTTP retries. It can finish by selecting known source IDs or abstain. Repeated actions, no progress or an exhausted budget produce no result. Malformed actions raise an error. Agent mode and `--corrective` are mutually exclusive.
 
 Python callers can set `RAGPipeline(strategy="graph", top_k=3)` or `strategy="agent"`. The API uses the strategy on the server-configured pipeline. The sample evaluation rows include an optional `also` list of additional file and line references so recall measures coverage across the entire evidence chain.
 
@@ -177,9 +207,9 @@ rag-training evaluate --mode bm25 --k 2
 rag-training evaluate --mode bm25 --k 2 --corrective
 ```
 
-Corrective retrieval sends the question and candidate passages to Groq, including during BM25 evaluation. A complete review selects the required evidence. Conflicting evidence stops generation. For partial or missing support, a planner sees only the original question and can propose two distinct searches. The pipeline reviews new evidence together with the original results. It returns no passages if support is still incomplete, or if all required sources cannot fit the passage limit. Answering also abstains when its token budget excludes required evidence.
+Corrective retrieval sends the question and candidate passages to the configured model, including during BM25 evaluation. A complete review selects the required evidence. Conflicting evidence stops generation. For partial or missing support, a planner sees only the original question and can propose two distinct searches. The pipeline reviews new evidence together with the original results. It returns no passages if support is still incomplete, or if all required sources cannot fit the passage limit. Answering also abstains when its token budget excludes required evidence.
 
-Allow up to three additional Groq requests per question per mode before generation, excluding transport retries. Vector modes may send two additional search queries to Gemini. The original query deadline covers the entire correction round. Provider errors and malformed reviews raise errors. Model judgments can be wrong.
+Allow up to three additional generation requests per question per mode before generation, excluding transport retries. Vector modes may send two additional search queries to the embedding model. The original query deadline covers the entire correction round. Provider errors and malformed reviews raise errors. Model judgments can be wrong.
 
 Compare `negative_empty_rate` (higher is better on unsupported questions) with `answerable_empty_rate` (lower is better on supported questions), recall and latency. These are retrieval metrics. Use `--answers` for answer evaluation.
 
@@ -187,7 +217,7 @@ To integrate another provider or test offline, pass an `embedder(text)` callable
 
 ## Section-aware indexing
 
-Run `rag-training index docs` to replace a previous index with section-aware passages. This calls Gemini for each new passage. Existing indexes remain readable without new metadata.
+Run `rag-training index docs` to replace a previous index with section-aware passages. This calls the embedding provider for each new passage. Existing indexes remain readable without new metadata.
 
 Markdown headings marked with one to six hashes define sections. A heading immediately followed by a deeper heading contributes to the heading path without creating a separate title passage. Fenced code blocks keep heading-like comments as text. Plain text files use line-based splitting.
 
@@ -204,7 +234,7 @@ rag-training evaluate --compare-all --k 5
 
 Python callers can pass `mode="hybrid"` to `rag.retrieve` or `rag.ask`. Hybrid search collects up to 20 candidates per method (more if K exceeds 20) from the same Qdrant generation. Each method adds `1 / (60 + rank)` to a point's score, starting at rank 1. Dense order breaks ties. The pipeline assigns citation IDs after fusion and truncation. A missing embedding falls back to BM25. No lexical matches leave dense order intact. Both paths require a readable index.
 
-Comparison returns one JSON array covering BM25, dense, fallback and hybrid. It runs each mode independently and can make three Gemini requests per question before any corrective searches. Dense mode requires a working embedding provider. Failed cases are recorded separately from abstentions.
+Comparison returns one JSON array covering BM25, dense, fallback and hybrid. It runs each mode independently and can make three embedding requests per question before any corrective searches. Dense mode requires a working embedding provider. Failed cases are recorded separately from abstentions.
 
 ## Context budgets and claim verification
 
@@ -222,7 +252,7 @@ Use `RAGPipeline(context_tokens=4096, verify="numbers")` from Python. The option
 |---|---|
 | `quotes` | Require valid citation IDs and verbatim quotes. |
 | `numbers` | Also check digit-based quantities and common units against cited quotes locally. |
-| `semantic` | Also send surviving claims, quotes and cited passage text to the configured Groq model in one additional request. Keep only supported verdicts. |
+| `semantic` | Also send surviving claims, quotes and cited passage text to the configured language model in one additional request. Keep only supported verdicts. |
 
 The numeric check is conservative. It can reject conversions or miss swapped relationships, dates and numbers written as words. Semantic review uses the same model as generation and can make mistakes. Invalid or missing verdicts raise an error. Neither extra mode changes retrieval metrics.
 
@@ -278,7 +308,7 @@ rag-training evaluate --offline-docs docs --answers --dataset datasets/robustnes
 rag-training evaluate --offline-docs datasets/linked/docs --dataset datasets/linked/questions.jsonl --strategy graph --answers --compare-all --k 3
 ```
 
-Offline mode creates a temporary MiniLM index and extracts sentences locally. It leaves the active index unchanged. Without `--offline-docs`, enabling `--answers` sends questions and retrieved passages to Groq. Existing retrieval-only commands remain available.
+Offline mode creates a temporary MiniLM index and extracts sentences locally. It leaves the active index unchanged. Without `--offline-docs`, enabling `--answers` sends questions and retrieved passages to the configured generator. Existing retrieval-only commands remain available.
 
 From the repository root, with an index built from `docs`, run
 
@@ -286,7 +316,7 @@ From the repository root, with an index built from `docs`, run
 rag-training evaluate --mode bm25 --k 1
 ```
 
-BM25 runs locally by default. Modes `dense` and `fallback` send questions to the configured embedding provider. Dense mode stops on embedding errors. Fallback mode measures the default retrieval path including any BM25 recovery. Corrective and agent evaluation call Groq.
+BM25 runs locally by default. Modes `dense` and `fallback` send questions to the configured embedding provider. Dense mode stops on embedding errors. Fallback mode measures the default retrieval path including any BM25 recovery. Corrective and agent evaluation call the selected generator.
 
 Use `--dataset datasets/golden.jsonl` to select a JSONL file. Each row contains a question, an index-relative file and the one-based source lines required as evidence. Update labels and rebuild the index when source lines change.
 

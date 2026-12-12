@@ -1,6 +1,6 @@
 # DocGems Framework Guide
 
-DocGems is a Python project for learning **retrieval-augmented generation**. It searches a local collection of Markdown, text, PDF, CSV and DOCX files, gives the most relevant passages to a language model, and shows where the answer came from. Gemini creates embeddings for search. Groq generates claims and supporting quotes. Python manages the index, ranks passages, and checks citations.
+DocGems is a Python project for learning **retrieval-augmented generation**. It searches a local collection of Markdown, text, PDF, CSV and DOCX files, gives the most relevant passages to a language model, and shows where the answer came from. Local BGE or E5 creates embeddings. Ollama generates claims and supporting quotes in private mode. Python manages the index, ranks passages, and checks citations.
 
 ## Run the project
 
@@ -15,7 +15,7 @@ python -m rag_training ask --json "How much unused PTO rolls over?"
 
 On a fresh checkout, create the environment with `python -m venv .venv`, activate it, and run `python -m pip install -e .`. Use Python 3.10 or newer. The editable install makes source edits available immediately and registers the `rag-training` command. `rag-training` and `python -m rag_training` accept the same arguments. If activation is unavailable, use `.\.venv\Scripts\python.exe -m rag_training`.
 
-The CLI reads `.env` from the working directory. On a fresh checkout, run `Copy-Item .env.example .env` in PowerShell, then fill in `GEMINI_API_KEY` and `GROQ_API_KEY` with your own keys. You can also set them in your shell environment. `GOOGLE_API_KEY` is a fallback for Gemini. The optional `GROQ_MODEL` override must support strict structured outputs. The default is `openai/gpt-oss-20b`. Existing shell variables take precedence over values from `.env`.
+The CLI reads `.env` from the working directory. On a fresh checkout, run `Copy-Item .env.example .env` in PowerShell, then follow the [private setup](README.md#private-setup). External modes require explicit opt-in. You can also set them in your shell environment. `GOOGLE_API_KEY` is a fallback for Gemini. The optional `GROQ_MODEL` override must support strict structured outputs. The default is `openai/gpt-oss-20b`. Existing shell variables take precedence over values from `.env`.
 
 ## Files and folders
 
@@ -63,13 +63,13 @@ Query embeddings and raw candidate lists use separate bounded least-recently-use
 ## How answering works
 
 1. **Search for evidence.** The default `fallback` mode tries cosine search and uses BM25 if query embedding fails or no points return. Both `retrieve` and `ask` also accept `mode="dense"`, `mode="bm25"` or `mode="hybrid"`. Hybrid combines both rankings by Qdrant point ID using reciprocal rank fusion. The final list contains up to `top_k` passages, six by default, with question-specific IDs such as `S1` and `S2`.
-2. **Draft grounded claims.** `ask(question)` sends those passages and the question to Groq. A strict JSON schema asks for a `claims` list. Each claim contains answer text and evidence entries with a passage ID and a verbatim quote.
+2. **Draft grounded claims.** `ask(question)` sends those passages and the question to the configured generator. A strict JSON schema asks for a `claims` list. Each claim contains answer text and evidence entries with a passage ID and a verbatim quote.
 3. **Check citation provenance.** The pipeline verifies every evidence entry against the retrieved passage. It drops a claim if a citation ID is unknown, a quote is missing, or the quote fails the exact substring check. The final citation includes the filename, line range of the passage, and quote.
 4. **Return the result.** The CLI prints each distinct citation with its source location and quote. With `--json`, it includes the generated claim text and citations, with `status: "answered"` when claims survive and `status: "insufficient_evidence"` when the list is empty.
 
 For the Starter Plan example, the app should retrieve the billing passage and cite the sentence containing the monthly price. The quote check confirms the source of the text. Read the quote to judge whether it supports the claim. The line range locates the whole passage, which may span more lines than the quote.
 
-Indexing sends passage text and filenames to Gemini. Asking sends the question to Gemini and the question plus retrieved passages to Groq. The vector database stays on disk. Embedded Qdrant is intended for small local collections and allows one process to open a given store at a time.
+In cloud mode, indexing sends passage text and filenames to Gemini. Asking sends the question to Gemini and the question plus retrieved passages to Groq. The vector database stays on disk. Embedded Qdrant is intended for small local collections and allows one process to open a given store at a time.
 
 ## Service layer
 
@@ -99,7 +99,7 @@ One correction round can issue two follow-up searches using the same retrieval m
 
 With `context_tokens` set, [context selection](rag_training/grounding.py) runs after retrieval and before generation. It keeps original passage IDs even when a higher-ranked passage is skipped. Only selected evidence is eligible for citation validation.
 
-After exact quote validation, `verify="numbers"` checks each claim's quantities against its own quotes. For example, a claim of 10 rollover days fails when the quote allows 5 days. With `verify="semantic"`, a second structured Groq request checks support, contradictions and insufficient evidence. The pipeline matches verdicts by claim index, rejects malformed responses and retains only supported claims. An empty result skips subsequent model calls.
+After exact quote validation, `verify="numbers"` checks each claim's quantities against its own quotes. For example, a claim of 10 rollover days fails when the quote allows 5 days. With `verify="semantic"`, a second structured model request checks support, contradictions and insufficient evidence. The pipeline matches verdicts by claim index, rejects malformed responses and retains only supported claims. An empty result skips subsequent model calls.
 
 ## Optional passage ranking
 
@@ -121,7 +121,7 @@ rag = RAGPipeline(index_path=".rag/qdrant", top_k=6)
 # Build the index once, then rebuild when the source files change.
 rag.index("docs")
 
-# Inspect retrieval without calling Groq.
+# Inspect retrieval without generation.
 passages = rag.retrieve("What does the Starter Plan include?")
 for passage in passages:
     print(passage["id"], passage["file"], passage["text"])

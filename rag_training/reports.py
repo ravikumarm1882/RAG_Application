@@ -64,8 +64,12 @@ def benchmark(args, pipeline, models):
     if models:
         metadata["local_models"] = REVISIONS if args.answers else {EMBED: REVISIONS[EMBED]}
     if args.answers:
-        metadata["generator"] = ("extractive-MiniLM" if args.offline_docs else
-                                 os.getenv("GROQ_MODEL") or "openai/gpt-oss-20b")
+        if args.offline_docs:
+            metadata["generator"] = "extractive-MiniLM"
+        elif pipeline.privacy == "private":
+            metadata["generator"] = "ollama/" + os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+        else:
+            metadata["generator"] = os.getenv("GROQ_MODEL") or "openai/gpt-oss-20b"
     reports = []
     for mode in modes:
         report = evaluate(cases, lambda q: pipeline.retrieve(q, mode=mode), args.k,

@@ -43,30 +43,30 @@ def main():
     ask_command.add_argument("question")
     ask_command.add_argument("--context-tokens", type=int, help="Estimated total generation window.")
     ask_command.add_argument("--verify", choices=["quotes", "numbers", "semantic"], default="quotes",
-                             help="Semantic verification adds one Groq call for surviving claims.")
+                             help="Semantic verification adds one model call for surviving claims.")
     ask_command.add_argument("--mode", choices=RETRIEVAL_MODES, default="fallback")
     benchmark = commands.add_parser("evaluate", help="Measure retrieval against labeled questions.")
     benchmark.add_argument("--dataset", type=Path, default=Path("datasets/golden.jsonl"))
     selection = benchmark.add_mutually_exclusive_group()
     selection.add_argument("--mode", choices=RETRIEVAL_MODES, default="bm25")
     selection.add_argument("--compare-all", action="store_true",
-                           help="Evaluate all modes, including Gemini embedding calls.")
+                           help="Evaluate all modes, including embedding calls.")
     benchmark.add_argument("--k", type=int, default=5)
     benchmark.add_argument("--results-dir", type=Path, default=Path(".rag/evaluations"))
     benchmark.add_argument("--rates", type=float, nargs=3, metavar=("EMBED", "INPUT", "OUTPUT"),
-                           help="USD per million Gemini embedding, Groq input and Groq output tokens.")
+                           help="USD per million embedding, model input and model output tokens.")
     benchmark.add_argument("--answers", action="store_true",
-                           help="Evaluate answers with local judges. Uses Groq unless --offline-docs is set.")
+                           help="Evaluate answers with local judges. Uses the selected model unless --offline-docs is set.")
     benchmark.add_argument("--offline-docs", type=Path,
                            help="Build a temporary local MiniLM index and use extractive answers.")
     for command in (index_command, ask_command, benchmark):
         command.add_argument("--trace", action="store_true", help="Write structured trace events to stderr.")
     for command in (ask_command, benchmark):
         command.add_argument("--strategy", choices=["standard", "graph", "agent"], default="standard",
-                             help="Expand indexed links or let Groq select bounded retrieval actions.")
+                             help="Expand indexed links or let the model select bounded retrieval actions.")
         command.add_argument("--index-path", type=Path, help="Choose a local index.")
         command.add_argument("--corrective", action="store_true",
-                             help="Use Groq evidence review and up to two follow-up searches.")
+                             help="Use model evidence review and up to two follow-up searches.")
         command.add_argument("--deadline", type=float, default=90, help="Query time budget in seconds.")
         command.add_argument("--rerank", action="store_true", help="Use local MiniLM scoring.")
         command.add_argument("--mmr-lambda", type=float, help="MMR relevance weight from 0 to 1.")

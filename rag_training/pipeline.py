@@ -3,6 +3,7 @@ import math
 from hashlib import sha256
 from pathlib import Path
 
+from .local_ai import LocalEmbedder, privacy_mode
 from .chunking import chunk_document
 from .corrective import correct
 from .grounding import fit_context, quantities_supported
@@ -111,7 +112,7 @@ class RAGPipeline:
     """Index local documents, retrieve evidence, and return validated claims."""
 
     def __init__(
-        self, index_path=INDEX_PATH, *, top_k=6, embedder=gemini_embed,
+        self, index_path=None, *, top_k=6, embedder=gemini_embed,
         generator=groq_generate, embedding_model=None,
         reranker=None, mmr_lambda=None, candidate_k=20, strict_rerank=False,
         context_tokens=None, verify="quotes", cache_size=128,
@@ -125,9 +126,17 @@ class RAGPipeline:
             not embedding_model or embedding_model == EMBEDDING_MODEL
         ):
             raise ValueError("Set a distinct embedding_model identifier for a custom embedder.")
+        self.privacy = privacy_mode()
+        if embedder is gemini_embed and embedding_model is None and self.privacy != "cloud":
+            embedder = LocalEmbedder()
+            embedding_model = embedder.identifier
+        if index_path is None:
+            index_path = (INDEX_PATH.with_name("qdrant-" + embedder.name)
+                          if isinstance(embedder, LocalEmbedder) else INDEX_PATH)
         self.index_path = Path(index_path)
         self.top_k = top_k
         self.runtime = Runtime(trace, deadline)
+        self.runtime.privacy = self.privacy
         if strategy not in ("standard", "graph", "agent"):
             raise ValueError("Unknown retrieval strategy.")
         if strategy == "agent" and corrective:
@@ -162,8 +171,11 @@ class RAGPipeline:
         self.store = QdrantStore(self.index_path, self.embedding_model, cache_size)
         self.last_index_stats = None
 
-    def _embed(self, text):
-        vector = list(self.embedder(text))
+    def _embed(self, text, *, query=False):
+        if isinstance(self.embedder, LocalEmbedder):
+            vector = self.embedder(text, query=query)
+        else:
+            vector = list(self.embedder(text))
         if not vector or not all(math.isfinite(value) for value in vector):
             raise ValueError("The embedder returned an empty or non-finite vector.")
         norm = math.hypot(*vector)
@@ -276,6 +288,8 @@ class RAGPipeline:
 
     def _search(self, question, mode):
         def embed_query():
+            if isinstance(self.embedder, LocalEmbedder):
+                return self._embed(question, query=True)
             return self._embed(f"task: question answering | query: {question}")
 
         depth = self.top_k

@@ -63,6 +63,11 @@ class Runtime:
         self.circuits = {name: Circuit() for name in ("Gemini", "Groq")}
 
 
+def active_privacy():
+    state = _current.get()
+    return getattr(state[0], "privacy", None) if state else None
+
+
 def circuit(provider):
     state = _current.get()
     return state[0].circuits.get(provider) if state else None
