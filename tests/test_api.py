@@ -144,7 +144,7 @@ class ApiTests(unittest.TestCase):
 
     @patch("rag_training.api.load_dotenv")
     def test_configuration_fails_closed(self, _):
-        for config in ({}, {"RAG_API_KEY": "short"},
+        for config in ({"APP_ENV": "production"}, {"APP_ENV": "api"}, {"RAG_API_KEY": "short"},
                        {"RAG_TENANTS": json.dumps({"../bad": KEY_A})},
                        {"RAG_TENANTS": json.dumps({"a": KEY_A, "b": KEY_A})}):
             with patch.dict(os.environ, config, clear=True), self.assertRaises(ValueError):

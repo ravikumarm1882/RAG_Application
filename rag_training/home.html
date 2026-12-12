@@ -6,6 +6,7 @@
 <meta name="description" content="Search Markdown and text files, trace answers to exact source lines, and measure how well your retrieval system works.">
 <title>RAG Training · Answers with sources</title>
 <style>
+[hidden]{display:none!important}
 :root{--ink:#102d33;--sea:#056d60;--mint:#83efd0;--line:#d9e3e0;--muted:#54696c;--paper:#f5f8f6}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:26px}
@@ -125,7 +126,7 @@ dialog{padding:22px}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}}
 </style>
 </head>
-<body id="top">
+<body id="top" data-mode="development" data-session="no">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
 <defs>
 <symbol id="logo" viewBox="0 0 36 36"><path d="M2 10 18 2l16 8-16 8z" fill="#89efd4"/><path d="M2 18l5-2.5L18 21l11-5.5 5 2.5-16 8z" fill="#47c8af"/><path d="M2 26l5-2.5L18 29l11-5.5 5 2.5-16 8z" fill="#259781"/></symbol>
@@ -263,10 +264,16 @@ dialog{padding:22px}
 </div></footer>
 <dialog id="searchDialog" aria-labelledby="dialog-title">
 <div class="flex between"><h2 id="dialog-title">Search my docs</h2><button type="button" aria-label="Close search" id="close"><svg class="icon" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
-<p class="hint">Search the index linked to your RAG Training API key. Use the <a class="link" href="https://github.com/ravikumarm1882/RAG_Application#local-rest-api">setup guide</a> to create an index and key.</p>
+<p class="hint" id="accessHint"></p>
+<form id="login" hidden>
+<label>Username<input id="username" autocomplete="username" maxlength="128" required></label>
+<label>Password<input id="password" type="password" autocomplete="current-password" maxlength="256" required></label>
+<button class="btn" type="submit" id="signIn">Sign in</button>
+</form>
+<button type="button" id="logout" class="link" hidden>Sign out</button>
 <form id="queryForm" autocomplete="off">
 <label>Search terms or question<input id="terms" required maxlength="2000" placeholder="e.g. PTO rollover" autofocus></label>
-<label>RAG Training API key<input id="key" type="password" autocomplete="off" required maxlength="256" placeholder="Enter your server key"></label>
+<label id="keyLabel" hidden>RAG Training API key<input id="key" type="password" autocomplete="off" disabled maxlength="256" placeholder="Enter your server key"></label>
 <label>Show<select id="kind"><option value="retrieve">Matching passages</option><option value="ask">Answer with citations</option></select></label>
 <p class="hint" id="notice">Keyword search uses the local index. No AI provider is needed for the default server.</p>
 <button type="submit" class="btn" id="submit">Search documents <svg class="icon"><use href="#arrow"/></svg></button>
@@ -292,7 +299,46 @@ topics.forEach((button,i)=>button.onclick=()=>{
 });
 const dialog=byId('searchDialog'), form=byId('queryForm'), results=byId('results'), statusLine=byId('status');
 const key=byId('key'), kind=byId('kind'), terms=byId('terms'), submit=byId('submit');
+const mode=document.body.dataset.mode,login=byId('login'),logout=byId('logout');
 let active;
+function updateAccess(signedIn){
+  login.hidden=mode!=='production'||signedIn;
+  logout.hidden=mode!=='production'||!signedIn;
+  form.hidden=!login.hidden;
+  key.disabled=byId('keyLabel').hidden=mode!=='api';
+  key.required=mode==='api';
+  byId('dialog-title').textContent=login.hidden?'Search my docs':'Sign in to search';
+  byId('accessHint').textContent=mode==='development'?'Development mode · Search your local document index.':
+    mode==='api'?'Use your RAG Training API key to search its linked index.':
+    signedIn?'Signed in · Search your assigned document index.':'Enter your account details to access your documents.';
+}
+updateAccess(document.body.dataset.session==='yes');
+async function sessionAction(signIn){
+  if(active)return;
+  const request=new AbortController();
+  active=request;logout.disabled=byId('signIn').disabled=submit.disabled=true;
+  results.replaceChildren();statusLine.textContent='';
+  const body=signIn?{username:byId('username').value.trim(),password:byId('password').value}:{};
+  byId('password').value='';
+  try{
+    const response=await fetch(signIn?'/auth/login':'/auth/logout',{method:'POST',redirect:'error',
+      signal:request.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(active!==request)return;
+    if(!response.ok){
+      statusLine.textContent=response.status===401?'Invalid username or password.':
+        response.status===429?'Too many attempts. Try again in one minute.':'Could not update your session.';
+      return;
+    }
+    form.reset();login.reset();notice();updateAccess(signIn);
+    (signIn?terms:byId('username')).focus();
+  }catch{
+    if(active===request)statusLine.textContent='Could not reach the server. Please try again.';
+  }finally{
+    if(active===request){active=null;logout.disabled=byId('signIn').disabled=submit.disabled=false}
+  }
+}
+login.onsubmit=e=>{e.preventDefault();sessionAction(true)};
+logout.onclick=()=>sessionAction(false);
 function notice(){
   byId('notice').textContent=kind.value==='ask'
     ? 'This sends your question and matching passages to Groq to generate a cited answer.'
@@ -305,10 +351,12 @@ if(location.protocol==='file:'){
 byId('open').onclick=()=>{
   if(location.protocol==='file:'){location.href='http://127.0.0.1:8000/';return}
   dialog.showModal();
+  (login.hidden?terms:byId('username')).focus();
 };
 byId('close').onclick=()=>dialog.close();
 dialog.onclose=()=>{
-  active?.abort();active=null;form.reset();notice();submit.disabled=false;
+  active?.abort();active=null;form.reset();login.reset();notice();
+  logout.disabled=byId('signIn').disabled=submit.disabled=false;
   results.replaceChildren();statusLine.textContent='';
 };
 function append(parent,tag,text){
@@ -323,13 +371,19 @@ form.onsubmit=async e=>{
   if(active)return;
   const question=terms.value.trim(),token=key.value.trim(),action=kind.value;
   results.replaceChildren();
-  if(!question||!token){statusLine.textContent='Enter a question and API key.';return}
+  if(!question){statusLine.textContent='Enter a search term or question.';return}
+  if(mode==='api'&&!token){statusLine.textContent='Enter your RAG Training API key.';return}
   const request=new AbortController();
   active=request;submit.disabled=true;statusLine.textContent='Searching your index…';
   try{
-    const response=await fetch('/v1/'+action,{method:'POST',signal:request.signal,redirect:'error',
-      headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+    const headers={'Content-Type':'application/json'};
+    if(mode==='api')headers.Authorization='Bearer '+token;
+    const response=await fetch('/v1/'+action,{method:'POST',signal:request.signal,redirect:'error',headers,
       body:JSON.stringify({question,mode:'bm25'})});
+    if(active!==request)return;
+    if(response.status===401&&mode==='production'){
+      updateAccess(false);statusLine.textContent='Your session expired. Please sign in again.';return;
+    }
     if(!response.ok){
       statusLine.textContent=({401:'Check your RAG Training API key.',422:'Check your question and try again.',
         429:'Too many requests. Please wait a minute and try again.',503:'The index or provider is unavailable. Check the server and try again.',

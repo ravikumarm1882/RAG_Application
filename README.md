@@ -38,34 +38,52 @@ Transient HTTP failures can trigger retries with jittered exponential backoff an
 
 ## Local REST API
 
-Build the index with the CLI first. From the project root in PowerShell, install the API extra and generate a temporary bearer key for this shell.
+Build the index with the CLI first. From the project root in PowerShell, start the default development server. No application key or browser login is required for a fresh local setup.
 
 ```powershell
 python -m pip install -e ".[api]"
-$env:RAG_API_KEY = python -c "import secrets; print(secrets.token_urlsafe(32))"
-python -m uvicorn rag_training.api:create_app --factory --host 127.0.0.1 --port 8000 --workers 1
+python -m uvicorn rag_training.api:create_app --factory --host 127.0.0.1 --port 8000 --workers 1 --no-proxy-headers
 ```
 
-Open the [home page](http://127.0.0.1:8000/) to explore three sample questions and their source passages. Select **Search my docs** to use your RAG Training key with the running server. Matching passages uses BM25. Answer with citations also sends the question and matching text to Groq. Closing the dialog clears the key and results. The public examples are static and do not read your index or evaluation reports.
+Open the [home page](http://127.0.0.1:8000/), select **Search my docs** and enter a question. Matching passages uses local BM25. Answer with citations sends the question and matching text to Groq. The examples are static. Provider keys stay on the backend.
 
-The [interactive API documentation](http://127.0.0.1:8000/docs) lists the REST endpoints. To call the service from a second shell, first configure the same key securely in both shells or use the ignored local `.env` file for the server. The generated variable above exists only in the first shell. Use a separate secret from your provider keys.
+Development mode accepts loopback requests only. Other software and users on this computer can read the development index and trigger provider calls. Use this mode only on a trusted computer. Do not proxy it or expose it to a network. For an explicit local configuration set `APP_ENV=development` and `AUTH_ENABLED=false` with no application credentials. If you previously set a temporary key, run `Remove-Item Env:RAG_API_KEY -ErrorAction SilentlyContinue` in your shell before launching. Keep Gemini and Groq settings unchanged.
+
+Try [the API docs](http://127.0.0.1:8000/docs) or use PowerShell in a second terminal.
 
 ```powershell
-$headers = @{ Authorization = "Bearer $env:RAG_API_KEY" }
 $body = @{ question = "How much unused PTO rolls over?"; mode = "bm25" } | ConvertTo-Json
-Invoke-RestMethod http://127.0.0.1:8000/v1/retrieve -Method Post -Headers $headers -ContentType application/json -Body $body
+Invoke-RestMethod http://127.0.0.1:8000/v1/retrieve -Method Post -ContentType application/json -Body $body
 ```
 
 | Endpoint | Access | Result |
 |---|---|---|
 | GET / | Public | Home page and interactive sample questions |
 | GET /health | Public | Process liveness |
-| GET /ready | Bearer | Checks the caller's local index, independent of provider availability |
-| POST /v1/retrieve | Bearer | Ranked passages with citation IDs, text and locations |
-| POST /v1/ask | Bearer | Validated claims and citations or insufficient evidence |
+| GET /ready | Selected access mode | Checks the caller's local index, independent of provider availability |
+| POST /v1/retrieve | Selected access mode | Ranked passages with citation IDs, text and locations |
+| POST /v1/ask | Selected access mode | Validated claims and citations or insufficient evidence |
+| POST /auth/login and /auth/logout | Production HTTPS | Start or revoke a browser session |
 | GET /docs, /openapi.json | Public | Interactive documentation and schema |
 
-The two POST endpoints accept a nonblank question up to 2,000 characters and an optional mode (`fallback`, `dense`, `hybrid`, `bm25`). Use JSON with Content-Length up to 32 KiB. BM25 retrieval works locally. Answer generation uses Groq. By default the service permits 60 authenticated requests per key per rolling minute, four active operations and eight queued for up to 500 ms. Respect Retry-After on rate limits (429) and overload (503).
+The two query endpoints accept a nonblank question up to 2,000 characters and an optional mode (`fallback`, `dense`, `hybrid`, `bm25`). Use JSON with Content-Length up to 32 KiB. The service permits 60 requests per index per rolling minute, four active operations and eight queued for up to 500 ms.
+
+### Authenticated access
+
+Set these variables in the server environment or the ignored `.env` file. Restart after changes. Existing `RAG_API_KEY` or `RAG_TENANTS` settings preserve authenticated API access. Combining them with `AUTH_ENABLED=false` stops startup. Explicit Python key-to-pipeline mappings always require authentication.
+
+- **API clients** use `APP_ENV=api` and one key configuration described below. Send `Authorization: Bearer <key>`. The browser shows a key input in this mode only.
+- **Production** uses `APP_ENV=production`, a key configuration for API clients, and `RAG_USERS` for browser accounts. Keep `AUTH_ENABLED` true or unset. Serve HTTPS using a valid TLS certificate and key, for example with Uvicorn's `--ssl-certfile` and `--ssl-keyfile`. Plain HTTP is rejected.
+
+Generate a separate random API key with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Run `python -m rag_training.auth` to create a salted password hash interactively. For a single index, replace both placeholders below. For multiple indexes replace `default` with the corresponding tenant name.
+
+```dotenv
+APP_ENV=production
+RAG_API_KEY=<random-key>
+RAG_USERS='{"alex":{"tenant":"default","password_hash":"<generated-hash>"}}'
+```
+
+Production users sign in through **Search my docs**. Sessions use a Secure, HttpOnly, SameSite=Strict cookie, expire after one hour, and are revoked by **Sign out** or server restart. Sign-in attempts are limited to 10 per minute per client address. The account registry is static and the session store is process-local. Use one worker.
 
 ### Separate tenant indexes
 

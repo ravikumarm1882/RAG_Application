@@ -14,14 +14,45 @@ from threading import BoundedSemaphore, Lock
 from typing import Literal
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
+from .auth import COOKIE, LIFETIME, Sessions
 from .pipeline import RAGPipeline
+
+
+class Login(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    username: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=256)
+
+
+def access_mode():
+    configured = bool(os.getenv("RAG_API_KEY") or os.getenv("RAG_TENANTS"))
+    fallback = "production" if os.getenv("RAG_USERS") else "api" if configured else "development"
+    mode = os.getenv("APP_ENV", fallback).strip().lower()
+    enabled = os.getenv("AUTH_ENABLED", "").strip().lower()
+    if mode not in ("development", "production", "api") or enabled not in ("", "true", "false"):
+        raise ValueError("Invalid APP_ENV or AUTH_ENABLED.")
+    if mode == "development" and (configured or enabled == "true"):
+        mode = "api"
+    if mode != "development" and enabled == "false":
+        raise ValueError("Cannot disable authentication with production or API credentials.")
+    if os.getenv("RAG_USERS") and mode != "production":
+        raise ValueError("RAG_USERS requires APP_ENV=production.")
+    return mode
+
+
+def local_request(request):
+    host = request.headers.get("host", "").lower()
+    return (request.client is not None and request.client.host in ("127.0.0.1", "::1")
+            and re.fullmatch(r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?", host)
+            and not any(k in request.headers for k in ("forwarded", "x-forwarded-for", "x-forwarded-host"))
+            and request.headers.get("sec-fetch-site") not in ("cross-site", "same-site"))
 
 
 class Query(BaseModel):
@@ -57,7 +88,6 @@ class Answer(BaseModel):
 
 
 def configured_pipelines():
-    load_dotenv(Path(".env"))
     key, tenants = os.getenv("RAG_API_KEY"), os.getenv("RAG_TENANTS")
     if bool(key) == bool(tenants):
         raise ValueError("Set exactly one of RAG_API_KEY or RAG_TENANTS.")
@@ -80,16 +110,31 @@ def configured_pipelines():
 
 
 def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
-    """Bind trusted server-side pipelines to bearer tokens at startup."""
+    """Use loopback development by default. Injected key maps always require auth."""
+    mode = "api"
+    sessions = None
+    local = None
     if pipelines is None:
-        pipelines = configured_pipelines()
-    if not pipelines or any(not re.fullmatch(r"[!-~]{32,256}", key) for key in pipelines):
+        load_dotenv(Path(".env"))
+        mode = access_mode()
+        if mode == "development":
+            pipelines = {}
+            local = (RAGPipeline(), deque())
+        else:
+            pipelines = configured_pipelines()
+    if (not pipelines and not local) or any(not re.fullmatch(r"[!-~]{32,256}", key) for key in pipelines):
         raise ValueError("Configure API keys of 32 to 256 non-space ASCII characters.")
     if len({p.index_path.resolve() for p in pipelines.values()}) != len(pipelines):
         raise ValueError("Each tenant requires a separate index.")
     if any(type(n) is not int or n < 1 for n in (max_concurrent, per_minute)):
         raise ValueError("API limits must be positive integers.")
     registry = {sha256(k.encode()).digest(): (p, deque()) for k, p in pipelines.items()}
+    if mode == "production":
+        if not os.getenv("RAG_USERS"):
+            raise ValueError("Configure RAG_USERS for production browser login.")
+        tenants = {p.index_path.name if os.getenv("RAG_TENANTS") else "default": digest
+                   for digest, (p, _) in registry.items()}
+        sessions = Sessions(os.environ["RAG_USERS"], tenants)
     slots = asyncio.BoundedSemaphore(max_concurrent)
     admission = BoundedSemaphore(max_concurrent * 3)
     lock = Lock()
@@ -102,6 +147,16 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
 
     @app.middleware("http")
     async def limit_body(request, call_next):
+        if local and not local_request(request):
+            return JSONResponse({"detail": "Development access is local only."}, status_code=403)
+        if sessions and request.url.scheme != "https":
+            return JSONResponse({"detail": "HTTPS required."}, status_code=403)
+        if request.method == "POST" and (local or sessions):
+            origin = request.headers.get("origin")
+            if origin and origin != str(request.base_url).rstrip("/"):
+                return JSONResponse({"detail": "Same-origin requests only."}, status_code=403)
+            if request.headers.get("content-type", "").split(";")[0].lower() != "application/json":
+                return JSONResponse({"detail": "JSON required."}, status_code=415)
         if request.method == "POST":
             length = request.headers.get("content-length", "")
             if not length.isdecimal() or "transfer-encoding" in request.headers:
@@ -112,10 +167,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         response.headers["Cache-Control"] = "no-store"
         return response
 
-    async def authorize(auth: HTTPAuthorizationCredentials = Depends(bearer)):
-        entry = registry.get(sha256(auth.credentials.encode()).digest()) if auth else None
-        if not entry:
-            raise HTTPException(401, "Invalid API key.", headers={"WWW-Authenticate": "Bearer"})
+    def rate_limited(entry):
         pipeline, history = entry
         with lock:
             now = time.monotonic()
@@ -126,6 +178,21 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
                 raise HTTPException(429, "Rate limit exceeded.", headers={"Retry-After": str(wait)})
             history.append(now)
         return pipeline
+
+    async def authorize(request: Request, auth: HTTPAuthorizationCredentials = Depends(bearer)):
+        digest = None
+        if auth:
+            digest = sha256(auth.credentials.encode()).digest()
+        elif sessions and "authorization" not in request.headers:
+            digest = sessions.resolve(request.cookies.get(COOKIE))
+        if digest not in registry:
+            raise HTTPException(401, "Authentication required.", headers={"WWW-Authenticate": "Bearer"})
+        return rate_limited(registry[digest])
+
+    async def development_access():
+        return rate_limited(local)
+
+    access = development_access if local else authorize
 
     async def execute(fn, *args, **kwargs):
         busy = HTTPException(503, "Service busy.", headers={"Retry-After": "1"})
@@ -149,9 +216,32 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
 
     home_page = Path(__file__).with_name("home.html").read_text(encoding="utf-8")
 
+    if sessions:
+        @app.post("/auth/login")
+        async def login(credentials: Login, request: Request, response: Response):
+            if not sessions.allow_login(request.client.host if request.client else "unknown"):
+                raise HTTPException(429, "Too many login attempts.", headers={"Retry-After": "60"})
+            tenant = await execute(sessions.verify, credentials.username, credentials.password)
+            if tenant is None:
+                raise HTTPException(401, "Invalid username or password.")
+            sessions.tokens.pop(request.cookies.get(COOKIE), None)
+            response.set_cookie(COOKIE, sessions.issue(tenant), max_age=LIFETIME,
+                                secure=True, httponly=True, samesite="strict", path="/")
+            return {"signed_in": True}
+
+        @app.post("/auth/logout")
+        async def logout(request: Request, response: Response):
+            sessions.tokens.pop(request.cookies.get(COOKIE), None)
+            response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict", path="/")
+            return {"signed_in": False}
+
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
-    async def home():
-        return HTMLResponse(home_page, headers={
+    async def home(request: Request):
+        signed_in = bool(sessions and sessions.resolve(request.cookies.get(COOKIE)))
+        page = home_page.replace('data-mode="development"', f'data-mode="{mode}"')
+        if signed_in:
+            page = page.replace('data-session="no"', 'data-session="yes"')
+        return HTMLResponse(page, headers={
             "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; "
                                        "style-src 'unsafe-inline'; connect-src 'self'; "
                                        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
@@ -163,17 +253,17 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         return {"status": "ok"}
 
     @app.get("/ready")
-    async def ready(pipeline=Depends(authorize)):
+    async def ready(pipeline=Depends(access)):
         if not await execute(pipeline.store.ready):
             raise HTTPException(503, "Index unavailable.")
         return {"status": "ready"}
 
     @app.post("/v1/retrieve", response_model=list[Passage])
-    async def retrieve(query: Query, pipeline=Depends(authorize)):
+    async def retrieve(query: Query, pipeline=Depends(access)):
         return await execute(pipeline.retrieve, query.question, mode=query.mode)
 
     @app.post("/v1/ask", response_model=Answer)
-    async def ask(query: Query, pipeline=Depends(authorize)):
+    async def ask(query: Query, pipeline=Depends(access)):
         claims = await execute(pipeline.ask, query.question, mode=query.mode)
         return {"status": "answered" if claims else "insufficient_evidence", "claims": claims}
 
