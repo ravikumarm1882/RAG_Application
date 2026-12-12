@@ -2,6 +2,34 @@
 
 The CLI saves one JSON array and one aggregate CSV per invocation. It updates both files after each completed mode. JSON contains per-question rankings, evidence misses, scores, usage, timings, references, generated claims and citations when applicable. CSV has one row per configuration. The run folder includes UTC time and a unique suffix. Git ignores the default location.
 
+## Dashboard and history
+
+`rag-training dashboard` scans `.rag/evaluations` for `results.json` recursively. Supply `--results-dir` to limit the scan to a directory or one results file and `--output` to change the HTML destination. The HTML is a static snapshot. It contains questions and quoted text, uses no external scripts, and works without a server. Keep real customer reports private.
+
+Consolidated copies are counted once. Runs match on dataset content hash, retrieval and ranking settings, K, strategy, model identities, offline and answer settings, and passage count. The index generation and package version can change. Keep unrelated corpora in separate results directories because equal passage counts alone cannot establish source equivalence. Timestamps are UTC. Click a history bar to inspect that run. The metrics table shows raw differences from the previous matching run.
+
+Question review flags execution errors, evidence misses, incorrect answers to unsupported questions, false abstentions, failed reference entailment, unsupported claims, citation mismatches and canary leaks. A question can have multiple flags. Review the cited text before drawing conclusions about automated judgments.
+
+## Thresholds and automation
+
+`rag-training quality` checks the latest run for each configuration. It writes JSON including actual values, thresholds, comparison values and outcomes. A failed check returns exit code 1. Customize [the default targets](rag_training/thresholds.json) by copying the file and supplying `--thresholds path/to/rules.json` to either command. A minimum or maximum is inclusive. A max_drop of 0.03 permits a decline of three percentage points on a 0–1 metric. max_increase works in the opposite direction. Answer rules apply only to runs with answer evaluation. Missing required values and index changes fail. Relative checks show no baseline on a first run.
+
+Without an explicit baseline, relative checks use the immediately preceding matching configuration. With `--baseline`, both current and baseline inputs must contain the same configurations. Missing or additional configurations fail. A baseline can be a results file, a directory of previous results or an array of aggregate rows with matching configuration fields. Use a separate output path to avoid overwriting previous checks.
+
+The [GitHub Actions workflow](.github/workflows/rag-quality.yml) runs on pull requests, pushes to main and manual dispatch. It installs test dependencies, runs the suite, downloads or restores pinned public ONNX weights and evaluates only the bundled sample data. It needs no Gemini or Groq credentials. The workflow retains its reports and HTML in the rag-quality artifact for 14 days, including on failed checks when files are available.
+
+The dashboard shows aspirational targets. CI enforces [regression limits](quality/ci.json) against [frozen v1.1.0 aggregate measurements](quality/baseline.json). The reference runs answered one of two unsupported questions on each policy and robustness set. The linked-document extractor had zero reference entailment. CI prevents further measured deterioration while these known issues remain visible in the dashboard. Passing CI does not imply meeting every target. Review changes to the baseline separately when datasets or model versions change.
+
+To reproduce CI, download the offline weights as described in the README and use a fresh results directory.
+
+```powershell
+rag-training evaluate --offline-docs docs --answers --mode hybrid --k 2 --results-dir .rag/ci
+rag-training evaluate --offline-docs docs --answers --mode hybrid --k 2 --dataset datasets/robustness.jsonl --results-dir .rag/ci
+rag-training evaluate --offline-docs datasets/linked/docs --answers --mode hybrid --strategy graph --k 3 --dataset datasets/linked/questions.jsonl --results-dir .rag/ci
+rag-training dashboard --results-dir .rag/ci --output .rag/ci/dashboard.html
+rag-training quality --results-dir .rag/ci --baseline quality/baseline.json --thresholds quality/ci.json --output .rag/ci/quality.json
+```
+
 ## Reading scores
 
 Scores are macro averages across applicable questions. See `sample_counts` in JSON for each denominator. Undefined scores are absent or null. Failed requests count toward `error_rate` and never count as correct abstentions. CLI evaluation returns a nonzero exit code if requests fail or the index changes. Review failures before comparing quality averages.

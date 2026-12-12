@@ -207,6 +207,20 @@ rag = RAGPipeline(top_k=4, candidate_k=20, reranker=MiniLM(), mmr_lambda=0.7)
 passages = rag.retrieve("Compare Starter and Pro support", mode="hybrid")
 ```
 
+## Evaluation dashboard and quality checks
+
+After running evaluations, build a standalone report and open it locally in PowerShell.
+
+```powershell
+rag-training dashboard
+Start-Process .rag/evaluations/dashboard.html
+rag-training quality
+```
+
+The dashboard reads saved results when it is generated. Rebuild it after new evaluations. Select a dataset and run, compare metrics with matching historical runs and expand flagged questions to inspect claims, quotes and missing evidence. The file includes private evaluation data. Keep it in the ignored `.rag` directory.
+
+The quality command writes `.rag/evaluations/quality.json` and exits with code 1 on failed checks. [The evaluation guide](EVALUATION.md) explains the default targets, frozen CI baseline, custom thresholds and GitHub Actions artifacts.
+
 ## Evaluate retrieval and answers
 
 Every completed CLI benchmark saves `results.json` and `summary.csv` under a unique `.rag/evaluations/` directory. Override the parent with `--results-dir`. Detailed results can include questions, answers and source quotes. Keep them private. See [the metrics guide](EVALUATION.md) for definitions and examples.

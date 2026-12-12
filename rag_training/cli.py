@@ -10,6 +10,7 @@ from .local_eval import EMBED, LocalModels
 from .reports import benchmark as run_benchmark
 from .pipeline import LEGACY_INDEX_PATH, RAGPipeline
 from .ranking import MiniLM
+from .quality import DEFAULT_RULES, dashboard, quality_gate
 from .store import RETRIEVAL_MODES
 
 
@@ -22,6 +23,15 @@ def main():
         description="Ask questions and cite local Markdown or text documents.",
     )
     commands = parser.add_subparsers(dest="command")
+    view = commands.add_parser("dashboard", help="Build a private, standalone HTML evaluation dashboard.")
+    gate = commands.add_parser("quality", help="Check latest results against thresholds and a baseline.")
+    for command in (view, gate):
+        command.add_argument("--results-dir", type=Path, default=Path(".rag/evaluations"),
+                             help="Directory of runs or one results.json file.")
+        command.add_argument("--thresholds", type=Path, default=DEFAULT_RULES)
+    view.add_argument("--output", type=Path, default=Path(".rag/evaluations/dashboard.html"))
+    gate.add_argument("--output", type=Path, default=Path(".rag/evaluations/quality.json"))
+    gate.add_argument("--baseline", type=Path, help="Require exact configuration matches to this run.")
     index_command = commands.add_parser("index", help="Build the local document index.")
     index_command.add_argument("folder", type=Path)
     index_command.add_argument("--index-path", type=Path, help="Explicit destination for a tenant index.")
@@ -67,6 +77,14 @@ def main():
         return 0
     load_dotenv(Path(".env"))
     try:
+        if args.command == "dashboard":
+            count = dashboard(args.results_dir, args.output, args.thresholds)
+            print(f"Saved {count} configurations to {args.output}")
+            return 0
+        if args.command == "quality":
+            results = quality_gate(args.results_dir, args.thresholds, args.baseline, args.output)
+            print(json.dumps(results, indent=2))
+            return int(any(row["failed"] for row in results))
         options = {}
         if args.command in ("ask", "evaluate"):
             options = dict(strategy=args.strategy, corrective=args.corrective,

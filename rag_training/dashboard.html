@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Evaluation lab · RAG Training</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#152d36;font:14px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#102d37;color:white}main,header>div{width:min(1160px,94%);margin:auto}
+header>div,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header>div{height:62px}header b{font-size:16px}header span{color:#c4dfde;font-size:13px}
+.logo{display:inline-grid;vertical-align:middle;grid-template-columns:repeat(2,9px);gap:3px;margin-right:11px}
+.logo i{height:9px;border-radius:2px;background:#50d3b4}.logo i:last-child{opacity:.4}
+h1,h2,p{margin:0}h1{font-size:clamp(26px,3vw,35px);letter-spacing:-1px}h2{font-size:17px}
+.muted,small,label{color:#536b76}small{display:block;font-size:12px}main{padding:26px 0 50px}
+section,details.panel,.card{background:white;border:1px solid #dce4e7;border-radius:13px;padding:19px;margin-top:16px}
+.filters,.cards,.split,.columns{display:grid;gap:14px}.filters{grid-template-columns:1fr 2.6fr;margin-top:18px}
+label{display:grid;gap:5px;font-weight:600;font-size:12px;min-width:0}
+select,input,button{font:inherit;color:inherit;background:white;border:1px solid #cbd8df;padding:9px 12px;border-radius:7px;min-width:0;max-width:100%}
+select,button,summary{cursor:pointer}select,input{font-size:14px;font-weight:400;color:#193640}
+.cards{grid-template-columns:repeat(4,1fr)}.card strong{font-size:28px;display:block;margin:5px 0}
+.split{grid-template-columns:1.25fr 1fr}.split>*{min-width:0}.columns{grid-template-columns:1fr 1fr;margin-top:14px}
+.status{display:inline-block;font-size:12px;font-weight:650;padding:4px 9px;border-radius:6px;background:#ecf1f5;color:#435b68}
+.fail{color:#a33825;background:#ffede7}.pass{color:#076456;background:#def6ec}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;margin-top:10px;font-size:13px}
+th,td{padding:9px 6px;border-bottom:1px solid #e8edf0;white-space:nowrap}th{font-size:12px;color:#526c79}
+summary{font-weight:650}details.case{border-top:1px solid #e6ecef;padding:14px 0}
+.case summary{overflow-wrap:anywhere}.case summary span{margin:2px 4px}.case p{margin:6px 0;overflow-wrap:anywhere}
+blockquote{margin:6px 0;border-left:3px solid #42ac98;padding:5px 12px;background:#f1f8f7;overflow-wrap:anywhere}
+#history{display:grid;gap:9px;margin:18px 0;max-height:210px;overflow:auto}
+#history button{display:grid;align-items:center;grid-template-columns:120px 1fr 82px;text-align:left;gap:10px;border:0;padding:5px;font-size:12px}
+#history button:hover,#history button.active{background:#edf7f4}#history b{text-align:right}
+.track{height:12px;background:#e8eeef;border-radius:4px;overflow:hidden}.bar{height:100%;background:#178774;border-radius:4px}
+#cases{margin-top:14px}#metric{max-width:52%}#rules{max-height:255px}
+@media(max-width:760px){.filters,.split,.columns{grid-template-columns:1fr}.cards{grid-template-columns:repeat(2,1fr);gap:8px}
+.split{gap:0}.card{padding:12px}.card strong{font-size:23px}.filters select{width:100%}section{padding:14px}#metric{max-width:100%}
+header span{font-size:11px}#history button{grid-template-columns:95px 1fr 65px}}
+</style></head><body>
+<header><div><b><span class="logo"><i></i><i></i><i></i><i></i></span>RAG Training</b><span>Evaluation lab &nbsp; / &nbsp; Local snapshot</span></div></header>
+<main>
+<div class="row"><h1>Evaluation overview</h1><span id="state"></span></div>
+<p class="muted" id="meta"></p>
+<div class="filters">
+<label>Dataset<select id="dataset"></select></label>
+<label>Run · UTC<select id="run"></select></label>
+</div>
+<div class="cards" id="cards"></div>
+<div class="split">
+<section><div class="row"><h2>Run history</h2><select aria-label="History metric" id="metric"></select></div>
+<div id="history"></div><small>Matching configurations only. Select a bar to inspect that run.</small></section>
+<section><div class="row"><h2>Quality checks</h2><small id="checkCount"></small></div><div class="scroll" id="rules"></div></section>
+</div>
+<details class="panel"><summary>All metrics and changes from previous run</summary><div id="metrics" class="scroll"></div></details>
+<section><div class="row"><h2>Question review</h2><div class="row">
+<select aria-label="Issue filter" id="filter"></select><input type="search" id="search" aria-label="Search questions" placeholder="Search questions"></div></div>
+<small id="count"></small><div id="cases"></div></section>
+<small style="margin-top:15px">Private report · Contains evaluation questions and may contain quoted source text. Automatic scores require review.</small>
+</main>
+<script type="application/json" id="data"><!--DATA--></script>
+<script>
+const $=id=>document.getElementById(id), runs=JSON.parse($('data').textContent);
+function el(parent,tag,text,cls=''){
+  const node=document.createElement(tag); node.className=cls;
+  if(text!==undefined)node.textContent=text;
+  parent.append(node);return node;
+}
+function clear(id){const node=$(id);node.replaceChildren();return node}
+function option(node,text,value){el(node,'option',text).value=value}
+function pretty(key){return key.replaceAll('_',' ').replace('at k','@K')}
+function fmt(n){return Number.isFinite(n)?Number(n.toFixed(5)).toString():'—'}
+function table(parent,headers,rows){
+  const t=el(parent,'table'),head=el(t,'tr');
+  headers.forEach(h=>el(head,'th',h));
+  rows.forEach(row=>{const tr=el(t,'tr');row.forEach(x=>el(tr,'td',x,['pass','fail'].includes(x)?x:''))})
+}
+function date(r){return r.created_utc.slice(0,19).replace('T',' ')}
+function current(){return runs[Number($('run').value)]}
+function choose(){
+  const select=clear('run');
+  runs.map((a,i)=>[a.report,i]).reverse().forEach(([r,i])=>{
+    if(r.dataset!==$('dataset').value)return;
+    const config=[date(r),r.mode,r.strategy,'K='+r.k,r.reranker,r.mmr_lambda!=null?'MMR '+r.mmr_lambda:'',
+      r.corrective?'corrective':'',r.generator||'retrieval only',r.package_version||''].filter(Boolean);
+    option(select,config.join(' · '),i)
+  });render()
+}
+function render(){
+  const a=current(),r=a.report,old=runs[a.previous]?.report;
+  const failed=a.issues.filter(list=>list.length).length;
+  $('meta').textContent=runs.length+' saved configurations · '+r.cases.length+' questions in selection · '+r.passages+' passages · '+r.embedding_model;
+  $('state').className='status '+(a.failed?'fail':'pass');
+  $('state').textContent=a.failed?'Threshold missed':old?'Checks passed':'Targets met · no baseline';
+  const cards=clear('cards');
+  for(const [title,k] of [['Evidence recall','line_recall_at_k'],['NDCG','ndcg_at_k'],['Total P95','total_p95_ms'],['Flagged questions',null]]){
+    const c=el(cards,'div',undefined,'card');el(c,'span',title,'muted');
+    let v=r[k],ms=k==='total_p95_ms';
+    el(c,'strong',!k?failed+' / '+r.cases.length:!Number.isFinite(v)?'—':ms?fmt(v)+' ms':(100*v).toFixed(1)+'%');
+    const delta=old&&Number.isFinite(old[k])&&Number.isFinite(v)?v-old[k]:null;
+    el(c,'small',!k?'Review below':delta==null?'No prior value':(delta>0?'+':'')+fmt(delta*(ms?1:100))+(ms?' ms':' pp')+' vs previous')
+  }
+  const keys=Object.keys(r).filter(k=>typeof r[k]==='number').sort();
+  const metric=$('metric').value;
+  clear('metric');keys.forEach(k=>option($('metric'),pretty(k),k));
+  $('metric').value=keys.includes(metric)?metric:'line_recall_at_k';
+  renderHistory();
+  $('checkCount').textContent=a.checks.filter(c=>c.status==='fail').length+' failed';
+  table(clear('rules'),['Metric','Rule','Actual','Result'],a.checks.map(c=>[pretty(c.metric),pretty(c.rule),fmt(c.value),c.status]));
+  table(clear('metrics'),['Metric','Current','Previous','Change','Samples'],keys.map(k=>{
+    const b=old?.[k];return [pretty(k),fmt(r[k]),fmt(b),Number.isFinite(b)?fmt(r[k]-b):'—',r.sample_counts?.[k]??'—']
+  }));
+  const filter=clear('filter');option(filter,'Flagged only','issues');option(filter,'All questions','all');
+  for(const reason of new Set(a.issues.flat()))option(filter,reason,reason);
+  filter.value=failed?'issues':'all';$('search').value='';review()
+}
+function renderHistory(){
+  const box=clear('history'),k=$('metric').value;
+  function root(i){while(runs[i].previous!=null)i=runs[i].previous;return i}
+  const selected=Number($('run').value),group=root(selected);
+  const ids=runs.map((_,i)=>i).filter(i=>root(i)===group);
+  const max=Math.max(1,...ids.map(i=>Math.abs(runs[i].report[k]||0)));
+  ids.forEach(i=>{
+    const r=runs[i].report,b=el(box,'button',undefined,i===selected?'active':'');
+    b.title=date(r)+' UTC';el(b,'span',date(r).slice(5));
+    const bar=el(el(b,'div',undefined,'track'),'div',undefined,'bar');
+    bar.style.width=(Math.abs(r[k]||0)/max*100)+'%';el(b,'b',fmt(r[k]));
+    b.onclick=()=>{$('run').value=i;render()}
+  })
+}
+function review(){
+  const a=current(),box=clear('cases'),filter=$('filter').value,query=$('search').value.toLowerCase();
+  a.report.cases.forEach((c,i)=>{
+    const tags=a.issues[i];
+    if(!c.question.toLowerCase().includes(query)||(filter==='issues'&&!tags.length)||(filter!=='issues'&&filter!=='all'&&!tags.includes(filter)))return;
+    const d=el(box,'details',undefined,'case'),s=el(d,'summary',c.question+' ');
+    tags.forEach(t=>el(s,'span',t,'status fail'));
+    if(c.error)el(d,'p',c.error.stage+' · '+c.error.type);
+    const cols=el(d,'div',undefined,'columns'),left=el(cols,'div'),right=el(cols,'div');
+    el(left,'b','Reference');el(left,'p',c.answerable?c.reference||'Retrieval only':'Expected abstention');
+    el(left,'b','Answer');
+    if(!c.claims?.length)el(left,'p',c.claims?'Abstained':'No generated answer');
+    for(const claim of c.claims||[]){
+      el(left,'p',claim.text);
+      for(const ref of claim.citations)el(left,'blockquote',ref.file+' · '+ref.start+'–'+ref.end+' “'+ref.quote+'”')
+    }
+    el(right,'b','Retrieved sources');
+    for(const [rank,p] of (c.ranking||[]).entries())el(right,'p',(rank+1)+'. '+p.file+' · '+p.start+'–'+p.end+(p.relevant?' · relevant':''));
+    if(c.missing_sources?.length)el(right,'p','Missing lines · '+c.missing_sources.map(p=>p.file+' #'+p.line).join(', '),'fail');
+    el(right,'small','Total '+fmt(c.elapsed_ms)+' ms');
+    const metrics=el(d,'details');el(metrics,'summary','Question metrics');
+    table(el(metrics,'div',undefined,'scroll'),['Metric','Score'],Object.entries(c.metrics).map(([k,v])=>[pretty(k),fmt(v)]));
+  });
+  $('count').textContent=box.children.length+' of '+a.report.cases.length+' questions · Expand a question to review evidence'
+}
+for(const dataset of new Set(runs.map(a=>a.report.dataset)))option($('dataset'),dataset,dataset);
+$('dataset').value=runs.some(a=>a.report.dataset==='golden.jsonl')?'golden.jsonl':runs.at(-1).report.dataset;
+$('dataset').onchange=choose;$('run').onchange=render;$('metric').onchange=renderHistory;
+$('search').oninput=review;$('filter').onchange=review;choose();
+</script></body></html>

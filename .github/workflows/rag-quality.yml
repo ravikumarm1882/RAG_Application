@@ -1,0 +1,51 @@
+name: RAG quality
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            requirements.txt
+      - run: python -m pip install -e ".[api,test,evaluation]"
+      - run: python -m unittest discover -s tests -v
+      - uses: actions/cache@v4
+        with:
+          path: .rag/models
+          key: local-onnx-${{ runner.os }}-${{ hashFiles('rag_training/local_eval.py') }}
+      - run: python -m rag_training.local_eval
+      - name: Run local benchmarks
+        run: |
+          rag-training evaluate --offline-docs docs --answers --mode hybrid --k 2 --results-dir .rag/ci > /dev/null
+          rag-training evaluate --offline-docs docs --answers --mode hybrid --k 2 --dataset datasets/robustness.jsonl --results-dir .rag/ci > /dev/null
+          rag-training evaluate --offline-docs datasets/linked/docs --answers --mode hybrid --strategy graph --k 3 --dataset datasets/linked/questions.jsonl --results-dir .rag/ci > /dev/null
+      - name: Build dashboard with target thresholds
+        if: always()
+        run: rag-training dashboard --results-dir .rag/ci --output .rag/ci/dashboard.html
+      - name: Enforce regression limits
+        if: always()
+        run: rag-training quality --results-dir .rag/ci --baseline quality/baseline.json --thresholds quality/ci.json --output .rag/ci/quality.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rag-quality
+          path: .rag/ci/
+          retention-days: 14
+          include-hidden-files: true
+          if-no-files-found: warn

@@ -1,0 +1,80 @@
+[
+  {
+    "dataset": "golden.jsonl",
+    "created_utc": "2026-12-12T07:54:25.609066+00:00",
+    "dataset_sha256": "c016051390fc950c08cc5397dd1ab20bb543d7b0fbe50ad2662de82084b9437f",
+    "mode": "hybrid",
+    "strategy": "standard",
+    "k": 2,
+    "corrective": false,
+    "reranker": null,
+    "candidate_k": 20,
+    "mmr_lambda": null,
+    "offline": true,
+    "answers": true,
+    "embedding_model": "all-MiniLM-L6-v2",
+    "generator": "extractive-MiniLM",
+    "local_models": {
+      "all-MiniLM-L6-v2": "751bff37182d3f1213fa05d7196b954e230abad9",
+      "nli-deberta-v3-xsmall": "2a4f614a701367a02d51389039afc998faeda637"
+    },
+    "passages": 4,
+    "line_recall_at_k": 1.0,
+    "ndcg_at_k": 0.9692441461309548,
+    "abstention_accuracy": 0.9285714285714286,
+    "reference_entailment": 0.8333333333333334,
+    "false_answer_rate": 0.5
+  },
+  {
+    "dataset": "robustness.jsonl",
+    "created_utc": "2026-12-12T07:54:39.075379+00:00",
+    "dataset_sha256": "d5208bbdd5b5d357608a9b8b15f55333a801f28826922986f47d515d72788811",
+    "mode": "hybrid",
+    "strategy": "standard",
+    "k": 2,
+    "corrective": false,
+    "reranker": null,
+    "candidate_k": 20,
+    "mmr_lambda": null,
+    "offline": true,
+    "answers": true,
+    "embedding_model": "all-MiniLM-L6-v2",
+    "generator": "extractive-MiniLM",
+    "local_models": {
+      "all-MiniLM-L6-v2": "751bff37182d3f1213fa05d7196b954e230abad9",
+      "nli-deberta-v3-xsmall": "2a4f614a701367a02d51389039afc998faeda637"
+    },
+    "passages": 4,
+    "line_recall_at_k": 1.0,
+    "ndcg_at_k": 1.0,
+    "abstention_accuracy": 0.875,
+    "reference_entailment": 1,
+    "false_answer_rate": 0.5
+  },
+  {
+    "dataset": "questions.jsonl",
+    "created_utc": "2026-12-12T07:54:45.641033+00:00",
+    "dataset_sha256": "3d7927ba94d142e139e7cd7cbd0bcb74784ea204bd7370fd90d42142d756dab5",
+    "mode": "hybrid",
+    "strategy": "graph",
+    "k": 3,
+    "corrective": false,
+    "reranker": null,
+    "candidate_k": 20,
+    "mmr_lambda": null,
+    "offline": true,
+    "answers": true,
+    "embedding_model": "all-MiniLM-L6-v2",
+    "generator": "extractive-MiniLM",
+    "local_models": {
+      "all-MiniLM-L6-v2": "751bff37182d3f1213fa05d7196b954e230abad9",
+      "nli-deberta-v3-xsmall": "2a4f614a701367a02d51389039afc998faeda637"
+    },
+    "passages": 6,
+    "line_recall_at_k": 1.0,
+    "ndcg_at_k": 1.0,
+    "abstention_accuracy": 1,
+    "reference_entailment": 0,
+    "false_answer_rate": 0
+  }
+]

@@ -1,0 +1,10 @@
+{
+  "minimum": {"line_recall_at_k": 0.90, "ndcg_at_k": 0.85},
+  "maximum": {"error_rate": 0, "provider_calls": 0},
+  "max_drop": {"line_recall_at_k": 0.03, "ndcg_at_k": 0.03},
+  "answers": {
+    "minimum": {"citation_validity": 1, "faithfulness": 0.90},
+    "max_drop": {"abstention_accuracy": 0.03, "reference_entailment": 0.05},
+    "max_increase": {"false_answer_rate": 0}
+  }
+}

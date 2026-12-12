@@ -6,6 +6,7 @@ import math
 import os
 from datetime import datetime, timezone
 from hashlib import sha256
+from importlib.metadata import version
 from uuid import uuid4
 
 from .evaluation import evaluate, load_cases
@@ -53,7 +54,8 @@ def benchmark(args, pipeline, models):
         raise RuntimeError("No compatible index found for evaluation.")
     corpus = [p.payload for p in points]
     metadata = dict(created_utc=stamp.isoformat(), dataset=args.dataset.name,
-                    dataset_sha256=sha256(args.dataset.read_bytes()).hexdigest(),
+                    package_version=version("rag-training"),
+                    dataset_sha256=sha256(args.dataset.read_bytes().replace(b"\r\n", b"\n")).hexdigest(),
                     index_generation=generation, passages=len(corpus),
                     embedding_model=pipeline.embedding_model, strategy=args.strategy,
                     corrective=args.corrective, reranker="MiniLM" if args.rerank else None,
