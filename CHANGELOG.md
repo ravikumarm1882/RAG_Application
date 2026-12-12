@@ -1,0 +1,67 @@
+# DocGems changelog
+
+[Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
+
+## v1.7.0 — Google sign-in and account roles
+
+Invited users can sign in with Google through Supabase. PostgreSQL stores profiles and roles. Setup utilities verify database connections and configure passwords. Personal document management is still pending.
+
+## v1.6.0 — Private AI by default
+
+Run BGE or E5 embeddings locally and generate answers with Ollama. The browser, API and CLI share the same provider settings. Hybrid and cloud modes require explicit configuration.
+
+## v1.5.1 — DocGems and page citations
+
+The new DocGems landing page guides users from upload to chat. CSV uploads and PDF page citations make it easier to locate evidence. Added planning documents for multi-user access and administration.
+
+## v1.5.0 — Document management and chat
+
+Ask follow-up questions in an inline chat with visible history. Stream uploads with configurable limits and index documents in the background. Local users can replace documents.
+
+## v1.4.0 — Browser sessions
+
+Local development defaults to loopback access. Production users can sign in through HTTPS browser sessions. API clients can continue using bearer keys.
+
+## v1.3.0 — Document search on the web
+
+The RAG Training home page shows sample citations and provides access to authenticated document search.
+
+## v1.2.0 — Evaluation dashboard
+
+Review results in a private dashboard, compare them with historical runs and check for regressions in GitHub Actions.
+
+## v1.1.0 — Evaluation reports
+
+Local benchmarks measure ranking, grounding, robustness and cost. Saved reports let developers inspect individual cases.
+
+## v1.0.0 — Linked-document retrieval
+
+Two-hop passage graphs and bounded retrieval agents connect evidence across sources. Multi-source benchmarks test this behavior.
+
+## v0.9.0 — Authenticated API
+
+FastAPI endpoints serve retrieval and answers with tenant isolation and limits on concurrent requests.
+
+## v0.8.0 — Evidence review
+
+Corrective retrieval retries weak searches within a fixed budget. Evaluation tracks when the system declines to answer because evidence is insufficient.
+
+## v0.7.0 — Provider resilience
+
+Operation traces help diagnose failures. Deadlines, retry limits and circuit breakers bound calls to AI providers.
+
+## v0.6.0 — Incremental indexing
+
+Reuse document embeddings during updates. Query caches track index generations so refreshed indexes can return updated results.
+
+## v0.5.0 — Answer verification
+
+Limit the context sent for generation and check whether cited passages support claims and quantities.
+
+## v0.4.0 — Passage ranking
+
+Optional MiniLM reranking improves passage ordering. Maximal marginal relevance helps select diverse evidence.
+
+## v0.3.0 — Hybrid retrieval
+
+Combine keyword and vector results with reciprocal rank fusion. Added BM25 fallback, structure-aware chunking and retrieval evaluation.

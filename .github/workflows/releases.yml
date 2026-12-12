@@ -1,0 +1,26 @@
+name: Publish DocGems releases
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: docgems-releases
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Publish missing releases for merged versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish_releases.py --publish

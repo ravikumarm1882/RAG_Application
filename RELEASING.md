@@ -1,0 +1,10 @@
+# Releasing DocGems
+
+1. On the feature branch, update the application version and add a section at the top of CHANGELOG.md. Copy the previous heading format, including the em dash. Describe user-visible changes, setup steps and limitations. Review commit subjects for sensitive information.
+2. Run the tests and commit the reviewed files. Create an annotated vMAJOR.MINOR.PATCH tag on the release commit. Push the feature branch and the specific tag to origin. Run `python scripts/publish_releases.py` to preview the notes.
+3. Wait for explicit approval before merging to main. Preserve the tagged commit with a fast-forward or merge commit. Squashing or rebasing can leave the tag outside main.
+4. Push main. The Publish DocGems releases workflow checks stable version tags reachable from main, oldest first. It uses the changelog when available and generates notes from non-merge commit subjects otherwise. Existing releases and drafts are skipped. Only the highest merged version is marked latest when created.
+5. Check the Actions run and the published release. If a tag arrived late or publishing failed, run Publish DocGems releases manually from main. Correct already published notes separately on GitHub.
+6. Create and push the next feature branch from updated main. Ask for approval before starting implementation.
+
+Publishing requires GitHub Actions with contents write permission. The workflow uses the temporary repository token. No local application secrets are needed.

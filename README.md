@@ -1,5 +1,7 @@
 # DocGems
 
+[Changelog](CHANGELOG.md) · [Release process](RELEASING.md)
+
 DocGems answers questions about Markdown, TXT, CSV, PDF and DOCX files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
 
 ## Google accounts and roles (v1.7 pilot)
