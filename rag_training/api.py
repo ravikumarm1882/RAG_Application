@@ -27,6 +27,7 @@ from .google_login import GoogleLogin, register_accounts, token
 from .auth import COOKIE, LIFETIME, Sessions
 from .pipeline import RAGPipeline
 from .local_ai import privacy_mode
+from .usage import Usage, plans
 from .library import register_library, upload_limits
 
 
@@ -214,6 +215,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         return pipeline
 
     personal = {}
+    plan = plans() if google else None
 
     async def personal_entry(request):
         account = await run_in_threadpool(google.accounts.profile, token(request))
@@ -224,7 +226,9 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         if path.resolve() != ACCOUNT_ROOT.resolve() / uid or (path / "documents").resolve() != path.resolve() / "documents":
             raise HTTPException(503, "Personal storage unavailable.")
         if uid not in personal:
-            personal[uid] = (RAGPipeline(path), deque())
+            pipeline = RAGPipeline(path)
+            pipeline.usage = Usage(google.accounts, uid, plan(uid))
+            personal[uid] = (pipeline, deque())
         return personal[uid]
 
     async def job_access(request: Request):
@@ -326,13 +330,18 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             raise HTTPException(503, "Index unavailable.")
         return {"status": "ready"}
 
+    async def query_user(pipeline, fn, query):
+        if google:
+            return await execute(pipeline.usage.run, fn, query.question, mode=query.mode, question=True)
+        return await execute(fn, query.question, mode=query.mode)
+
     @app.post("/v1/retrieve", response_model=list[Passage], response_model_exclude_none=True)
     async def retrieve(query: Query, pipeline=Depends(access)):
-        return await execute(pipeline.retrieve, query.question, mode=query.mode)
+        return await query_user(pipeline, pipeline.retrieve, query)
 
     @app.post("/v1/ask", response_model=Answer, response_model_exclude_none=True)
     async def ask(query: Query, pipeline=Depends(access)):
-        claims = await execute(pipeline.ask, query.question, mode=query.mode)
+        claims = await query_user(pipeline, pipeline.ask, query)
         return {"status": "answered" if claims else "insufficient_evidence", "claims": claims}
 
     if google:

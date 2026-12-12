@@ -17,6 +17,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from .pipeline import FORMATS, documents
+from .usage import storage
 
 
 class Change(BaseModel):
@@ -183,8 +184,11 @@ def register_library(app, local_root, access, job_access, execute, limits):
 
         def worker():
             try:
-                stats = apply_change(state.root, pipeline, expected, updates, progress,
-                                     personal=local_root is None)
+                args = (state.root, pipeline, expected, updates, progress)
+                if local_root is None:
+                    stats = pipeline.usage.run(apply_change, *args, personal=True)
+                else:
+                    stats = apply_change(*args, personal=False)
                 result = dict(state="complete", stats=stats, percent=100, phase="Complete")
             except HTTPException as error:
                 result = dict(state="failed", detail=error.detail, code=error.status_code)
@@ -201,6 +205,20 @@ def register_library(app, local_root, access, job_access, execute, limits):
 
         Thread(target=worker, name="document-index", daemon=False).start()
         return {"id": job["id"]}
+
+    if local_root is None:
+        @app.get("/v1/usage")
+        async def usage(pipeline=Depends(job_access)):
+            state = library(pipeline)
+            def snapshot():
+                root = state.acquire()
+                try:
+                    return storage(sources(root).values())
+                finally:
+                    state.writer.release()
+
+            totals = await execute(snapshot)
+            return await execute(pipeline.usage.dashboard, totals)
 
     @app.get("/v1/documents/job")
     async def status(pipeline=Depends(job_access)):
@@ -245,6 +263,8 @@ def register_library(app, local_root, access, job_access, execute, limits):
                 root.mkdir(parents=True, exist_ok=True)
                 temporary = TemporaryDirectory(dir=root, prefix=".upload-")
                 updates = await run_in_threadpool(stage, root, temporary.name, form.multi_items(), limits)
+            if local_root is None:
+                await run_in_threadpool(lambda: pipeline.usage.check_upload(sources(root).values(), updates))
             return start(pipeline, revision, updates, temporary)
         except BaseException:
             state.writer.release()

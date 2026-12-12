@@ -1,4 +1,4 @@
-# DocGems v1.9 accounts, personal libraries and saved chats
+# DocGems v1.10 accounts, libraries, chats and usage
 
 Use a dedicated Supabase project with Google as the only enabled identity provider. The application creates a profile only for an invited, verified Google identity. Supabase may create its own Auth record before the application checks the invitation list. Limit Google OAuth test users or use a Supabase before-user-created hook if registration must also be restricted upstream.
 
@@ -7,7 +7,7 @@ Use a dedicated Supabase project with Google as the only enabled identity provid
 1. Install the API and CPU dependencies with `python -m pip install -e ".[api,local]"`. Follow the [local AI instructions](README.md#private-setup) for model setup.
 2. Follow [Supabase's Google sign-in guide](https://supabase.com/docs/guides/auth/social-sign-in/auth-google). Register the provider callback shown by Supabase in Google Cloud, typically `https://PROJECT.supabase.co/auth/v1/callback`. Keep the Google secret in the Supabase provider configuration.
 3. In Supabase Auth, allow the exact application callback, for example `https://localhost:8000/auth/callback`. Use a trusted HTTPS certificate for the application origin. See [PKCE flow](https://supabase.com/docs/guides/auth/sessions/pkce-flow).
-4. Review and run [001_accounts.sql](migrations/001_accounts.sql) and then [002_conversations.sql](migrations/002_conversations.sql) in the project SQL editor with a migration owner. The SQL creates the private docgems schema and a backend group role. Create a dedicated non-owner PostgreSQL login named docgems_app with a strong password using secure provisioning, then run `GRANT docgems_backend TO docgems_app;`. Keep this schema out of the exposed Data API schemas. The backend group has cross-account privileges within the schema, so only FastAPI may hold its credentials. It cannot edit or delete audit records. Keep credentials and session cookies out of logs.
+4. Review and run [001_accounts.sql](migrations/001_accounts.sql), [002_conversations.sql](migrations/002_conversations.sql) and [003_usage.sql](migrations/003_usage.sql) in the project SQL editor with a migration owner. The SQL creates the private docgems schema and a backend group role. Create a dedicated non-owner PostgreSQL login named docgems_app with a strong password using secure provisioning, then run `GRANT docgems_backend TO docgems_app;`. Keep this schema out of the exposed Data API schemas. The backend group has cross-account privileges within the schema, so only FastAPI may hold its credentials. It cannot edit or delete audit records. Keep credentials and session cookies out of logs.
 5. Set the following values in your ignored .env. Use a direct or session-mode PostgreSQL connection and verify the server certificate with the Supabase CA. Use a URL-encoded password. Keep static RAG_API_KEY, RAG_TENANTS and RAG_USERS unset, and remove any AUTH_ENABLED=false setting.
 
 ```dotenv
@@ -75,6 +75,25 @@ Both document POSTs require the configured Origin. The browser sends X-DocGems-A
 In Supabase mode the browser sends questions to POST /v1/chats/send with an action (ask or retrieve), retrieval mode and optional chat_id. The server stores each completed question and response together. GET /v1/chats lists titles and GET /v1/chats/{id} restores the transcript. POST /v1/chats/{id}/rename takes a title and POST /v1/chats/{id}/delete takes an empty JSON object. Sessions are validated for every operation. A transaction-local owner ID scopes PostgreSQL row policies. Admins have no chat override. The server still needs trusted credentials.
 
 **Privacy** — Even with local inference, PostgreSQL stores chat titles, questions, answers, matching passages and cited text. The database may be hosted remotely. Removing a document leaves historical replies intact. Delete a conversation to remove its turns from the active database. Database backup retention is separate. Earlier questions are displayed for reference and are not added to AI prompts. Direct /v1/ask and /v1/retrieve requests and other authentication modes remain stateless.
+
+## Usage and plans
+
+For an existing v1.9 installation, run only [003_usage.sql](migrations/003_usage.sql) in the Supabase SQL Editor as migration owner. The application needs the new table before it accepts questions. Restart after updating the package or changing environment settings.
+
+| Limit | Free default | Premium default |
+| --- | --- | --- |
+| Original file storage | 250 MiB | 2048 MiB |
+| Documents | 25 | 250 |
+| Questions per UTC day | 50 | 500 |
+| Questions per UTC month | 1,000 | 10,000 |
+
+Copy the quota settings from .env.example to .env to override these positive integers. Use the FREE_ or PREMIUM_ prefix with STORAGE_MB, MAX_DOCUMENTS, DAILY_QUESTIONS and MONTHLY_QUESTIONS. Set PREMIUM_USER_IDS to comma-separated profile UUIDs to assign premium access. Other users, including administrators, get Free. This setting does not process payments.
+
+**My profile → My usage** displays the signed-in account's GET /v1/usage totals. Warnings start at 80%. The server checks projected source sizes and counts after staging and before indexing. Replacements count once. Indexes, chat records and temporary files are excluded. Per-file and batch upload limits still apply. Lowering a quota keeps existing data and permits changes that do not increase an exceeded limit.
+
+Accepted searches and questions across /v1/retrieve, /v1/ask and /v1/chats/send count once, even if no answer is found or inference fails. The server reserves each request before inference and returns HTTP 429 at either limit. Deleting chats or restarting does not reset counters. A new day starts at 00:00 UTC and monthly totals start on the first. Usage tracking begins at upgrade. Existing files count immediately.
+
+Token totals combine local embedding input windows, Ollama prompt and output counts, and reported Groq or Gemini tokens from indexing and queries. These are informational, with no hard token cap. Missing provider counts and failed telemetry writes may understate usage. Daily records store only a profile ID, UTC date and counters. CLI and non-Supabase modes are outside this accounting.
 
 ## Testing
 

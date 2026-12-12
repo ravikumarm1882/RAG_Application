@@ -2,6 +2,12 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.10.0 — User quotas and usage tracking
+
+Google users can check document storage, file counts, remaining question allowances and measured AI tokens in My profile. Warnings start at 80%. Free and Premium limits are configurable in .env. Daily and monthly limits use UTC and count accepted searches and questions, including failed inference attempts.
+
+**Upgrade** — Run [003_usage.sql](migrations/003_usage.sql) as the migration owner before deploying. Review the [plan defaults](ACCOUNTS.md#usage-and-plans). Existing documents count toward storage immediately.
+
 ## v1.9.0 — Private chat history
 
 Google users can start, reopen, rename and delete conversations from the chat sidebar. DocGems restores the most recent conversation with its answers, matching passages and citations. PostgreSQL row policies restrict chat access to the signed-in owner.

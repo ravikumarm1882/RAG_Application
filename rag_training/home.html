@@ -182,6 +182,16 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
   body[data-mode="supabase"] #chatLayout{grid-template-columns:1fr;gap:14px}
   #chatList{max-height:135px}
 }
+#usageBox{margin-top:22px;border-top:1px solid var(--line);padding-top:18px}
+#usageBox h3{margin:0;font-size:20px}
+#usageGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:14px;margin:16px 0}
+#usageGrid label{display:grid;gap:7px;padding:14px;border-radius:12px;background:#f0f7f5;font-size:14px}
+#usageGrid strong{font-size:18px}
+#usageGrid progress{width:100%;height:10px;accent-color:#096c5d}
+#usageGrid .near{background:#fff3da;color:#7d4806}
+#usageGrid .near progress{accent-color:#ae630c}
+#usageWarning{color:#90451a;font-weight:600}
+#usageBox .hint{font-size:14px;margin-top:8px}
 </style>
 </head>
 <body id="top" data-privacy="private" data-mode="development" data-session="no">
@@ -287,6 +297,13 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 </form>
 <p class="hint" role="status" id="profileStatus"></p>
 <p class="hint" id="personalIndex">Checking your personal index...</p>
+<section id="usageBox" aria-labelledby="usageTitle">
+<div class="flex between"><h3 id="usageTitle">My usage</h3><button class="link" id="refreshUsage">Refresh usage</button></div>
+<div id="usageGrid"></div>
+<strong id="tokenTotal"></strong>
+<p id="usageWarning" role="status"></p>
+<p class="hint">Storage counts uploaded originals. Searches and questions share one allowance. Accepted attempts count even if the AI service fails. Daily limits reset at midnight UTC and monthly limits on the first day of each month UTC.</p>
+</section>
 </section>
 <section class="wrap" id="library" hidden aria-labelledby="libraryTitle">
 <div class="flex between"><h2 id="libraryTitle">Manage documents</h2><button class="link" id="hideLibrary">Close</button></div>
@@ -431,6 +448,40 @@ let accountId;
 function accountHeaders(){
   return accountId?{'X-DocGems-Account':accountId}:{};
 }
+let usageVersion=0;
+async function refreshUsage(){
+  if(!accountId)return;
+  const version=++usageVersion;
+  const warning=byId('usageWarning');
+  try{
+    const response=await fetch('/v1/usage',{headers:accountHeaders()});
+    if(response.status===401){location.replace('/');return}
+    if(!response.ok)throw Error(response.status===409?'Indexing in progress. Refresh usage after it finishes.':'Usage unavailable. Please retry.');
+    const {limits,used,warnings}=await response.json();
+    if(version!==usageVersion)return;
+    byId('usageTitle').textContent='My usage · '+(limits.plan==='premium'?'Premium':'Free');
+    const grid=byId('usageGrid');
+    grid.replaceChildren();
+    const alerts=[];
+    for(const [key,label] of Object.entries({storage:'Document storage',documents:'Documents',daily:'Questions today',monthly:'Questions this month'})){
+      const card=append(grid,'label',label);
+      const bytes=key==='storage';
+      const amount=bytes?(used[key]>0&&used[key]<10486?'<0.01':(used[key]/1048576).toFixed(2)):used[key].toLocaleString();
+      append(card,'strong',amount+' / '+(bytes?limits[key]/1048576+' MiB':limits[key].toLocaleString()));
+      const bar=append(card,'progress','');
+      bar.max=limits[key];bar.value=used[key];
+      if(warnings.includes(key)){
+        card.className='near';
+        alerts.push(label+(used[key]>=limits[key]?' limit reached.':' at '+Math.floor(100*used[key]/limits[key])+'%.'));
+      }
+    }
+    byId('tokenTotal').textContent=used.tokens.toLocaleString()+' measured AI tokens this month, including indexing';
+    warning.textContent=alerts.join(' ');
+  }catch(error){
+    if(version===usageVersion)warning.textContent=error.message;
+  }
+}
+byId('refreshUsage').onclick=refreshUsage;
 function personalReady(ready){
   byId('open').hidden=false;
   form.hidden=!ready;
@@ -463,6 +514,7 @@ if(mode==='supabase'){
       message.textContent='Welcome, '+me.display_name;
       byId('accessHint').textContent='Search your personal document index.';
       accountId=me.id;
+      refreshUsage();
       byId('manage').hidden=false;
       byId('libraryTitle').textContent='My documents';
       byId('watch').parentElement.hidden=true;
@@ -707,6 +759,10 @@ form.onsubmit=async e=>{
       updateAccess(false);statusLine.textContent='Your session expired. Please sign in again.';return;
     }
     if(!response.ok){
+      if(accountId&&response.status===429){
+        summary.textContent=(await response.json()).detail;
+        return;
+      }
       summary.textContent=({404:'This chat was deleted. Start a new chat.',401:'Check your DocGems API key.',422:'Check your question and try again.',
         429:'Too many requests. Please wait a minute and try again.',503:document.body.dataset.privacy==='private'?'Check the local index and Ollama. Try Matching passages for local keyword search.':'The index or provider is unavailable. Check the server and try again.',
         504:'The query timed out. Try again.'})[response.status]||'Search failed. Please try again.';
@@ -723,6 +779,7 @@ form.onsubmit=async e=>{
     if(active===request)summary.textContent='Could not reach the DocGems API. Check your connection.';
   }finally{
     if(active===request){
+      refreshUsage();
       historyPanel.inert=false;
       active=null;submit.disabled=false;key.readOnly=false;
       if(reply.isConnected)results.scrollTop=Math.max(message.offsetTop,reply.offsetTop-results.clientHeight/3);
@@ -759,6 +816,7 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
       if(job.state==='complete'){
         picker.value='';
         await refresh();
+        refreshUsage();
         const stats=job.stats;
         if(stats.cleared)return 'Your library is empty. Upload a document to start again.';
         return stats.unchanged?'Index is up to date.':'Indexed successfully. '+stats.embedded+' new embeddings, '+stats.reused+' reused.';

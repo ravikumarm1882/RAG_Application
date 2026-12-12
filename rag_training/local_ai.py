@@ -9,7 +9,7 @@ from pathlib import Path
 from threading import Lock
 from urllib.request import urlopen
 
-from .runtime import active_privacy, check_time, remaining
+from .runtime import active_privacy, check_time, event, remaining
 
 ROOT = Path(".rag/models")
 BGE = "bge-small-en-v1.5"
@@ -107,6 +107,7 @@ class LocalEmbedder:
                           token_type_ids=part.type_ids)
             feeds = {i.name: np.array([fields[i.name]], dtype=np.int64) for i in session.get_inputs()}
             states = session.run(None, feeds)[0][0]
+            event("usage", provider="Local", total_tokens=len(part.ids))
             vectors.append(states[0] if self.name == BGE else states.mean(axis=0))
         return np.mean(vectors, axis=0).tolist()
 
@@ -132,6 +133,8 @@ def ollama_json(prompt, content, schema):
         if response.status != 200:
             raise RuntimeError("Ollama unavailable. Check the installed model and service.")
         result = json.loads(response.read(2**20))
+        counts = [result.get(key) for key in ("prompt_eval_count", "eval_count")]
+        event("usage", provider="Ollama", total_tokens=sum(n for n in counts if type(n) is int and n >= 0))
         if result.get("done_reason") == "length":
             raise RuntimeError("Local answer exceeded the output budget.")
         answer = json.loads(result["message"]["content"])

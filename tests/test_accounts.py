@@ -104,6 +104,7 @@ class PersonalLibraryTests(unittest.TestCase):
         self.client = client(ENV)
         self.addCleanup(self.client.close)
         for name, options in [
+            ("rag_training.usage.Usage.counters", dict(return_value=({"daily": 0, "monthly": 0, "tokens": 0}, None))),
             ("rag_training.api.ACCOUNT_ROOT", dict(new=self.root)),
             ("rag_training.accounts.Accounts.profile", dict(side_effect=profile)),
             ("rag_training.api.RAGPipeline", dict(side_effect=pipeline)),
@@ -178,6 +179,29 @@ class PersonalLibraryTests(unittest.TestCase):
         self.assertEqual(self.search(), ["Policy Orchid"])
         self.assertEqual(self.search("Secret"), ["Secret"])
 
+    def test_storage_and_file_limits(self):
+        self.client.close()
+        self.client = client(dict(ENV, FREE_STORAGE_MB="1", FREE_MAX_DOCUMENTS="1",
+                                  PREMIUM_USER_IDS=str(self.ids["b"])))
+        self.client.headers.update(POST)
+        self.addCleanup(self.client.close)
+        self.assertEqual(self.client.get("/v1/usage").status_code, 401)
+        self.switch("a")
+        self.finish(self.upload("small"))
+        self.assertEqual(self.upload("another", "new.txt").status_code, 413)
+        self.assertEqual(self.upload("x" * (1024**2 + 1)).status_code, 413)
+        self.finish(self.upload("updated"))
+        data = self.client.get("/v1/usage").json()
+        self.assertEqual(data["used"]["storage"], 7)
+        self.assertEqual(data["warnings"], ["documents"])
+        self.switch("b")
+        data = self.client.get("/v1/usage").json()
+        self.assertEqual(data["limits"]["plan"], "premium")
+        self.assertEqual(data["used"]["documents"], 0)
+        self.switch("a")
+        self.finish(self.delete("same.txt"))
+        self.assertEqual(self.client.get("/v1/usage").json()["used"]["storage"], 0)
+
     def test_session_and_path_boundaries(self):
         self.assertEqual(self.client.get("/v1/documents/job").status_code, 401)
         self.assertEqual(self.client.post("/v1/documents", json={
@@ -201,6 +225,7 @@ class DatabaseTests(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.db.execute(Path("migrations/001_accounts.sql").read_text())
         self.db.execute(Path("migrations/002_conversations.sql").read_text())
+        self.db.execute(Path("migrations/003_usage.sql").read_text())
         self.config = dict(ENV, DOCGEMS_BOOTSTRAP_ID=str(self.owner),
                            DOCGEMS_INVITES=",".join(f"{u}@example.org" for u in
                                                    (self.owner, self.member, self.other)),
@@ -267,6 +292,58 @@ class DatabaseTests(unittest.TestCase):
             for _ in range(3):
                 self.login(self.member)
             self.assertEqual(user.get("/auth/me").status_code, 401)
+
+    def test_shared_question_budget(self):
+        from rag_training.runtime import event
+
+        def generate(*args, **kwargs):
+            event("usage", provider="Groq", total_tokens=13, input_tokens=10, output_tokens=3)
+            event("usage", provider="Local", total_tokens=7)
+            return []
+
+        self.config.update(FREE_DAILY_QUESTIONS="2", FREE_MONTHLY_QUESTIONS="5")
+        user = self.login(self.member)
+        other = self.login(self.other)
+        with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp)), patch(
+                "rag_training.api.RAGPipeline.ask", side_effect=generate):
+            query = {"question": "policy"}
+            self.assertEqual(user.post("/v1/chats/send", headers=POST, json={**query, "action": "ask"}).status_code, 200)
+            self.assertEqual(user.post("/v1/ask", headers=POST, json=query).status_code, 200)
+            self.assertEqual(user.post("/v1/retrieve", headers=POST, json=query).status_code, 429)
+            stats = user.get("/v1/usage").json()
+            self.assertEqual(stats["used"]["daily"], 2)
+            self.assertEqual(stats["used"]["tokens"], 40)
+            self.assertEqual(stats["warnings"], ["daily"])
+            self.assertEqual(other.get("/v1/usage").json()["used"]["monthly"], 0)
+            self.assertEqual(self.login(self.member).post("/v1/ask", headers=POST, json=query).status_code, 429)
+
+    def test_usage_rollover_and_indexing(self):
+        from datetime import datetime, timezone
+        from rag_training.accounts import Accounts
+        from rag_training.runtime import event
+        from rag_training.usage import Usage
+
+        self.login(self.member)
+        accounts = Accounts(self.config["DATABASE_URL"], set(), None)
+        meter = Usage(accounts, str(self.member), {"daily": 1, "monthly": 2})
+        with patch("rag_training.usage.datetime") as clock:
+            clock.now.return_value = datetime(2026, 12, 30, tzinfo=timezone.utc)
+            meter.run(event, "usage", provider="Local", total_tokens=100)
+            meter.run(lambda: None, question=True)
+            clock.now.return_value = datetime(2026, 12, 31, tzinfo=timezone.utc)
+            self.assertEqual(meter.counters()[0], {"daily": 0, "monthly": 1, "tokens": 100})
+            meter.run(lambda: None, question=True)
+            clock.now.return_value = datetime(2027, 1, 1, tzinfo=timezone.utc)
+            self.assertEqual(meter.counters()[0], {"daily": 0, "monthly": 0, "tokens": 0})
+
+    def test_concurrent_monthly_limit(self):
+        from concurrent.futures import ThreadPoolExecutor
+        self.config.update(FREE_DAILY_QUESTIONS="10", FREE_MONTHLY_QUESTIONS="1")
+        clients = [self.login(self.member), self.login(self.member)]
+        with patch("rag_training.api.RAGPipeline.retrieve", return_value=[]), ThreadPoolExecutor(2) as workers:
+            def send(c):
+                return c.post("/v1/retrieve", headers=POST, json={"question": "policy"}).status_code
+            self.assertEqual(sorted(workers.map(send, clients)), [200, 429])
 
     def test_saved_chats(self):
         user = self.login(self.member)

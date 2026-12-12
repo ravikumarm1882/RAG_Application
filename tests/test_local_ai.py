@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from rag_training import RAGPipeline, providers
+from rag_training.runtime import measure
 from rag_training.local_ai import BGE, E5, LocalEmbedder, ollama_json, privacy_mode
 
 
@@ -65,8 +66,11 @@ class PrivateModeTests(unittest.TestCase):
         connection.assert_not_called()
         response = connection.return_value.getresponse.return_value
         response.status = 200
-        response.read.return_value = json.dumps({"message": {"content": '{"claims":[]}'}})
-        self.assertEqual(providers.groq_generate("question", []), {"claims": []})
+        response.read.return_value = json.dumps({"message": {"content": '{"claims":[]}'},
+                                                 "prompt_eval_count": 23, "eval_count": 7})
+        with measure() as stats:
+            self.assertEqual(providers.groq_generate("question", []), {"claims": []})
+        self.assertEqual(stats["ollama_tokens"], 30)
         args = connection.return_value.request.call_args.args
         self.assertEqual(args[1], "/api/chat")
         self.assertEqual(json.loads(args[2])["format"], providers.CLAIMS_SCHEMA)
