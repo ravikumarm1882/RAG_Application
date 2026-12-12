@@ -100,6 +100,67 @@ class LibraryTests(unittest.TestCase):
                 self.assertEqual(self.finish(response)[0], 200)
         self.assertEqual(self.rag.retrieve("replacement", mode="bm25")[0]["text"], "replacement")
 
+    def test_catalog_and_versions(self):
+        base = "/v1/documents"
+        self.assertEqual(self.upload({"a.txt": b"Alpha report"})[0], 200)
+        self.assertEqual(self.upload({"other.txt": b"Alpha report"})[0], 409)
+        self.assertEqual(self.upload({"b.txt": b"beta", "c.txt": b"beta"})[0], 409)
+        meta = dict(name="a.txt", folder="Finance/2026", category="Plan", tags="Mercury, sales")
+        self.assertEqual(self.client.post(base+"/labels", json=meta).status_code, 200)
+        for word in ("2026", "mercury", "plan", "REPORT"):
+            rows = self.client.get(base, params={"search": word}).json()["documents"]
+            self.assertEqual([row["name"] for row in rows], ["a.txt"])
+        self.assertEqual(self.client.get(base+"/preview", params={"name": "../a.txt"}).status_code, 404)
+        old = self.rag.retrieve("Alpha", mode="bm25")[0]["source_hash"]
+        self.assertEqual(self.upload({"a.txt": b"Updated text"})[0], 200)
+        row = self.listing()["documents"][0]
+        self.assertEqual(row["labels"]["folder"], "Finance/2026")
+        self.assertEqual(self.client.get(base+"/preview", params={
+            "name": "a.txt", "source_hash": old}).json()["text"], "Alpha report")
+        self.assertEqual(self.change("restore", name="a.txt", version="../fake")[0], 404)
+        self.assertEqual(self.change("restore", name="a.txt", version=row["versions"][0]["id"])[0], 200)
+        self.assertEqual(self.rag.retrieve("Alpha", mode="bm25")[0]["text"], "Alpha report")
+        self.assertEqual(self.rag.retrieve("Updated", mode="bm25"), [])
+
+    def test_history_limit_and_cleanup(self):
+        self.upload({"keep.txt": b"keep"})
+        for n in range(7):
+            self.assertEqual(self.upload({"a.txt": f"edition {n}".encode()})[0], 200)
+        versions = self.listing()["documents"][0]["versions"]
+        self.assertEqual(len(versions), 5)
+        preview = self.client.get("/v1/documents/preview", params={"name": "a.txt", "version": versions[0]["id"]})
+        self.assertEqual(preview.json()["text"], "edition 5")
+        self.assertEqual(self.change("delete", name="a.txt")[0], 200)
+        self.assertFalse(list(self.root.rglob("*.version")))
+
+    def test_scoped_search(self):
+        self.assertEqual(self.upload({"a.txt": b"Policy Clover", "b.txt": b"Policy Orchid"})[0], 200)
+        for mode in ("bm25", "dense", "hybrid", "fallback"):
+            for name in ("a.txt", "b.txt", "a.txt"):
+                result = self.client.post("/v1/retrieve", json={"question": "Policy", "mode": mode,
+                                                                "files": [name]})
+                self.assertEqual([r["file"] for r in result.json()], [name])
+        self.assertEqual(self.client.post("/v1/retrieve", json={"question": "Policy", "files": []}).status_code, 422)
+        with patch.object(self.rag, "generator", return_value={"claims": []}) as generator:
+            self.client.post("/v1/ask", json={"question": "Policy", "files": ["b.txt"], "mode": "hybrid"})
+            self.assertEqual([p["file"] for p in generator.call_args.args[1]], ["b.txt"])
+
+    def test_scanned_pdf(self):
+        from PIL import Image
+        from io import BytesIO
+        stream = BytesIO()
+        Image.new("RGB", (100, 100), "white").save(stream, "PDF")
+        with patch("rag_training.pipeline.recognize", return_value="Mercury 2040") as ocr:
+            self.assertEqual(self.upload({"scan.pdf": stream.getvalue()})[0], 200)
+            self.assertEqual(self.change("index")[0], 200)
+            ocr.assert_called_once()
+        hit = self.rag.retrieve("Mercury", mode="bm25")[0]
+        self.assertEqual(hit["page"], 1)
+        response = self.client.get("/v1/documents/preview", params={"name": hit["file"], "page": hit["page"],
+                                                                      "source_hash": hit["source_hash"]})
+        self.assertEqual(response.json()["pages"], 1)
+        self.assertTrue(response.json()["image"].startswith("iVBOR"))
+
     def test_lifecycle(self):
         self.assertIsNone(self.listing()["indexed"])
         self.assertEqual(self.upload({"a.md": b"alpha", "b.txt": b"beta"})[1]["embedded"], 2)

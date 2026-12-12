@@ -16,13 +16,15 @@ from pydantic import BaseModel, ConfigDict
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from .pipeline import FORMATS, documents
-from .usage import storage
+from . import catalog
+from .media import fingerprint, pdf_preview
+from .pipeline import FORMATS, documents, read_document
 
 
 class Change(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["delete", "index"]
+    action: Literal["delete", "index", "restore"]
+    version: str = ""
     revision: str
     name: str = ""
 
@@ -41,16 +43,23 @@ def revision(files):
     return digest.hexdigest()
 
 
-def inventory(root, pipeline):
+def inventory(root, pipeline, search=""):
     files = sources(root)
     generation, points = pipeline.store.snapshot(with_vectors=False)
     counts = Counter(p.payload["file"] for p in points)
+    query = search.strip().casefold()
+    matches = {p.payload["file"] for p in points if query and query in p.payload["text"].casefold()}
+    rows = []
+    for name in sorted(set(files) | set(counts)):
+        info = catalog.describe(root, files[name]) if name in files else {}
+        fields = [name, *info.get("labels", {}).values()]
+        if not query or name in matches or any(query in field.casefold() for field in fields):
+            rows.append(dict(name=name, present=name in files, chunks=counts[name], **info))
     return {
         "revision": revision(files),
         "indexed": pipeline.store.manifest.stat().st_mtime if generation else None,
         "chunks": len(points),
-        "documents": [{"name": name, "present": name in files, "chunks": counts[name]}
-                      for name in sorted(set(files) | set(counts))],
+        "documents": rows,
     }
 
 
@@ -100,7 +109,7 @@ def stage(root, directory, parts, limits):
     return updates
 
 
-def apply_change(root, pipeline, expected, updates, progress, *, personal):
+def apply_change(root, pipeline, expected, updates, progress, *, personal, restored=None):
     current = sources(root)
     if expected != revision(current):
         raise HTTPException(409, "Files changed. Refresh the list and try again.")
@@ -112,7 +121,7 @@ def apply_change(root, pipeline, expected, updates, progress, *, personal):
                 raise HTTPException(409, "Refresh the document list before replacing this file.")
             backup = None
             if target.exists():
-                backup = target.with_name("." + uuid4().hex + ".bak")
+                backup = catalog.backup_path(root, target)
                 target.replace(backup)
             backups[target] = backup
             if content is not None:
@@ -144,9 +153,8 @@ def apply_change(root, pipeline, expected, updates, progress, *, personal):
         if isinstance(error, ValueError):
             raise HTTPException(422, "Check the documents for readable text and valid formats.") from error
         raise
-    for backup in backups.values():
-        if backup:
-            backup.unlink()
+    for target in backups:
+        catalog.finalize(root, target, updates[target] is None, restored)
     return stats
 
 
@@ -172,7 +180,7 @@ def register_library(app, local_root, access, job_access, execute, limits):
             libraries[pipeline] = Library(local_root or pipeline.index_path / "documents")
         return libraries[pipeline]
 
-    def start(pipeline, expected, updates, temporary=None):
+    def start(pipeline, expected, updates, temporary=None, restored=None):
         state = library(pipeline)
         job = {"id": uuid4().hex, "state": "running", "phase": "Preparing index", "percent": 0}
         state.latest = job
@@ -187,9 +195,9 @@ def register_library(app, local_root, access, job_access, execute, limits):
             try:
                 args = (state.root, pipeline, expected, updates, progress)
                 if local_root is None:
-                    stats = pipeline.usage.run(apply_change, *args, personal=True)
+                    stats = pipeline.usage.run(apply_change, *args, personal=True, restored=restored)
                 else:
-                    stats = apply_change(*args, personal=False)
+                    stats = apply_change(*args, personal=False, restored=restored)
                 result = dict(state="complete", stats=stats, percent=100, phase="Complete")
             except HTTPException as error:
                 result = dict(state="failed", detail=error.detail, code=error.status_code)
@@ -214,25 +222,70 @@ def register_library(app, local_root, access, job_access, execute, limits):
             def snapshot():
                 root = state.acquire()
                 try:
-                    return storage(sources(root).values())
+                    return catalog.storage_totals(root, sources(root).values())
                 finally:
                     state.writer.release()
 
             totals = await execute(snapshot)
             return await execute(pipeline.usage.dashboard, totals)
 
+    @app.post("/v1/documents/labels")
+    async def labels(change: catalog.Labels, pipeline=Depends(access)):
+        state = library(pipeline)
+        root = state.acquire()
+        try:
+            files = await run_in_threadpool(sources, root)
+            if change.name not in files:
+                raise HTTPException(404, "Document not found.")
+            return await execute(catalog.organize, root, files[change.name], change)
+        finally:
+            state.writer.release()
+
+    @app.get("/v1/documents/preview")
+    async def preview(name: str, page: int = 1, source_hash: str = "", version: str = "", pipeline=Depends(access)):
+        state = library(pipeline)
+        root = state.acquire()
+
+        def read():
+            path = sources(root).get(name)
+            if not path:
+                raise HTTPException(404, "Document no longer available.")
+            if version:
+                path = next((v for v in catalog.versions(root, path) if v.name == version), None)
+                if path is None:
+                    raise HTTPException(404, "Version not found.")
+            elif source_hash and fingerprint(path) != source_hash:
+                path = next((v for v in catalog.versions(root, path) if fingerprint(v) == source_hash), None)
+                if not path:
+                    raise HTTPException(404, "The cited version is no longer available.")
+            try:
+                if name.lower().endswith(".pdf"):
+                    return pdf_preview(path, page)
+                text = read_document(path, suffix=Path(name).suffix.lower())
+                pages = max(1, (len(text) + 7999) // 8000)
+                if not 1 <= page <= pages:
+                    raise ValueError()
+                return dict(text=text[(page-1)*8000:page*8000], pages=pages)
+            except Exception:
+                raise HTTPException(422, "Cannot preview this page.") from None
+
+        try:
+            return await execute(read)
+        finally:
+            state.writer.release()
+
     @app.get("/v1/documents/job")
     async def status(pipeline=Depends(job_access)):
         return library(pipeline).latest.copy()
 
     @app.get("/v1/documents")
-    async def listing(check: bool = False, pipeline=Depends(access)):
+    async def listing(check: bool = False, search: str = "", pipeline=Depends(access)):
         state = library(pipeline)
         root = state.acquire()
         try:
             if check:
                 return await execute(lambda: {"revision": revision(sources(root))})
-            return {**await execute(inventory, root, pipeline), "limits": limits}
+            return {**await execute(inventory, root, pipeline, search), "limits": limits}
         finally:
             state.writer.release()
 
@@ -242,11 +295,25 @@ def register_library(app, local_root, access, job_access, execute, limits):
         root = state.acquire()
         try:
             updates = {}
-            if change.action == "delete":
+            if change.action in ("delete", "restore"):
                 files = await run_in_threadpool(sources, root)
                 if change.name not in files:
                     raise HTTPException(404, "Document not found.")
-                updates[files[change.name]] = None
+                path = files[change.name]
+                if change.action == "restore":
+                    old = next((v for v in catalog.versions(root, path) if v.name == change.version), None)
+                    if not old:
+                        raise HTTPException(404, "Version not found.")
+                    tmp = TemporaryDirectory(dir=root, prefix=".upload-")
+                    try:
+                        updates[path] = Path(tmp.name) / "restore"
+                        await run_in_threadpool(shutil.copyfile, old, updates[path])
+                        await run_in_threadpool(catalog.check_batch, root, list(files.values()), updates, None, old)
+                        return start(pipeline, change.revision, updates, tmp, old)
+                    except BaseException:
+                        tmp.cleanup()
+                        raise
+                updates[path] = None
             return start(pipeline, change.revision, updates)
         except BaseException:
             state.writer.release()
@@ -264,8 +331,16 @@ def register_library(app, local_root, access, job_access, execute, limits):
                 root.mkdir(parents=True, exist_ok=True)
                 temporary = TemporaryDirectory(dir=root, prefix=".upload-")
                 updates = await run_in_threadpool(stage, root, temporary.name, form.multi_items(), limits)
-            if local_root is None:
-                await run_in_threadpool(lambda: pipeline.usage.check_upload(sources(root).values(), updates))
+            usage = pipeline.usage if local_root is None else None
+            def validate():
+                files = list(sources(root).values())
+                # Preserve the stored spelling for case-insensitive filesystems.
+                originals = {path: path for path in files}
+                batch = {originals.get(path, path): content for path, content in updates.items()}
+                catalog.check_batch(root, files, batch, usage)
+                return batch
+
+            updates = await run_in_threadpool(validate)
             return start(pipeline, revision, updates, temporary)
         except BaseException:
             state.writer.release()

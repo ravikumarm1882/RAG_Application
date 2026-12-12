@@ -10,7 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .google_login import token
 from .library import sources
-from .usage import Usage, storage
+from .usage import Usage
+from .catalog import storage_totals
 
 Limit = Annotated[int, Field(strict=True, ge=1, le=1000000000)]
 
@@ -71,7 +72,7 @@ def register_admin(app, accounts, plan, root):
             state = "Busy"
         else:
             try:
-                counts = storage(sources(directory).values())
+                counts = storage_totals(directory, sources(directory).values())
                 state = "Published" if (path / "active.json").is_file() else "No index"
             except OSError:
                 state = "Storage unavailable"

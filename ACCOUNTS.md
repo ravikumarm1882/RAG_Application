@@ -1,4 +1,4 @@
-# DocGems v1.12 accounts and privacy
+# DocGems v1.13 accounts and document management
 
 Use a dedicated Supabase project with Google as the only enabled identity provider. The application creates a profile only for an invited, verified Google identity. Supabase may create its own Auth record before the application checks the invitation list. Limit Google OAuth test users or use a Supabase before-user-created hook if registration must also be restricted upstream.
 
@@ -61,7 +61,7 @@ GET /admin/overview supplies dashboard counts. GET /admin/users accepts search a
 
 ## Personal document management
 
-1. Sign in and select **Upload Your First Doc**. Choose trusted PDF, DOCX, CSV, Markdown or TXT files with readable text. Select **Upload and index**.
+1. Sign in and select **Upload Your First Doc**. Choose trusted PDF, DOCX, CSV, Markdown or TXT files. Image-only PDF pages use local OCR when enabled. Select **Upload and index**.
 2. Wait for the ready badge and open **Chat with my docs**. Queries use the last published index while a replacement builds.
 3. Open **Manage my documents** to review files, replace a file by uploading the same name, or delete a file. Deleting the last file unpublishes the index and disables chat until the next successful upload. Earlier messages remain visible in the current page until reload.
 
@@ -75,10 +75,25 @@ Use a single server worker with a persistent private disk. Keep the library outs
 | --- | --- |
 | GET /v1/documents | List personal files, index counts, revision and upload limits. |
 | POST /v1/documents/upload?revision=… | Send multipart files under the files field with X-Document-Upload set to 1. |
-| POST /v1/documents | Submit JSON with the current revision and action index or delete. Include the filename as name for delete. |
+| POST /v1/documents | Submit JSON with the current revision and action index, delete or restore. Include name for delete or restore and the version ID as version for restore. |
 | GET /v1/documents/job | Read the current account's latest job. |
 
-Both document POSTs require the configured Origin. The browser sends X-DocGems-Account to reject requests from a stale tab after an account switch. This header cannot select a different library.
+Document POSTs require the configured Origin. The browser sends X-DocGems-Account to reject requests from a stale tab after an account switch. This header cannot select a different library.
+
+## Advanced document management
+
+Open **Manage my documents** in a signed-in account or the local development library. No database migration is required for v1.13. Install the updated API extra and restart before using PDF previews or scanned documents.
+
+- **Organize** assigns a virtual folder, category and comma-separated tags. Reuse a folder name to group files. A slash can separate parts of a label. The underlying filenames remain unique across the library. Clear fields to unassign them.
+- **Search** matches filenames, labels and text within indexed passages, ignoring case. Folder and category filters narrow the results. Select Clear to reset the filters.
+- **Preview** renders PDF pages as images. TXT, Markdown, CSV and DOCX previews use extracted text in 8,000-character sections. DOCX formatting and images are omitted.
+- **Chat with selected** searches the checked documents, including selections hidden by filters. The ready button scopes chat to a single document. The selection applies to subsequent questions on this page. Select **Use all documents** to widen it. Clients may send a nonempty files array of up to 250 exact library names on /v1/retrieve, /v1/ask and /v1/chats/send. Scoped queries skip graph expansion.
+- **Open PDF** goes to the cited page. New indexes record source fingerprints. When a file changes, a recent citation can reopen the matching saved version. If that version is no longer available, preview reports it. Older citations without fingerprints refer to the current file.
+- **Previous versions** retains the five most recent copies replaced through DocGems. Restore exchanges a prior version with the current copy and reindexes. Deleting the document removes its labels and versions. Versions use storage quota without increasing document count. Encrypted exports include them and their metadata. Changes made externally are not versioned.
+- **Duplicate detection** rejects byte-identical uploads by SHA-256 within a batch or the current user's active files. Duplicate rejection cancels the batch. It does not compare other accounts.
+- **Scanned PDFs** use RapidOCR locally on pages without extracted text. Check recognized text against the page before relying on it. Handwriting, low resolution and mixed text/image pages can reduce coverage. Very long scans may exceed the index time budget. Unchanged indexed PDFs reuse passages. Set PDF_OCR=false to turn off new recognition. Rebuild an existing index to re-extract unchanged pages.
+
+Metadata and prior copies live under the private .docgems folder in each document root. Include this hidden folder in backups. GET /v1/documents accepts search. POST /v1/documents/labels accepts name, folder, category and tags. GET /v1/documents/preview takes name and a one-based page, plus an optional version ID or source_hash. Keep reverse proxy query strings out of access logs because these routes may contain filenames or search terms.
 
 ## Saved chats and upgrading from v1.8
 
@@ -96,14 +111,14 @@ For an existing v1.9 installation, run [003_usage.sql](migrations/003_usage.sql)
 
 | Limit | Free default | Premium default |
 | --- | --- | --- |
-| Original file storage | 250 MiB | 2048 MiB |
+| Originals and retained versions | 250 MiB | 2048 MiB |
 | Documents | 25 | 250 |
 | Questions per UTC day | 50 | 500 |
 | Questions per UTC month | 1,000 | 10,000 |
 
 Copy the quota settings from .env.example to .env to override these positive integers. Use the FREE_ or PREMIUM_ prefix with STORAGE_MB, MAX_DOCUMENTS, DAILY_QUESTIONS and MONTHLY_QUESTIONS. Set PREMIUM_USER_IDS to comma-separated profile UUIDs to assign premium access. Users without an explicit portal plan or premium UUID get Free, including administrators. This setting does not process payments.
 
-**My profile → My usage** displays the signed-in account's GET /v1/usage totals. Warnings start at 80%. The server checks projected source sizes and counts after staging and before indexing. Replacements count once. Indexes, chat records and temporary files are excluded. Per-file and batch upload limits still apply. Lowering a quota keeps existing data and permits changes that do not increase an exceeded limit.
+**My profile → My usage** displays the signed-in account's GET /v1/usage totals. Warnings start at 80%. The server checks projected source and retained version sizes and counts after staging and before indexing. Replacements count once. Indexes, chat records and temporary files are excluded. Per-file and batch upload limits still apply. Lowering a quota keeps existing data and permits changes that do not increase an exceeded limit.
 
 Accepted searches and questions across /v1/retrieve, /v1/ask and /v1/chats/send count once, even if no answer is found or inference fails. The server reserves each request before inference and returns HTTP 429 at either limit. Deleting chats or restarting does not reset counters. A new day starts at 00:00 UTC and monthly totals start on the first. Usage tracking begins at upgrade. Existing files count immediately.
 

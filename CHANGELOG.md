@@ -2,6 +2,12 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.13.0 — Advanced document management
+
+Organize files with virtual folders, categories and tags. Search indexed text, preview documents, open cited PDF pages and restrict chat to selected files. DocGems detects duplicate uploads, reads image-only PDF pages with local OCR and retains up to five previous versions for preview and restoration.
+
+**Upgrade** — Reinstall the API extra, restart and reindex existing documents for OCR and version-aware citations. Retained copies count toward storage and are included in encrypted exports. No SQL migration is required. See the [document guide](ACCOUNTS.md#advanced-document-management).
+
 ## v1.12.0 — Privacy and account lifecycle
 
 Google users can manage sessions, pause chat saving, set chat retention, clear saved conversations, export their data to an AES-encrypted ZIP and delete their DocGems account. Exports and account deletion require a recent sign-in. Existing chat saving and retention defaults remain unchanged.

@@ -4,7 +4,7 @@
 
 DocGems answers questions about Markdown, TXT, CSV, PDF and DOCX files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
 
-## Google accounts and privacy (v1.12)
+## Google accounts and document management (v1.13)
 
 Follow the [Google and PostgreSQL setup guide](ACCOUNTS.md) to enable invitation-only Google sign-in, profile editing and administrative APIs. Existing development, API key and password configurations remain available. After Google sign-in, select **Upload Your First Doc** or **Manage my documents**. Each account has a separate document folder, Qdrant index and background job. You can delete the last personal file. Chat becomes available again after the next successful upload.
 
@@ -15,6 +15,8 @@ Follow the [Google and PostgreSQL setup guide](ACCOUNTS.md) to enable invitation
 **Upgrading from v1.10** — Run [004_admin.sql](migrations/004_admin.sql) as migration owner before restarting. Admins and super admins can open the [admin portal](ACCOUNTS.md#admin-portal) at /admin to manage registered accounts, monitor usage and review audit records.
 
 **Upgrading from v1.11** — Run [005_privacy.sql](migrations/005_privacy.sql) as migration owner, update the API dependencies and restart. See [Privacy and security](ACCOUNTS.md#privacy-and-security) for encrypted exports, session controls, chat retention and the scope of account deletion.
+
+**Upgrading from v1.12** — Install the updated dependencies with `python -m pip install -e ".[api,local]"` and restart. No database migration is needed. Reindex existing libraries to enable OCR and source fingerprints for new citations. See [document management](ACCOUNTS.md#advanced-document-management).
 
 ## Private setup
 
@@ -151,7 +153,7 @@ The browser streams multipart uploads and shows the percentage transferred. The 
 
 Upload, delete and reindex requests start one background job at a time. Chat continues using the published index while the next one builds. The first index must finish before search is available. The progress estimate weights file reading at 10%, passage processing at 85% and publication at 5%. Reopen **Manage documents** to resume monitoring. Job status lives in the server process. Use one server worker and let jobs finish before restarting.
 
-The default folder is `docs` in your working directory. Files there may appear in Git. For private files, set `RAG_DOCS_DIR=.rag/private-docs` in your local `.env` before starting the server. Use the same folder for CLI indexing. Only use trusted documents. The selected embedding model receives new or changed passages. PDFs need selectable text. Word support covers DOCX body paragraphs and tables. Reindex existing PDFs to enable page citations. CSV files are indexed as UTF-8 text. Other citations use extracted line numbers. There is no OCR.
+The default folder is `docs` in your working directory. Files there may appear in Git. For private files, set `RAG_DOCS_DIR=.rag/private-docs` in your local `.env` before starting the server. Use the same folder for CLI indexing. Only use trusted documents. The selected embedding model receives new or changed passages. PDF pages without selectable text use local OCR with the API extra installed. Word support covers DOCX body paragraphs and tables. Reindex existing PDFs to enable page citations. CSV files are indexed as UTF-8 text. Other citations use extracted line numbers. Set PDF_OCR=false to skip OCR on new pages.
 
 Select **Auto-index folder changes while open** to check for external changes every ten seconds using filenames, sizes and modification times. Close the panel to stop watching. After a failure, correct the problem and reindex before enabling the watcher again. Avoid concurrent CLI or disk edits during indexing. The browser can restore files after an indexing error, but it does not provide backups against crashes or intentional deletions.
 

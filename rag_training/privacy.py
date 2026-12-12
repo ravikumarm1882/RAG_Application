@@ -20,6 +20,7 @@ from .auth import COOKIE
 from .conversations import expire
 from .google_login import token
 from .library import sources
+from .catalog import labels, versions
 
 POLICY = "1.12"
 
@@ -55,10 +56,17 @@ def archive(stream, password, data, directory):
         out.setencryption(pyzipper.WZ_AES, nbits=256)
         # ZIP entry names are visible without the password. Hide originals in the encrypted manifest.
         data["documents"] = {}
+        data["library"] = {}
         for number, (name, path) in enumerate(sources(directory).items(), 1):
             entry = f"files/{number}"
             out.write(path, entry)
             data["documents"][entry] = name
+            history = {}
+            for i, old in enumerate(versions(directory, path), 1):
+                key = f"history/{number}/{i}"
+                out.write(old, key)
+                history[key] = old.name.split("-")[0]
+            data["library"][entry] = dict(labels=labels(directory, path), versions=history)
         out.writestr("account.json", json.dumps(data, default=str, ensure_ascii=False, indent=2).encode())
     stream.seek(0)
 

@@ -17,7 +17,7 @@ from .runtime import check_time, event, remaining
 COLLECTION = "passages"
 FORMAT_VERSION = 1
 PAYLOAD_FIELDS = ("file", "start", "end", "text")
-METADATA_FIELDS = ("page", "section", "parent_id", "parent_start", "parent_end", "chunk_id",
+METADATA_FIELDS = ("source_hash", "page", "section", "parent_id", "parent_start", "parent_end", "chunk_id",
                    "child_index", "document_version", "content_hash")
 BATCH_SIZE = 128
 RETRIEVAL_MODES = ("bm25", "dense", "fallback", "hybrid")
@@ -34,7 +34,7 @@ def reciprocal_rank_fusion(dense, lexical, limit):
     return [points[key] for key, _ in scores.most_common(limit)]
 
 
-def bm25_search(client, question, limit):
+def bm25_search(client, question, limit, scope=None):
     """Score matching passages in the active local collection."""
     terms = set(re.findall(r"\w+", question.casefold()))
     if not terms:
@@ -45,7 +45,7 @@ def bm25_search(client, question, limit):
     offset = None
     while True:
         points, offset = client.scroll(
-            collection_name=COLLECTION, offset=offset, limit=BATCH_SIZE,
+            collection_name=COLLECTION, offset=offset, limit=BATCH_SIZE, scroll_filter=scope,
             with_payload=True, with_vectors=False,
         )
         for point in points:
@@ -243,16 +243,21 @@ class QdrantStore:
             self._generation = active["generation"]
         return active
 
-    def search(self, embed_query, limit, *, question, mode, include_vectors=False):
+    def search(self, embed_query, limit, *, question, mode, include_vectors=False, files=None):
         if mode not in RETRIEVAL_MODES:
             raise ValueError("Unknown retrieval mode.")
+        scope = None
+        if files is not None:
+            if not files:
+                raise ValueError("Choose at least one document.")
+            scope = models.Filter(must=[models.FieldCondition(key="file", match=models.MatchAny(any=list(files)))])
         depth = max(20, limit) if mode == "hybrid" else limit
         missing = "Index missing. Run index or migrate-index first."
         if not self.path.is_dir():
             raise RuntimeError(missing)
         with self._lock():
             self._search_index()
-            key = (question, mode, limit, include_vectors)
+            key = (question, mode, limit, include_vectors, tuple(sorted(files)) if files else None)
             if key in self._results:
                 event("cache_hit", cache="candidates")
                 self._results.move_to_end(key)
@@ -287,14 +292,14 @@ class QdrantStore:
                 dense = []
                 if vector is not None:
                     dense = client.query_points(
-                        collection_name=COLLECTION, query=vector, limit=depth,
+                        collection_name=COLLECTION, query=vector, limit=depth, query_filter=scope,
                         with_payload=True, with_vectors=False,
                     ).points
                 ranked = dense
                 if vector is not None and not dense and mode != "dense":
                     event("fallback", reason="empty_dense", method="bm25")
                 if mode == "hybrid" or (mode != "dense" and not dense):
-                    lexical = bm25_search(client, question, depth)
+                    lexical = bm25_search(client, question, depth, scope)
                     ranked = reciprocal_rank_fusion(dense, lexical, limit) if dense else lexical
                 ranked = ranked[:limit]
                 if include_vectors and ranked:

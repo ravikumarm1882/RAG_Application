@@ -203,6 +203,19 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 .removal .link,.removal h3{color:#942929}
 #privacyStatus{font-weight:600}
 #privacyCenter[aria-busy] button{pointer-events:none;opacity:.55}
+#filters,#documents form:not([hidden]){display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:14px 0}
+#filters input,#filters select,#documents form label{flex:1 1 150px;min-width:0}
+#documents article{padding:18px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#documents article .flex{margin:9px 0}
+#documents button:not(.removeDoc),#documents summary{color:var(--sea);cursor:pointer}
+#documents form .btn{color:white!important}
+#viewer{max-width:920px;padding:20px;border:1px solid var(--line);border-radius:18px;margin:24px auto;background:white;scroll-margin:16px}
+#viewer .flex,#chatScope{flex-wrap:wrap;gap:10px;overflow-wrap:anywhere}
+#pageBody{margin-top:12px;overflow:auto;max-height:77vh}
+#pageBody img{width:100%;display:block}
+#pageBody pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#chatScope{padding:10px 14px;background:#e6f7f1;border-radius:12px}
+#results .link{margin-top:8px}
 </style>
 </head>
 <body id="top" data-privacy="private" data-mode="development" data-session="no">
@@ -346,12 +359,12 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <div id="usageGrid"></div>
 <strong id="tokenTotal"></strong>
 <p id="usageWarning" role="status"></p>
-<p class="hint">Storage counts uploaded originals. Searches and questions share one allowance. Accepted attempts count even if the AI service fails. Daily limits reset at midnight UTC and monthly limits on the first day of each month UTC.</p>
+<p class="hint">Storage counts originals and retained versions. Searches and questions share one allowance. Accepted attempts count even if the AI service fails. Daily limits reset at midnight UTC and monthly limits on the first day of each month UTC.</p>
 </section>
 </section>
 <section class="wrap" id="library" hidden aria-labelledby="libraryTitle">
 <div class="flex between"><h2 id="libraryTitle">Manage documents</h2><button class="link" id="hideLibrary">Close</button></div>
-<p class="hint">Embeddings run locally. Use trusted files with selectable text.</p>
+<p class="hint">Embeddings run locally. Use trusted files. Scanned PDF pages use local OCR when enabled. Replacements keep up to five prior versions.</p>
 <fieldset id="tools" disabled>
 <label id="dropzone">
 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 15v5h18v-5"/></svg>
@@ -367,8 +380,17 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <progress hidden max="100" id="working" aria-label="Processing documents"></progress>
 <p id="libraryStatus" role="status"></p>
 <div class="flex between"><strong id="counts"></strong><button class="link" id="refresh">Refresh</button></div>
-<p class="hint" id="indexed"></p><div id="documents"></div>
+<p class="hint" id="indexed"></p>
+<form id="filters"><input id="findFile" type="search" aria-label="Search library" placeholder="Search text, filenames or tags">
+<select id="folderFilter" aria-label="Folder"></select><select id="categoryFilter" aria-label="Category"></select>
+<button class="btn">Search</button><button type="button" class="link" id="clearFilters">Clear</button></form>
+<button id="askSelected" class="btn" disabled>Chat with selected (0)</button>
+<div id="documents"></div>
 </section>
+<section id="viewer" class="wrap" hidden aria-label="Document preview">
+<div class="flex between"><strong id="previewName"></strong><button id="closePreview" class="link">Close preview</button></div>
+<div class="flex"><button id="previousPage" class="link">Previous</button><span id="pageNumber"></span><button id="nextPage" class="link">Next</button></div>
+<div id="pageBody" aria-live="polite"></div></section>
 <section id="chat-panel" hidden aria-labelledby="chat-title">
 <div class="flex between"><h2 id="chat-title">Chat with my docs</h2><button type="button" aria-label="Close chat" id="close"><svg class="icon" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></svg></button></div>
 <span id="ai-label"></span>
@@ -387,6 +409,7 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <p class="hint" id="historyNote">Questions, replies and cited excerpts are saved in PostgreSQL until you delete the chat, even if you remove a file.</p>
 </aside>
 <div id="chatMain">
+<div id="chatScope" hidden><span id="scopeNames"></span> <button class="link" id="allFiles">Use all documents</button></div>
 <h3 id="currentTitle" hidden></h3>
 <div id="results" role="log" aria-label="Chat history" tabindex="0"></div>
 <form id="queryForm" autocomplete="off">
@@ -759,6 +782,51 @@ function append(parent,tag,text){
   const node=document.createElement(tag);
   node.textContent=text;parent.append(node);return node;
 }
+const chosen=new Set();
+function syncScope(){
+  byId('chatScope').hidden=!chosen.size;
+  byId('scopeNames').textContent='Searching only '+Array.from(chosen).join(', ');
+  byId('askSelected').disabled=!chosen.size;
+  byId('askSelected').textContent='Chat with selected ('+chosen.size+')';
+  for(const box of byId('documents').querySelectorAll('input[type=checkbox]'))box.checked=chosen.has(box.value);
+}
+byId('allFiles').onclick=()=>{chosen.clear();syncScope()};
+byId('askSelected').onclick=()=>byId('open').click();
+let previewId=0,returnTo;
+async function preview(file,page=1,hash='',trigger=null,version=''){
+  const id=++previewId,area=byId('viewer'),body=byId('pageBody');
+  if(trigger)returnTo=trigger;
+  area.hidden=false;
+  byId('previewName').textContent=file+(version?' · Previous version':'');
+  byId('pageNumber').textContent='';
+  byId('previousPage').disabled=byId('nextPage').disabled=true;
+  body.scrollTop=0;
+  body.textContent='Loading preview…';
+  area.scrollIntoView({block:'start'});
+  try{
+    const query=new URLSearchParams({name:file,page,version,source_hash:hash||''});
+    const response=await fetch('/v1/documents/preview?'+query,{headers:accountHeaders()});
+    if(response.status===401){location.replace('/');return}
+    const data=await response.json();
+    if(id!==previewId)return;
+    if(!response.ok)throw Error(data.detail||'Preview unavailable.');
+    body.replaceChildren();
+    if(data.image){
+      const image=append(body,'img','');
+      image.alt=file+' page '+page;
+      image.src='data:image/png;base64,'+data.image;
+    }else append(body,'pre',data.text);
+    byId('pageNumber').textContent='Page '+page+' of '+data.pages;
+    byId('previousPage').disabled=page===1;
+    byId('nextPage').disabled=page>=data.pages;
+    byId('previousPage').onclick=()=>preview(file,page-1,hash,null,version);
+    byId('nextPage').onclick=()=>preview(file,page+1,hash,null,version);
+  }catch(error){if(id===previewId)body.textContent=error.message}
+}
+byId('closePreview').onclick=()=>{
+  previewId++;byId('viewer').hidden=true;byId('pageBody').replaceChildren();
+  if(returnTo?.isConnected){returnTo.focus();returnTo.scrollIntoView({block:'center'})}
+};
 function cite(article,source){
   const where=source.page?'Page '+source.page:
     source.start===source.end?'Line '+source.start:'Lines '+source.start+'–'+source.end;
@@ -766,6 +834,11 @@ function cite(article,source){
   append(detail,'summary','Found in: '+source.file+' • '+where);
   append(detail,'blockquote',source.quote||('Indexed lines '+source.start+'–'+source.end+' in '+source.file));
   detail.open=Boolean(source.quote);
+  if(source.page&&(accountId||mode==='development')){
+    const link=append(article,'button','Open PDF · Page '+source.page);
+    link.className='link';
+    link.onclick=()=>preview(source.file,source.page,source.source_hash,link);
+  }
 }
 function addQuestion(question){
   const message=append(results,'div','');
@@ -872,6 +945,7 @@ byId('deleteChat').onclick=()=>{
 form.onsubmit=async e=>{
   e.preventDefault();
   if(active||submit.disabled)return;
+  if(chosen.size>250){statusLine.textContent='Select up to 250 documents.';return}
   const question=terms.value.trim(),token=key.value.trim(),action=kind.value;
   statusLine.textContent='';
   if(!question){statusLine.textContent='Enter a search term or question.';return}
@@ -891,7 +965,7 @@ form.onsubmit=async e=>{
     const headers={'Content-Type':'application/json',...accountHeaders()};
     if(mode==='api')headers.Authorization='Bearer '+token;
     const response=await fetch(accountId?'/v1/chats/send':'/v1/'+action,{method:'POST',signal:request.signal,redirect:'error',headers,
-      body:JSON.stringify({question,mode:searchMode,...(accountId?{action,chat_id:chatId}:{})})});
+      body:JSON.stringify({question,mode:searchMode,...(chosen.size?{files:Array.from(chosen)}:{}),...(accountId?{action,chat_id:chatId}:{})})});
     if(active!==request)return;
     if(response.status===401&&mode==='supabase'){location.replace('/');return}
     if(response.status===401&&mode==='production'){
@@ -989,25 +1063,96 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
     }
     byId('counts').textContent=count+' indexed document'+(count===1?'':'s')+' \u00b7 '+state.chunks+' chunks';
     byId('indexed').textContent=state.indexed?'Index published '+new Date(state.indexed*1000).toLocaleString():'No index yet';
-    for(const doc of state.documents){
-      const row=append(list,'div','');
-      row.className='flex between';
-      append(row,'span',doc.name);
-      append(row,'small',!doc.present?'Missing from folder':doc.chunks?doc.chunks+(doc.chunks===1?' chunk':' chunks'):'Not indexed');
-      if(doc.present&&doc.chunks){
-        const ready=append(row,'button','Ready — Ask anything about this file');
-        ready.className='ready';
-        ready.onclick=()=>{byId('open').click();terms.value='In '+doc.name+', ';notice();terms.focus()};
+    const folder=byId('folderFilter'),category=byId('categoryFilter');
+    for(const [control,key,title] of [[folder,'folder','All folders'],[category,'category','All categories']]){
+      const last=control.value;
+      control.replaceChildren(new Option(title,''));
+      const values=new Set(state.documents.map(d=>d.labels?.[key]).filter(Boolean));
+      for(const value of Array.from(values).sort())control.add(new Option(value,value));
+      if(values.has(last))control.value=last;
+    }
+    // Preserve the selected scope even if a document disappears. Only the user can widen it.
+    await filterDocs();
+  }
+  async function filterDocs(){
+    const search=byId('findFile').value.trim();
+    const folder=byId('folderFilter').value,category=byId('categoryFilter').value;
+    let docs=state.documents;
+    if(search){
+      const res=await fetch('/v1/documents?'+new URLSearchParams({search}),{headers:accountHeaders()});
+      if(!res.ok)throw Error('Search unavailable. Refresh the library.');
+      docs=(await res.json()).documents;
+    }
+    list.replaceChildren();
+    for(const doc of docs){
+      const labels=doc.labels||{};
+      if((folder&&labels.folder!==folder)||(category&&labels.category!==category))continue;
+      const row=append(list,'article','');
+      const head=append(row,'div','');head.className='flex between';
+      const label=append(head,'label','');
+      if(doc.chunks){
+        const box=append(label,'input','');box.type='checkbox';box.value=doc.name;
+        box.onchange=()=>{if(box.checked)chosen.add(doc.name);else chosen.delete(doc.name);syncScope()};
       }
-      if(doc.present){
-        const remove=append(row,'button','Delete');
-        remove.setAttribute('aria-label','Delete '+doc.name);
-        remove.onclick=()=>{
-          if(confirm('Delete '+doc.name+' and update your index?'))run(()=>change('delete',{name:doc.name}));
-        };
+      append(label,'strong',doc.name);
+      append(head,'small',!doc.present?'Missing from folder':doc.chunks?doc.chunks+' chunks':'Not indexed');
+      const tags=(labels.tags||'').split(',').map(t=>t.trim()).filter(Boolean);
+      const meta=[labels.folder||'Unfiled',labels.category,...tags.map(t=>'#'+t)].filter(Boolean);
+      append(row,'small',meta.join(' · '));
+      const actions=append(row,'div','');actions.className='flex';
+      if(doc.present&&doc.chunks){
+        const ready=append(actions,'button','Ready — Ask anything about this file');
+        ready.className='ready';
+        ready.onclick=()=>{chosen.clear();chosen.add(doc.name);syncScope();byId('open').click();terms.focus()};
+      }
+      if(!doc.present)continue;
+      const view=append(actions,'button','Preview');
+      view.onclick=()=>preview(doc.name,1,'',view);
+      const edit=append(actions,'button','Organize');
+      const remove=append(actions,'button','Delete');
+      remove.className='removeDoc';
+      remove.setAttribute('aria-label','Delete '+doc.name);
+      remove.onclick=()=>{
+        if(confirm('Delete '+doc.name+' and all saved versions?'))run(()=>change('delete',{name:doc.name}));
+      };
+      const editor=append(row,'form','');editor.hidden=true;
+      edit.onclick=()=>{editor.hidden=!editor.hidden};
+      for(const [key,title,max] of [['folder','Folder',120],['category','Category',80],['tags','Tags separated by commas',300]]){
+        const field=append(append(editor,'label',title),'input','');
+        field.name=key;field.maxLength=max;field.value=labels[key]||'';
+      }
+      append(editor,'button','Save details').className='btn';
+      editor.onsubmit=e=>{
+        e.preventDefault();
+        const body={name:doc.name,...Object.fromEntries(new FormData(editor))};
+        run(async()=>{
+          const response=await fetch('/v1/documents/labels',{method:'POST',headers:{...accountHeaders(),'Content-Type':'application/json'},body:JSON.stringify(body)});
+          if(!response.ok)throw Error('Could not update document details.');
+          await refresh();return 'Details saved.';
+        });
+      };
+      if(doc.versions.length){
+        const history=append(row,'details','');
+        append(history,'summary','Previous versions ('+doc.versions.length+')');
+        for(const v of doc.versions){
+          const line=append(history,'div','');line.className='flex between';
+          append(line,'span',new Date(v.date).toLocaleString()+' · '+v.size.toLocaleString()+' bytes');
+          const oldView=append(line,'button','Preview version');
+          oldView.onclick=()=>preview(doc.name,1,'',oldView,v.id);
+          const restore=append(line,'button','Restore');
+          restore.onclick=()=>{
+            if(confirm('Restore this version of '+doc.name+' and keep the current copy in history?'))
+              run(()=>change('restore',{name:doc.name,version:v.id}));
+          };
+        }
       }
     }
+    if(!list.childElementCount)append(list,'p',state.documents.length?'No documents match these filters.':'Upload your first document to get started.');
+    syncScope();
   }
+  byId('filters').onsubmit=e=>{e.preventDefault();if(state)run(filterDocs)};
+  byId('folderFilter').onchange=byId('categoryFilter').onchange=()=>{if(state)run(filterDocs)};
+  byId('clearFilters').onclick=()=>{byId('filters').reset();if(state)run(filterDocs)};
   async function run(task){
     if(busy)return;
     busy=true;

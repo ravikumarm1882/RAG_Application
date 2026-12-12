@@ -224,4 +224,5 @@ __marimo__/
 
 # RAG Training local files
 .rag/
+.docgems/
 .venv/

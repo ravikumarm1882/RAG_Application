@@ -69,6 +69,7 @@ def local_request(request):
 class Query(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     question: str = Field(min_length=1, max_length=2000)
+    files: list[str] | None = Field(default=None, min_length=1, max_length=250)
     mode: Literal["fallback", "dense", "hybrid", "bm25"] = "fallback"
 
 
@@ -83,6 +84,7 @@ class Source(BaseModel):
     start: int
     end: int
     page: int | None = None
+    source_hash: str | None = None
 
 
 class Passage(Source):
@@ -338,7 +340,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             page = page.replace('data-session="no"', 'data-session="yes"')
         return HTMLResponse(page, headers={
             "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; "
-                                       "style-src 'unsafe-inline'; connect-src 'self'; "
+                                       "style-src 'unsafe-inline'; img-src data:; connect-src 'self'; "
                                        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
             "Referrer-Policy": "no-referrer",
         })
@@ -354,9 +356,12 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         return {"status": "ready"}
 
     async def query_user(pipeline, fn, query):
+        options = {"mode": query.mode}
+        if query.files is not None:
+            options["files"] = query.files
         if google:
-            return await execute(pipeline.usage.run, fn, query.question, mode=query.mode, question=True)
-        return await execute(fn, query.question, mode=query.mode)
+            return await execute(pipeline.usage.run, fn, query.question, question=True, **options)
+        return await execute(fn, query.question, **options)
 
     @app.post("/v1/retrieve", response_model=list[Passage], response_model_exclude_none=True)
     async def retrieve(query: Query, pipeline=Depends(access)):

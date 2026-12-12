@@ -43,23 +43,11 @@ def plans():
     return resolve
 
 
-def storage(files):
-    return {"storage": sum(p.stat().st_size for p in files), "documents": len(files)}
-
-
 class Usage:
     def __init__(self, accounts, uid, limits):
         self.accounts = accounts
         self.uid = uid
         self.limits = limits
-
-    def check_upload(self, files, updates):
-        current = {p: p for p in files}
-        before = storage(current)
-        after = storage({**current, **updates}.values())
-        for key, label in (("documents", "Document count"), ("storage", "Storage")):
-            if after[key] > max(self.limits[key], before[key]):
-                raise HTTPException(413, f"{label} limit exceeded. Remove files or reduce the upload.")
 
     @contextmanager
     def connection(self):

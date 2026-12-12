@@ -3,6 +3,7 @@ import math
 from hashlib import sha256
 from pathlib import Path
 
+from .media import fingerprint, recognize
 from .local_ai import LocalEmbedder, privacy_mode
 from .chunking import chunk_document
 from .corrective import correct
@@ -30,8 +31,8 @@ def document_input(chunk):
 FORMATS = {".md", ".txt", ".csv", ".pdf", ".docx"}
 
 
-def read_document(path, *, page_starts=None):
-    suffix = path.suffix.lower()
+def read_document(path, *, page_starts=None, suffix=None):
+    suffix = suffix or path.suffix.lower()
     if suffix in {".md", ".txt", ".csv"}:
         return path.read_text(encoding="utf-8-sig")
     try:
@@ -44,6 +45,8 @@ def read_document(path, *, page_starts=None):
                     if page_starts is not None:
                         page_starts.append(line)
                     body = page.extract_text().replace("\r\n", "\n")
+                    if not body.strip():
+                        body = recognize(path, len(pages))
                     pages.append(body)
                     line += body.count("\n") + 1
                 text = "\n".join(pages)
@@ -100,7 +103,7 @@ def validate_claims(output, passages):
                 break
             citations.append({
                 **{key: passage[key] for key in ("id", "file", "start", "end")},
-                **({"page": passage["page"]} if "page" in passage else {}),
+                **{k: passage[k] for k in ("page", "source_hash") if k in passage},
                 "quote": quote.strip(),
             })
         else:
@@ -192,14 +195,25 @@ class RAGPipeline:
             raise ValueError("Supply an existing document directory.")
         generation, previous = self.store.snapshot(rebuild=rebuild)
         chunks = []
+        # Avoid repeating local OCR when other documents in this library change.
+        cached_pdf = {}
+        for point in previous:
+            payload = point.payload
+            if payload.get("page") and payload.get("source_hash"):
+                cached_pdf.setdefault((payload["file"], payload["source_hash"]), []).append(payload)
         paths = list(documents(directory))
         for number, path in enumerate(paths):
             if progress:
                 progress("Reading files", number, len(paths))
             file = path.relative_to(directory).as_posix()
+            source_hash = fingerprint(path)
+            if (file, source_hash) in cached_pdf:
+                chunks.extend(chunk.copy() for chunk in cached_pdf[file, source_hash])
+                continue
             page_starts = []
             text = read_document(path, page_starts=page_starts)
-            chunks.extend(chunk_document(text, file, page_starts=page_starts))
+            chunks.extend(dict(chunk, source_hash=source_hash)
+                          for chunk in chunk_document(text, file, page_starts=page_starts))
         if not chunks:
             raise RuntimeError("No readable text found in supported files.")
         unchanged = chunks == [p.payload for p in previous]
@@ -247,11 +261,14 @@ class RAGPipeline:
         return len(chunks)
 
     @operation
-    def retrieve(self, question, *, mode="fallback"):
+    def retrieve(self, question, *, mode="fallback", files=None):
         """Return the top passages and their query-local citation IDs."""
         question = question.strip()
         if not question:
             raise ValueError("Supply a non-empty question.")
+        if files is not None:
+            # Graph expansion could leave the requested document set.
+            return self._search(question, mode, files)
         if not self.corrective and self.strategy == "standard":
             return self._search(question, mode)
 
@@ -286,7 +303,7 @@ class RAGPipeline:
         self._graph_cache = (generation, graph)
         return graph
 
-    def _search(self, question, mode):
+    def _search(self, question, mode, files=None):
         def embed_query():
             if isinstance(self.embedder, LocalEmbedder):
                 return self._embed(question, query=True)
@@ -297,7 +314,7 @@ class RAGPipeline:
             depth = max(depth, self.candidate_k)
         with stage("search"):
             candidates = self.store.search(embed_query, depth, question=question, mode=mode,
-                                           include_vectors=self.mmr_lambda is not None)
+                                           include_vectors=self.mmr_lambda is not None, files=files)
         with stage("ranking"):
             ranked = select_passages(question, candidates, self.top_k, self.reranker,
                                      self.mmr_lambda, strict=self.strict_rerank)
@@ -308,10 +325,10 @@ class RAGPipeline:
         ]
 
     @operation
-    def ask(self, question, *, mode="fallback"):
+    def ask(self, question, *, mode="fallback", files=None):
         """Generate claims and keep only those with verifiable quotes."""
         question = question.strip()
-        passages = self.retrieve(question, mode=mode)
+        passages = self.retrieve(question, mode=mode, files=files)
         return self.answer_passages(question, passages)
 
     @operation
