@@ -192,6 +192,17 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 #usageGrid .near progress{accent-color:#ae630c}
 #usageWarning{color:#90451a;font-weight:600}
 #usageBox .hint{font-size:14px;margin-top:8px}
+#privacyCenter{margin-top:20px;border-top:1px solid var(--line);padding-top:15px;overflow-wrap:anywhere}
+#privacyCenter summary{cursor:pointer;font-size:19px;font-weight:700;color:var(--sea)}
+#privacyCenter h3{margin:22px 0 6px}
+#privacyCenter p,#privacyCenter label,#devices .flex{display:block;margin:10px 0;font-size:15px;line-height:1.55}
+#privacyCenter input[type=checkbox]{display:inline;width:auto;accent-color:#096c5d}
+#privacyCenter input:not([type=checkbox]){display:block;margin:8px 0;width:100%;max-width:340px}
+#devices .flex{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:10px 0}
+.removal{background:#fff6f3;border-radius:12px;padding:1px 16px 16px;margin:20px 0}
+.removal .link,.removal h3{color:#942929}
+#privacyStatus{font-weight:600}
+#privacyCenter[aria-busy] button{pointer-events:none;opacity:.55}
 </style>
 </head>
 <body id="top" data-privacy="private" data-mode="development" data-session="no">
@@ -298,6 +309,38 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 </form>
 <p class="hint" role="status" id="profileStatus"></p>
 <p class="hint" id="personalIndex">Checking your personal index...</p>
+<details id="privacyCenter">
+<summary>Privacy and security</summary>
+<h3>Privacy notice · v1.12</h3>
+<p>DocGems uses Google and Supabase for sign-in. PostgreSQL stores your profile, sessions, usage counts and saved chats. Documents and search indexes stay on the application host. Administrators can see account and usage details. The admin portal excludes file contents and chats.</p>
+<p id="providerNotice"></p>
+<form id="preferences">
+<label><input id="acknowledged" type="checkbox"> I have read this notice</label>
+<label><input id="saveHistory" type="checkbox"> Save new chat questions, replies and source excerpts</label>
+<p class="hint">Turn saving off to keep new messages on this page only. Existing chats stay available. Removing a file leaves earlier citations in saved chats.</p>
+<label>Delete saved chats after this many inactive days
+<input id="keepDays" type="number" min="0" max="3650" required></label>
+<p class="hint">Use 0 to keep chats until you delete them. Shortening retention can delete older conversations immediately.</p>
+<button class="btn primary" type="submit">Save preferences</button>
+</form>
+<h3>Signed-in devices</h3>
+<p class="hint">Browser labels are approximate. Sign out here to end this session.</p>
+<div id="devices"></div>
+<button class="link" id="reloadDevices">Refresh sessions</button>
+<h3>Download my data</h3>
+<p>Get your profile, session details, usage, saved chats and original files in an encrypted ZIP. Open it with an AES-compatible ZIP reader. The enclosed account.json maps numbered files to their original names.</p>
+<form id="exportForm"><label>New export password (at least 12 characters)
+<input id="zipPassword" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
+<p class="hint">Keep this password safe. DocGems cannot recover it. Downloads and account deletion require signing in within the last 15 minutes.</p>
+<button class="btn outline" type="submit">Download encrypted ZIP</button></form>
+<section class="removal">
+<h3>Delete data</h3>
+<button class="link" id="clearChats">Delete all saved chats</button>
+<p>Deleting your DocGems account permanently removes your profile, sessions, documents, vectors, chats and usage. It leaves Google and Supabase Auth identities, invitations, audit records and separate backups intact. Signing in again while invited creates a new profile.</p>
+<button class="link" id="eraseAccount">Delete my DocGems account</button>
+</section>
+<p id="privacyStatus" role="status"></p>
+</details>
 <section id="usageBox" aria-labelledby="usageTitle">
 <div class="flex between"><h3 id="usageTitle">My usage</h3><button class="link" id="refreshUsage">Refresh usage</button></div>
 <div id="usageGrid"></div>
@@ -341,7 +384,7 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <button id="newChat" type="button">+ New chat</button>
 <div id="chatList"></div>
 <div id="historyActions" hidden><button id="renameChat">Rename</button><button id="deleteChat">Delete</button></div>
-<p class="hint">Questions, replies and cited excerpts are saved in PostgreSQL until you delete the chat, even if you remove a file.</p>
+<p class="hint" id="historyNote">Questions, replies and cited excerpts are saved in PostgreSQL until you delete the chat, even if you remove a file.</p>
 </aside>
 <div id="chatMain">
 <h3 id="currentTitle" hidden></h3>
@@ -499,6 +542,97 @@ if(mode==='supabase'){
   message.textContent=errors[reason]||'Sign in with your invited Google account.';
   openChat.hidden=true;
   google.hidden=false;
+  const center=byId('privacyCenter'),status=byId('privacyStatus');
+  let privacyBusy=false,retention=0;
+  byId('preferences').inert=true;
+  byId('providerNotice').textContent={
+    private:'Embeddings and answers run locally on the application host.',
+    hybrid:'Embeddings run locally. Groq receives questions and selected passages for answers.',
+    cloud:'Gemini receives embedding inputs. Groq receives questions and selected passages for answers.'
+  }[document.body.dataset.privacy];
+  async function privacyRequest(path='',body){
+    const response=await fetch('/v1/privacy'+path,{method:body?'POST':'GET',
+      headers:{...accountHeaders(),'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+    if(response.status===401){location.replace('/');throw Error('Sign in again.')}
+    if(!response.ok)throw Error((await response.json()).detail||'Please retry.');
+    return path==='/export'?response.blob():response.json();
+  }
+  async function privacyAction(task){
+    if(privacyBusy)return;
+    privacyBusy=true;center.setAttribute('aria-busy','true');
+    status.textContent='Working…';
+    try{status.textContent=await task()||''}
+    catch(error){status.textContent=error.message;status.scrollIntoView({block:'nearest'})}
+    finally{privacyBusy=false;center.removeAttribute('aria-busy')}
+  }
+  async function loadPrivacy(){
+    const data=await privacyRequest();
+    byId('preferences').inert=false;
+    retention=data.retention_days;
+    byId('keepDays').value=retention;
+    byId('acknowledged').checked=data.acknowledged;
+    byId('saveHistory').checked=data.history_enabled;
+    const devices=byId('devices');
+    devices.replaceChildren();
+    for(const item of data.sessions){
+      const row=append(devices,'div','');
+      row.className='flex between';
+      append(row,'span',item.device+' · '+new Date(item.created_at).toLocaleString());
+      if(item.current)append(row,'strong','This session');
+      else{
+        const button=append(row,'button','Sign out device');
+        button.className='link';
+        button.onclick=()=>privacyAction(async()=>{
+          await privacyRequest('/sessions/'+item.session_id+'/revoke',{});
+          await loadPrivacy();
+          return 'Session ended.';
+        });
+      }
+    }
+  }
+  center.ontoggle=()=>{if(center.open)privacyAction(loadPrivacy)};
+  byId('reloadDevices').onclick=()=>privacyAction(loadPrivacy);
+  byId('preferences').onsubmit=e=>{
+    e.preventDefault();
+    const days=Number(byId('keepDays').value);
+    if(days&&(!retention||days<retention)&&!confirm('Delete chats inactive for more than '+days+' days now and apply this rule going forward?'))return;
+    privacyAction(async()=>{
+      const enabled=byId('saveHistory').checked;
+      await privacyRequest('',{acknowledge:byId('acknowledged').checked,history_enabled:enabled,retention_days:days});
+      retention=days;
+      setHistoryMode(enabled);
+      if(!panel.hidden)byId('close').click();
+      return 'Privacy preferences saved.';
+    });
+  };
+  byId('exportForm').onsubmit=e=>{
+    e.preventDefault();
+    privacyAction(async()=>{
+      const password=byId('zipPassword').value;
+      byId('zipPassword').value='';
+      const file=await privacyRequest('/export',{password});
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(file);link.download='docgems.zip';link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+      return 'Download started.';
+    });
+  };
+  byId('clearChats').onclick=()=>{
+    if(prompt('This permanently removes all saved chats. Type DELETE CHATS to confirm.')!=='DELETE CHATS')return;
+    privacyAction(async()=>{
+      const result=await privacyRequest('/chats/clear',{confirmation:'DELETE CHATS'});
+      byId('close').click();byId('chatList').replaceChildren();byId('currentTitle').textContent='';
+      return 'Saved chats deleted: '+result.removed;
+    });
+  };
+  byId('eraseAccount').onclick=()=>{
+    if(prompt('Permanent deletion for '+byId('identity').textContent+'. Type DELETE ACCOUNT to confirm.')!=='DELETE ACCOUNT')return;
+    privacyAction(async()=>{
+      const result=await privacyRequest('/delete',{confirmation:'DELETE ACCOUNT'});
+      if(result.cleanup_pending)alert('Your account was removed. Contact the operator to complete disk cleanup.');
+      location.replace('/');
+    });
+  };
   async function accountRequest(path,body){
     const response=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
     if(response.status===401&&body)location.replace('/');
@@ -515,6 +649,7 @@ if(mode==='supabase'){
       message.textContent='Welcome, '+me.display_name;
       byId('accessHint').textContent='Search your personal document index.';
       accountId=me.id;
+      setHistoryMode(me.history_enabled);
       byId('adminLink').hidden=!['admin','super_admin'].includes(me.role);
       refreshUsage();
       byId('manage').hidden=false;
@@ -654,6 +789,9 @@ function renderResponse(reply,summary,action,data){
       }
     }
 }
+function setHistoryMode(enabled){
+  byId('historyNote').textContent=enabled?'New messages and cited excerpts are saved according to your retention settings.':'Saving is off. New replies are temporary. Existing chats remain available.';
+}
 let chatId=null,historyVersion=0;
 const historyPanel=byId('history'),chatList=byId('chatList');
 async function historyRequest(path='',body){
@@ -773,9 +911,12 @@ form.onsubmit=async e=>{
     const data=await response.json();
     if(active!==request)return;
     if(accountId){
-      chatId=data.chat_id;
       renderResponse(reply,summary,action,data.response);
-      await loadChats(false);
+      setHistoryMode(Boolean(data.chat_id));
+      if(data.chat_id){
+        chatId=data.chat_id;
+        await loadChats(false);
+      }else statusLine.textContent='This reply was not saved.';
     }else renderResponse(reply,summary,action,data);
   }catch(error){
     if(active===request)summary.textContent='Could not reach the DocGems API. Check your connection.';

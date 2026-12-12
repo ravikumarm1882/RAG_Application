@@ -80,7 +80,7 @@ class GoogleLogin:
         finally:
             client.close()
 
-    def exchange(self, code, verifier):
+    def exchange(self, code, verifier, device):
         client = self.client(SyncMemoryStorage())
         try:
             result = client.exchange_code_for_session({"auth_code": code, "code_verifier": verifier})
@@ -90,7 +90,7 @@ class GoogleLogin:
             lifetime = min(LIFETIME, int(result.session.expires_in or 0))
             if lifetime <= 0:
                 raise HTTPException(401, "Expired sign-in.")
-            return self.accounts.sign_in(uid, email, lifetime), lifetime
+            return self.accounts.sign_in(uid, email, lifetime, device), lifetime
         finally:
             client.close()
 
@@ -114,7 +114,12 @@ def register_accounts(app, google):
         try:
             if not verifier or not code or len(code) > 2048:
                 raise HTTPException(401, "Restart sign-in.")
-            session, lifetime = google.exchange(code, verifier)
+            agent = request.headers.get("user-agent", "")
+            browser = next((name for key, name in [("Edg/", "Edge"), ("Firefox/", "Firefox"),
+                            ("Chrome/", "Chrome"), ("Safari/", "Safari")] if key in agent), "Browser")
+            platform = next((os for os in ("Android", "iPhone", "iPad", "Windows", "Macintosh", "Linux")
+                             if os in agent), "unknown device")
+            session, lifetime = google.exchange(code, verifier, f"{browser} on {platform}")
             response.set_cookie(COOKIE, session, max_age=lifetime, secure=True,
                                 httponly=True, samesite="lax")
         except (AuthError, httpx.HTTPError, ValueError, HTTPException) as exc:

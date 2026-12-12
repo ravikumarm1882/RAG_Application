@@ -1,4 +1,4 @@
-# DocGems v1.11 accounts and administration
+# DocGems v1.12 accounts and privacy
 
 Use a dedicated Supabase project with Google as the only enabled identity provider. The application creates a profile only for an invited, verified Google identity. Supabase may create its own Auth record before the application checks the invitation list. Limit Google OAuth test users or use a Supabase before-user-created hook if registration must also be restricted upstream.
 
@@ -7,7 +7,7 @@ Use a dedicated Supabase project with Google as the only enabled identity provid
 1. Install the API and CPU dependencies with `python -m pip install -e ".[api,local]"`. Follow the [local AI instructions](README.md#private-setup) for model setup.
 2. Follow [Supabase's Google sign-in guide](https://supabase.com/docs/guides/auth/social-sign-in/auth-google). Register the provider callback shown by Supabase in Google Cloud, typically `https://PROJECT.supabase.co/auth/v1/callback`. Keep the Google secret in the Supabase provider configuration.
 3. In Supabase Auth, allow the exact application callback, for example `https://localhost:8000/auth/callback`. Use a trusted HTTPS certificate for the application origin. See [PKCE flow](https://supabase.com/docs/guides/auth/sessions/pkce-flow).
-4. Review and run [001_accounts.sql](migrations/001_accounts.sql), [002_conversations.sql](migrations/002_conversations.sql), [003_usage.sql](migrations/003_usage.sql) and [004_admin.sql](migrations/004_admin.sql) in the project SQL editor with a migration owner. The SQL creates the private docgems schema and a backend group role. Create a dedicated non-owner PostgreSQL login named docgems_app with a strong password using secure provisioning, then run `GRANT docgems_backend TO docgems_app;`. Keep this schema out of the exposed Data API schemas. The backend group has cross-account privileges within the schema, so only FastAPI may hold its credentials. It cannot edit or delete audit records. Keep credentials and session cookies out of logs.
+4. Review and run [001_accounts.sql](migrations/001_accounts.sql), [002_conversations.sql](migrations/002_conversations.sql), [003_usage.sql](migrations/003_usage.sql), [004_admin.sql](migrations/004_admin.sql) and [005_privacy.sql](migrations/005_privacy.sql) in the project SQL editor with a migration owner. The SQL creates the private docgems schema and a backend group role. Create a dedicated non-owner PostgreSQL login named docgems_app with a strong password using secure provisioning, then run `GRANT docgems_backend TO docgems_app;`. Keep this schema out of the exposed Data API schemas. The backend group has cross-account privileges within the schema, so only FastAPI may hold its credentials. It cannot edit or delete audit records. Keep credentials and session cookies out of logs.
 5. Set the following values in your ignored .env. Use a direct or session-mode PostgreSQL connection and verify the server certificate with the Supabase CA. Use a URL-encoded password. Keep static RAG_API_KEY, RAG_TENANTS and RAG_USERS unset, and remove any AUTH_ENABLED=false setting.
 
 ```dotenv
@@ -108,6 +108,22 @@ Copy the quota settings from .env.example to .env to override these positive int
 Accepted searches and questions across /v1/retrieve, /v1/ask and /v1/chats/send count once, even if no answer is found or inference fails. The server reserves each request before inference and returns HTTP 429 at either limit. Deleting chats or restarting does not reset counters. A new day starts at 00:00 UTC and monthly totals start on the first. Usage tracking begins at upgrade. Existing files count immediately.
 
 Token totals combine local embedding input windows, Ollama prompt and output counts, and reported Groq or Gemini tokens from indexing and queries. These are informational, with no hard token cap. Missing provider counts and failed telemetry writes may understate usage. Daily records store only a profile ID, UTC date and counters. CLI and non-Supabase modes are outside this accounting.
+
+## Privacy and security
+
+For the v1.11 upgrade run [005_privacy.sql](migrations/005_privacy.sql) as migration owner, install the updated API dependencies with `python -m pip install -e ".[api]"` and restart the HTTPS server. Use one application worker and keep the account root on a private persistent disk. Existing sessions may show Unknown browser until the next sign-in.
+
+Open **My profile → Privacy and security**. The notice describes which systems process your data. You can record or withdraw acknowledgement of the current version and separately choose whether to save new messages. Saving is on by default. Disabling it keeps earlier chats and prevents new chat turns from being written to PostgreSQL. Usage counters and configured AI processing still apply.
+
+- **Retention** applies to entire chats based on their last saved message. Zero keeps chats until deletion. Values from 1 to 3650 days take effect immediately, during chat and privacy access, and hourly while the server runs. Changing a title does not extend retention. Document files have no automatic expiry.
+- **Devices** lists active DocGems sessions with approximate browser labels and sign-in times. Revoke another session or use Sign out for the current one. This does not sign out the Google account.
+- **Export** requires a session less than 15 minutes old and an export password of 12 to 256 characters. Use an AES-capable ZIP reader. The encrypted account.json contains profile settings, session metadata, usage, conversations, turns and the original filename map. Numbered archive entries contain original documents. ZIP sizes and entry counts remain visible. The password cannot be recovered. Budget temporary disk and browser space for the archive. The application server receives the password over HTTPS. Do not log request bodies.
+- **Delete all saved chats** removes chats and replies, including citations. It leaves documents, usage and sessions intact.
+- **Delete account** also requires a session less than 15 minutes old. Type DELETE ACCOUNT to confirm. The last active invited super admin must appoint another first. Wait for queries and indexing jobs to finish before exporting or deleting. Deletion removes the DocGems profile, sessions, usage, conversations, originals and account index directory. It does not erase Supabase Auth, Google identities, provider records, invitations, audit records, existing downloads or backups. A still-invited identity can sign in again with an empty profile. Remove invitations and bootstrap configuration separately when offboarding.
+
+The server temporarily renames the account folder, commits profile deletion and cascading database cleanup, then removes the detached folder. A failed move rolls back the transaction. If disk cleanup fails, the browser reports pending cleanup and the server logs the detached directory name. After failures or crashes, operators must reconcile any .deleting- directories against database state and backups before removal. No secure overwrite is guaranteed. Export encryption does not encrypt live files or database fields. Use encrypted volumes and backups for storage protection.
+
+The /v1/privacy endpoints require an active session and X-DocGems-Account matching that verified profile. POSTs also require the configured Origin and JSON. The database uses a transaction-local session digest for the restrictive profile deletion policy. Never expose the database login to clients.
 
 ## Testing
 

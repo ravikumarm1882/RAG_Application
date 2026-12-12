@@ -50,7 +50,7 @@ class GoogleTests(unittest.TestCase):
             verifier = c.cookies[FLOW]
             with patch.object(GoogleLogin, "exchange", return_value=("opaque", 600)) as exchange:
                 response = c.get("/auth/callback?code=sample")
-                exchange.assert_called_once_with("sample", verifier)
+                exchange.assert_called_once_with("sample", verifier, "Browser on unknown device")
                 self.assertEqual(response.headers["location"], "/")
                 self.assertEqual(c.cookies[COOKIE], "opaque")
                 self.assertIn("HttpOnly", response.headers["set-cookie"])
@@ -227,6 +227,7 @@ class DatabaseTests(unittest.TestCase):
         self.db.execute(Path("migrations/002_conversations.sql").read_text())
         self.db.execute(Path("migrations/003_usage.sql").read_text())
         self.db.execute(Path("migrations/004_admin.sql").read_text())
+        self.db.execute(Path("migrations/005_privacy.sql").read_text())
         self.config = dict(ENV, DOCGEMS_BOOTSTRAP_ID=str(self.owner),
                            DOCGEMS_INVITES=",".join(f"{u}@example.org" for u in
                                                    (self.owner, self.member, self.other)),
@@ -256,6 +257,105 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(response.json()["used"]["documents"], 1)
             self.assertNotIn("confidential", response.text)
             self.assertNotIn("Private content", response.text)
+
+    def test_privacy_lifecycle(self):
+        import io
+        import json
+        import pyzipper
+        from rag_training import RAGPipeline
+
+        with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp)):
+            user = self.login(self.member)
+            other = self.login(self.other)
+            headers = {**POST, "X-DocGems-Account": str(self.member)}
+            base = "/v1/privacy"
+            user.headers.update(headers)
+            self.assertEqual(other.get(base, headers=headers).status_code, 401)
+            for uid, content in [(self.member, "Owner data"), (self.other, "Other data")]:
+                folder = Path(tmp) / str(uid) / "documents"
+                folder.mkdir(parents=True)
+                (folder / "contract.txt").write_text(content)
+                RAGPipeline(folder.parent, embedder=lambda _: [1., 0.], embedding_model="test").index(folder)
+            send = "/v1/chats/send"
+            with patch("rag_training.api.RAGPipeline.ask", return_value=[]):
+                chat = user.post(send, json={"question": "First", "action": "ask"}).json()["chat_id"]
+                self.db.execute("UPDATE docgems.conversations SET updated_at=now()-interval '8 days' WHERE id=%s",
+                                (chat,))
+                change = {"acknowledge": True, "retention_days": 7, "history_enabled": False}
+                self.assertEqual(user.post(base, json=change).status_code, 200)
+                self.assertTrue(user.get(base).json()["acknowledged"])
+                self.assertIsNone(user.post(send, json={"question": "Temporary", "action": "ask"}).json()["chat_id"])
+                self.assertEqual(user.get("/v1/chats").json(), [])
+                self.assertEqual(user.post(base, json={**change, "history_enabled": True}).status_code, 200)
+                user.post(send, json={"question": "Keep", "action": "ask"})
+            self.assertEqual(user.post(base+"/export", json={"password": "short"}).status_code, 422)
+            password = "sample secret 1234"
+            result = user.post(base+"/export", json={"password": password})
+            self.assertEqual(result.status_code, 200)
+            self.assertNotIn(b"contract.txt", result.content)
+            with pyzipper.AESZipFile(io.BytesIO(result.content)) as data:
+                with self.assertRaises(RuntimeError):
+                    data.read("account.json")
+                data.setpassword(password.encode())
+                payload = json.loads(data.read("account.json"))
+                self.assertEqual([t["question"] for t in payload["turns"]], ["Keep"])
+                self.assertEqual(data.read("files/1"), b"Owner data")
+                self.assertNotIn("digest", payload["sessions"][0])
+            self.assertEqual(user.post(base+"/chats/clear", json={"confirmation": "DELETE CHATS"}).json()["removed"], 1)
+            self.assertEqual(user.post(base+"/delete", json={"confirmation": "DELETE CHATS"}).status_code, 422)
+            with patch("pathlib.Path.rename", side_effect=OSError):
+                self.assertEqual(user.post(base+"/delete", json={"confirmation": "DELETE ACCOUNT"}).status_code, 503)
+            self.assertEqual(user.get("/auth/me").status_code, 200)
+            self.assertTrue((Path(tmp)/str(self.member)/"active.json").exists())
+            self.assertEqual(user.post(base+"/delete", json={"confirmation": "DELETE ACCOUNT"}).status_code, 200)
+            self.assertFalse((Path(tmp)/str(self.member)).exists())
+            self.assertTrue((Path(tmp)/str(self.other)/"active.json").exists())
+            self.assertEqual(other.get("/auth/me").status_code, 200)
+            for table in ("sessions", "conversations", "turns", "daily_usage"):
+                self.assertFalse(self.db.execute(f"SELECT 1 FROM docgems.{table} WHERE user_id=%s",
+                                                 (self.member,)).fetchone())
+            self.assertFalse(self.db.execute("SELECT 1 FROM docgems.profiles WHERE id=%s", (self.member,)).fetchone())
+
+    def test_database_delete_is_scoped(self):
+        from rag_training.accounts import digest
+        first = self.login(self.member)
+        self.login(self.other)
+        with psycopg.connect(self.config["DATABASE_URL"]) as db:
+            self.assertEqual(db.execute("DELETE FROM docgems.profiles WHERE id=%s", (self.member,)).rowcount, 0)
+            db.execute("SELECT set_config('docgems.delete_session',%s,true)", (digest(first.cookies[COOKIE]),))
+            self.assertEqual(db.execute("DELETE FROM docgems.profiles WHERE id=%s", (self.other,)).rowcount, 0)
+
+    def test_retention_sweep(self):
+        from rag_training.accounts import Accounts
+        from rag_training.privacy import Privacy
+        for uid in (self.member, self.other):
+            self.login(uid)
+            self.db.execute("INSERT INTO docgems.conversations(id,user_id,title,updated_at) "
+                            "VALUES (%s,%s,'old',now()-interval '30 days')", (uuid4(), uid))
+        self.db.execute("UPDATE docgems.profiles SET retention_days=7 WHERE id=%s", (self.member,))
+        Privacy(Accounts(self.config["DATABASE_URL"], set(), None), {}, None).purge()
+        owners = self.db.execute("SELECT user_id FROM docgems.conversations WHERE user_id IN (%s,%s)",
+                                 (self.member, self.other)).fetchall()
+        self.assertEqual(owners, [(self.other,)])
+
+    def test_session_controls_and_last_admin(self):
+        owner = self.login(self.owner)
+        first = self.login(self.member)
+        second = self.login(self.member)
+        headers = {**POST, "X-DocGems-Account": str(self.member)}
+        first.headers.update(headers)
+        base = "/v1/privacy"
+        rows = first.get(base).json()["sessions"]
+        self.assertEqual(len(rows), 2)
+        sid = next(row["session_id"] for row in rows if not row["current"])
+        self.assertEqual(first.post(f"{base}/sessions/{sid}/revoke", json={}).status_code, 200)
+        self.assertEqual(second.get("/auth/me").status_code, 401)
+        self.assertEqual(owner.post(base+"/delete", headers={**POST, "X-DocGems-Account": str(self.owner)},
+                                    json={"confirmation": "DELETE ACCOUNT"}).status_code, 409)
+        self.db.execute("UPDATE docgems.sessions SET created_at=now()-interval '20 minutes' WHERE user_id=%s",
+                        (self.member,))
+        self.assertEqual(first.post(base+"/delete", json={"confirmation": "DELETE ACCOUNT"}).status_code, 403)
+        self.assertEqual(first.get("/auth/me").status_code, 200)
 
     def test_admin_portal(self):
         owner, member, other = map(self.login, (self.owner, self.member, self.other))

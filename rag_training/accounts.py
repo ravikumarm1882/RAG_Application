@@ -35,7 +35,7 @@ class Accounts:
         except psycopg.Error:
             raise HTTPException(503, "Account database unavailable.") from None
 
-    def sign_in(self, uid, email, lifetime):
+    def sign_in(self, uid, email, lifetime, device="Unknown browser"):
         if email not in self.invited:
             raise HTTPException(403, "Invitation required.")
         token = secrets.token_urlsafe(32)
@@ -53,13 +53,13 @@ class Accounts:
                 db.execute("DELETE FROM docgems.sessions WHERE expires_at<=now() OR digest IN "
                            "(SELECT digest FROM docgems.sessions WHERE user_id=%s "
                            "ORDER BY created_at DESC OFFSET 2)", (uid,))
-                db.execute("INSERT INTO docgems.sessions(digest,user_id,expires_at) "
-                           "VALUES (%s,%s,now()+%s * interval '1 second')", (digest(token), uid, lifetime))
+                db.execute("INSERT INTO docgems.sessions(digest,user_id,expires_at,device) "
+                           "VALUES (%s,%s,now()+%s * interval '1 second',%s)", (digest(token), uid, lifetime, device))
                 return token
         raise HTTPException(403, "Account suspended.")
 
     def current(self, db, token, lock=False):
-        user = db.execute(f"SELECT {FIELDS} FROM docgems.profiles p JOIN docgems.sessions s "
+        user = db.execute(f"SELECT {FIELDS},p.history_enabled,p.retention_days,p.privacy_version,p.privacy_accepted_at FROM docgems.profiles p JOIN docgems.sessions s "
                           "ON p.id=s.user_id WHERE s.digest=%s AND s.expires_at>now() AND p.active"
                           + (" FOR UPDATE OF p" if lock else ""), (digest(token),)).fetchone()
         if not user or user["email"] not in self.invited:

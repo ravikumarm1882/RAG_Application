@@ -7,6 +7,7 @@ import os
 import re
 import time
 from collections import deque
+from contextlib import asynccontextmanager, suppress
 from hashlib import sha256
 from importlib.metadata import version
 from pathlib import Path
@@ -28,6 +29,7 @@ from .auth import COOKIE, LIFETIME, Sessions
 from .pipeline import RAGPipeline
 from .local_ai import privacy_mode
 from .admin import register_admin
+from .privacy import Privacy
 from .usage import Usage, plans
 from .library import register_library, upload_limits
 
@@ -161,7 +163,19 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     admission = BoundedSemaphore(max_concurrent * 3)
     lock = Lock()
     bearer = HTTPBearer(auto_error=False)
-    app = FastAPI(title="DocGems", version=version("rag-training"))
+
+    @asynccontextmanager
+    async def lifespan(app):
+        task = asyncio.create_task(privacy.schedule()) if privacy else None
+        try:
+            yield
+        finally:
+            if task:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+
+    app = FastAPI(title="DocGems", version=version("rag-training"), lifespan=lifespan)
 
     limits = upload_limits() if local or google else None
 
@@ -197,7 +211,11 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             limit = limits["batch"] + 4096 * (limits["files"] + 1) if uploading else 32768
             if len(length) > len(str(limit)) or int(length) > limit:
                 return JSONResponse({"detail": "Request too large."}, status_code=413)
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        finally:
+            if google and hasattr(request.state, "library_uid"):
+                privacy.leave(request.state.library_uid)
         if google:
             response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Cache-Control"] = "no-store"
@@ -216,13 +234,16 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         return pipeline
 
     personal = {}
+    privacy = Privacy(google.accounts, personal, app) if google else None
     plan = plans() if google else None
 
     async def personal_entry(request):
+        epoch = privacy.epoch
         account = await run_in_threadpool(google.accounts.profile, token(request))
         uid = str(UUID(str(account["id"])))
         if request.headers.get("x-docgems-account", uid) != uid:
             raise HTTPException(401, "Account changed. Reload this page.")
+        privacy.enter(request, uid, epoch)
         path = ACCOUNT_ROOT / uid
         if path.resolve() != ACCOUNT_ROOT.resolve() / uid or (path / "documents").resolve() != path.resolve() / "documents":
             raise HTTPException(503, "Personal storage unavailable.")
@@ -347,6 +368,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         return {"status": "answered" if claims else "insufficient_evidence", "claims": claims}
 
     if google:
+        privacy.register(ACCOUNT_ROOT)
         register_admin(app, google.accounts, plan, ACCOUNT_ROOT)
         chats = Conversations(google.accounts)
         chats.register(app)

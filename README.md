@@ -4,7 +4,7 @@
 
 DocGems answers questions about Markdown, TXT, CSV, PDF and DOCX files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
 
-## Google accounts and administration (v1.11)
+## Google accounts and privacy (v1.12)
 
 Follow the [Google and PostgreSQL setup guide](ACCOUNTS.md) to enable invitation-only Google sign-in, profile editing and administrative APIs. Existing development, API key and password configurations remain available. After Google sign-in, select **Upload Your First Doc** or **Manage my documents**. Each account has a separate document folder, Qdrant index and background job. You can delete the last personal file. Chat becomes available again after the next successful upload.
 
@@ -13,6 +13,8 @@ Follow the [Google and PostgreSQL setup guide](ACCOUNTS.md) to enable invitation
 **Upgrading from v1.9** — Apply [003_usage.sql](migrations/003_usage.sql) as the migration owner before deploying. See [usage configuration](ACCOUNTS.md#usage-and-plans) for limits, reset times and premium assignments. Open **My profile → My usage** to check your allowance.
 
 **Upgrading from v1.10** — Run [004_admin.sql](migrations/004_admin.sql) as migration owner before restarting. Admins and super admins can open the [admin portal](ACCOUNTS.md#admin-portal) at /admin to manage registered accounts, monitor usage and review audit records.
+
+**Upgrading from v1.11** — Run [005_privacy.sql](migrations/005_privacy.sql) as migration owner, update the API dependencies and restart. See [Privacy and security](ACCOUNTS.md#privacy-and-security) for encrypted exports, session controls, chat retention and the scope of account deletion.
 
 ## Private setup
 

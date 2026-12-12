@@ -2,6 +2,12 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.12.0 — Privacy and account lifecycle
+
+Google users can manage sessions, pause chat saving, set chat retention, clear saved conversations, export their data to an AES-encrypted ZIP and delete their DocGems account. Exports and account deletion require a recent sign-in. Existing chat saving and retention defaults remain unchanged.
+
+**Upgrade** — Apply [005_privacy.sql](migrations/005_privacy.sql), reinstall the API extra and restart. Review [what deletion covers](ACCOUNTS.md#privacy-and-security), including separate identity providers, audit logs and backups.
+
 ## v1.11.0 — Admin portal
 
 Admins can search profiles, suspend and reactivate ordinary users, assign plans and individual quotas, and review usage, indexing status and audit records. Super admins can also manage other administrators and assign roles. The portal excludes document and conversation content.

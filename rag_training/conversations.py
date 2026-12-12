@@ -21,21 +21,29 @@ def require_chat(row):
     return row
 
 
+def expire(db, uid, days):
+    if days:
+        db.execute("DELETE FROM docgems.conversations WHERE user_id=%s "
+                   "AND updated_at < now() - %s * interval '1 day'", (uid, days))
+
+
 class Conversations:
     def __init__(self, accounts):
         self.accounts = accounts
 
     @contextmanager
-    def scope(self, request):
+    def scope(self, request, *, saving=False):
         session = token(request)
         if not session:
             raise HTTPException(401, "Sign in first.")
         with self.accounts.connection() as db:
-            uid = self.accounts.current(db, session)["id"]
+            user = self.accounts.current(db, session, lock=True)
+            uid = user["id"]
             if request.headers.get("x-docgems-account", str(uid)) != str(uid):
                 raise HTTPException(401, "Account changed. Reload this page.")
             db.execute("SELECT set_config('docgems.account', %s, true)", (str(uid),))
-            yield db, uid
+            expire(db, uid, user["retention_days"])
+            yield db, None if saving and not user["history_enabled"] else uid
 
     def check(self, request, chat_id):
         with self.scope(request) as (db, uid):
@@ -44,7 +52,9 @@ class Conversations:
 
     def save(self, request, query, response):
         # Recheck the session after inference. A deleted chat cannot be recreated.
-        with self.scope(request) as (db, uid):
+        with self.scope(request, saving=True) as (db, uid):
+            if uid is None:
+                return None
             chat_id = query.chat_id
             if chat_id is None:
                 chat_id = uuid4()

@@ -1,0 +1,258 @@
+"""Authenticated self-service controls for the single-worker DocGems server."""
+import asyncio
+import json
+import logging
+import shutil
+from collections import Counter
+from contextlib import contextmanager
+from tempfile import TemporaryFile
+from typing import Literal
+from uuid import UUID, uuid4
+
+from fastapi import HTTPException, Request, Response
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
+
+from .accounts import audit, digest
+from .auth import COOKIE
+from .conversations import expire
+from .google_login import token
+from .library import sources
+
+POLICY = "1.12"
+
+
+class Preferences(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    history_enabled: bool
+    retention_days: int = Field(ge=0, le=3650)
+    acknowledge: bool
+
+
+class Confirm(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirmation: Literal["DELETE CHATS", "DELETE ACCOUNT"]
+
+
+class Download(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    password: SecretStr = Field(min_length=12, max_length=256)
+
+
+def sessions(db, uid, session):
+    return db.execute("SELECT session_id, device, created_at, expires_at, digest=%s AS current "
+                      "FROM docgems.sessions WHERE user_id=%s AND expires_at>now() ORDER BY created_at DESC",
+                      (digest(session), uid)).fetchall()
+
+
+def archive(stream, password, data, directory):
+    import pyzipper
+    with pyzipper.AESZipFile(stream, "w", compression=pyzipper.ZIP_DEFLATED,
+                            encryption=pyzipper.WZ_AES) as out:
+        out.setpassword(password.encode())
+        out.setencryption(pyzipper.WZ_AES, nbits=256)
+        # ZIP entry names are visible without the password. Hide originals in the encrypted manifest.
+        data["documents"] = {}
+        for number, (name, path) in enumerate(sources(directory).items(), 1):
+            entry = f"files/{number}"
+            out.write(path, entry)
+            data["documents"][entry] = name
+        out.writestr("account.json", json.dumps(data, default=str, ensure_ascii=False, indent=2).encode())
+    stream.seek(0)
+
+
+def chunks(stream):
+    try:
+        while block := stream.read(1024 * 1024):
+            yield block
+    finally:
+        stream.close()
+
+
+class Privacy:
+    def __init__(self, accounts, personal, app):
+        self.accounts, self.personal, self.app = accounts, personal, app
+        self.active = Counter()
+        self.busy = set()
+        self.epoch = 0
+        self.removed = {}
+
+    def purge(self):
+        # Re-read each policy under lock so withdrawing a retention rule takes effect.
+        with self.accounts.connection() as db:
+            owners = db.execute("SELECT id FROM docgems.profiles WHERE retention_days>0").fetchall()
+        for owner in owners:
+            uid = owner["id"]
+            with self.accounts.connection() as db:
+                row = db.execute("SELECT retention_days FROM docgems.profiles WHERE id=%s FOR UPDATE",
+                                 (uid,)).fetchone()
+                if row and row["retention_days"]:
+                    db.execute("SELECT set_config('docgems.account',%s,true)", (str(uid),))
+                    expire(db, uid, row["retention_days"])
+
+    async def schedule(self):
+        while True:
+            await asyncio.sleep(3600)
+            try:
+                await run_in_threadpool(self.purge)
+            except HTTPException:
+                logging.getLogger(__name__).warning("Chat retention sweep failed. Retrying next hour.")
+
+    def enter(self, request, uid, epoch):
+        if uid in self.busy or epoch < self.removed.get(uid, 0):
+            raise HTTPException(409, "Account operation in progress. Retry shortly.")
+        self.active[uid] += 1
+        request.state.library_uid = uid
+
+    def leave(self, uid):
+        self.active[uid] -= 1
+        if not self.active[uid]:
+            del self.active[uid]
+
+    @contextmanager
+    def scope(self, request, *, deletion=False, recent=False):
+        session = token(request)
+        if not session:
+            raise HTTPException(401, "Sign in first.")
+        with self.accounts.connection() as db:
+            if deletion:
+                db.execute("SELECT pg_advisory_xact_lock(173701)")
+            user = self.accounts.current(db, session, lock=True)
+            uid = user["id"]
+            if request.headers.get("x-docgems-account") != str(uid):
+                raise HTTPException(401, "Reload your account.")
+            if recent and not db.execute(
+                    "SELECT 1 FROM docgems.sessions WHERE digest=%s AND user_id=%s "
+                    "AND created_at > now()-interval '15 minutes'", (digest(session), uid)).fetchone():
+                raise HTTPException(403, "Sign in again with Google and retry within 15 minutes.")
+            db.execute("SELECT set_config('docgems.account',%s,true)", (str(uid),))
+            yield db, uid, user
+
+    async def exclusive(self, request, task, *args):
+        account = await run_in_threadpool(self.accounts.profile, token(request))
+        uid = str(account["id"])
+        if request.headers.get("x-docgems-account") != uid:
+            raise HTTPException(401, "Reload your account.")
+        entry = self.personal.get(uid)
+        library = self.app.state.libraries.get(entry[0]) if entry else None
+        if uid in self.busy or self.active[uid] or (library and library.writer.locked()):
+            raise HTTPException(409, "Wait for document and chat operations to finish, then retry.")
+        path = self.root / uid
+        if path.resolve() != self.root.resolve() / uid or (path / "documents").resolve() != path.resolve() / "documents":
+            raise HTTPException(503, "Personal storage unavailable.")
+        self.busy.add(uid)
+        try:
+            result = await run_in_threadpool(task, request, path, *args)
+            if task == self.erase:
+                self.epoch += 1
+                self.removed[uid] = self.epoch
+                self.personal.pop(uid, None)
+                if entry:
+                    self.app.state.libraries.pop(entry[0], None)
+            return result
+        except OSError:
+            raise HTTPException(503, "Account storage unavailable. Please retry.") from None
+        finally:
+            self.busy.remove(uid)
+
+    def export(self, request, path, password):
+        with self.scope(request, recent=True) as (db, uid, user):
+            expire(db, uid, user["retention_days"])
+            data = dict(profile=user, sessions=sessions(db, uid, token(request)))
+            for table, columns in [("conversations", "id,title,updated_at"),
+                                   ("turns", "id,conversation_id,question,action,response,created_at"),
+                                   ("daily_usage", "usage_day,questions,tokens")]:
+                data[table] = db.execute(f"SELECT {columns} FROM docgems.{table} "
+                                         "WHERE user_id=%s ORDER BY 1", (uid,)).fetchall()
+        stream = TemporaryFile()
+        try:
+            archive(stream, password.get_secret_value(), data, path / "documents")
+            # A session might have been revoked while a large archive was being built.
+            with self.scope(request):
+                pass
+            return StreamingResponse(chunks(stream), media_type="application/zip",
+                                     headers={"Content-Disposition": 'attachment; filename="docgems.zip"'},
+                                     background=BackgroundTask(stream.close))
+        except BaseException:
+            stream.close()
+            raise
+
+    def erase(self, request, path):
+        pending = None
+        try:
+            with self.scope(request, deletion=True, recent=True) as (db, uid, user):
+                if user["role"] == "super_admin":
+                    others = db.execute("SELECT email FROM docgems.profiles WHERE id<>%s AND active "
+                                        "AND role='super_admin'", (uid,)).fetchall()
+                    if not any(row["email"] in self.accounts.invited for row in others):
+                        raise HTTPException(409, "Assign another active super admin before deleting this account.")
+                db.execute("SELECT set_config('docgems.delete_session',%s,true)", (digest(token(request)),))
+                audit(db, uid, uid, "delete_account")
+                if not db.execute("DELETE FROM docgems.profiles WHERE id=%s RETURNING id", (uid,)).fetchone():
+                    raise HTTPException(409, "Account deletion was not authorized.")
+                if path.exists():
+                    pending = path.rename(path.with_name(".deleting-" + uuid4().hex))
+        except BaseException:
+            if pending:
+                pending.rename(path)
+            raise
+        if pending:
+            try:
+                shutil.rmtree(pending)
+            except OSError:
+                logging.getLogger(__name__).error("Manual removal needed for %s", pending.name)
+                return {"cleanup_pending": True}
+        return {"cleanup_pending": False}
+
+    def register(self, root):
+        app = self.app
+        self.root = root
+
+        @app.get("/v1/privacy")
+        def details(request: Request):
+            with self.scope(request) as (db, uid, user):
+                expire(db, uid, user["retention_days"])
+                return dict(history_enabled=user["history_enabled"], retention_days=user["retention_days"],
+                            acknowledged=user["privacy_version"] == POLICY, version=POLICY,
+                            sessions=sessions(db, uid, token(request)))
+
+        @app.post("/v1/privacy")
+        def preferences(request: Request, change: Preferences):
+            with self.scope(request) as (db, uid, user):
+                db.execute("UPDATE docgems.profiles SET history_enabled=%s,retention_days=%s,"
+                           "privacy_version=%s,privacy_accepted_at=CASE WHEN %s THEN now() END WHERE id=%s",
+                           (change.history_enabled, change.retention_days, POLICY if change.acknowledge else None,
+                            change.acknowledge, uid))
+                expire(db, uid, change.retention_days)
+                return {"updated": True}
+
+        @app.post("/v1/privacy/sessions/{sid}/revoke")
+        def revoke(request: Request, sid: UUID):
+            with self.scope(request) as (db, uid, user):
+                result = db.execute("DELETE FROM docgems.sessions WHERE user_id=%s AND session_id=%s "
+                                    "AND digest<>%s", (uid, sid, digest(token(request))))
+                if not result.rowcount:
+                    raise HTTPException(404, "Other session not found.")
+                return {"revoked": True}
+
+        @app.post("/v1/privacy/chats/clear")
+        def clear(request: Request, change: Confirm):
+            if change.confirmation != "DELETE CHATS":
+                raise HTTPException(422, "Confirm chat deletion.")
+            with self.scope(request) as (db, uid, user):
+                result = db.execute("DELETE FROM docgems.conversations WHERE user_id=%s", (uid,))
+                return {"removed": result.rowcount}
+
+        @app.post("/v1/privacy/export")
+        async def download(request: Request, change: Download):
+            return await self.exclusive(request, self.export, change.password)
+
+        @app.post("/v1/privacy/delete")
+        async def delete(request: Request, change: Confirm, response: Response):
+            if change.confirmation != "DELETE ACCOUNT":
+                raise HTTPException(422, "Confirm account deletion.")
+            result = await self.exclusive(request, self.erase)
+            response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="lax", path="/")
+            return result
