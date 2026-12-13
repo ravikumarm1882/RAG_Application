@@ -26,6 +26,7 @@ from starlette.concurrency import run_in_threadpool
 from .conversations import Conversations
 from .google_login import GoogleLogin, register_accounts, token
 from .auth import COOKIE, LIFETIME, Sessions
+from .grounding import confidence
 from .pipeline import RAGPipeline
 from .runtime import cancellation_scope
 from .local_ai import privacy_mode
@@ -94,6 +95,8 @@ class Passage(Source):
 
 
 class Citation(Source):
+    quote_start: int | None = None
+    quote_end: int | None = None
     quote: str
 
 
@@ -103,6 +106,7 @@ class Claim(BaseModel):
 
 
 class Answer(BaseModel):
+    evidence_confidence: Literal["direct", "partial"] | None = None
     status: Literal["answered", "insufficient_evidence"]
     claims: list[Claim]
 
@@ -112,7 +116,7 @@ def configured_pipelines():
     if bool(key) == bool(tenants):
         raise ValueError("Set exactly one of RAG_API_KEY or RAG_TENANTS.")
     if key:
-        return {key: RAGPipeline()}
+        return {key: RAGPipeline(strategy="auto")}
     mapping = json.loads(tenants)
     if not isinstance(mapping, dict) or not mapping:
         raise ValueError("RAG_TENANTS must map tenant names to unique API keys.")
@@ -125,7 +129,7 @@ def configured_pipelines():
         path = (root / name).resolve()
         if path.parent != root or path.name != name:
             raise ValueError("Invalid tenant index path.")
-        pipelines[secret] = RAGPipeline(path)
+        pipelines[secret] = RAGPipeline(path, strategy="auto")
     return pipelines
 
 
@@ -146,7 +150,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             pipelines = {}
         elif mode == "development":
             pipelines = {}
-            local = (RAGPipeline(), deque())
+            local = (RAGPipeline(strategy="auto"), deque())
         else:
             pipelines = configured_pipelines()
     if (not pipelines and not local and not google) or any(not re.fullmatch(r"[!-~]{32,256}", key) for key in pipelines):
@@ -251,7 +255,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         if path.resolve() != ACCOUNT_ROOT.resolve() / uid or (path / "documents").resolve() != path.resolve() / "documents":
             raise HTTPException(503, "Personal storage unavailable.")
         if uid not in personal:
-            pipeline = RAGPipeline(path)
+            pipeline = RAGPipeline(path, strategy="auto")
             personal[uid] = (pipeline, deque())
         # Re-evaluate settings on every authenticated request, including cached pipelines.
         personal[uid][0].usage = Usage(google.accounts, uid, plan(uid, account.get("quota_settings", {})))
@@ -391,7 +395,9 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     @app.post("/v1/ask", response_model=Answer, response_model_exclude_none=True)
     async def ask(request: Request, query: Query, pipeline=Depends(access)):
         claims = await query_user(request, pipeline, pipeline.ask, query)
-        return {"status": "answered" if claims else "insufficient_evidence", "claims": claims}
+        if not claims:
+            return {"status": "insufficient_evidence", "claims": []}
+        return {"status": "answered", "claims": claims, "evidence_confidence": confidence(claims)}
 
     if google:
         privacy.register(ACCOUNT_ROOT)

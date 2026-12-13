@@ -2,6 +2,15 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.15.0 — RAG intelligence and accuracy
+
+- Automatically follow relevant, unambiguous document links up to two hops. Selected-file searches remain scoped. CLI users can opt in with `--strategy auto`.
+- Withhold answers with weak question coverage, incomplete linked citations, unsupported quantities or simple conflicts. Checks are heuristic and can reject valid paraphrases.
+- Review direct versus partial wording matches and precise citation lines for unique excerpts. Existing conversations remain readable.
+- Add eight labeled cases and a separate offline CI check. See the [benchmark results and limitations](https://github.com/ravikumarm1882/RAG_Application/blob/v1.15.0/EVALUATION.md#phase-15-automatic-retrieval).
+
+**Upgrade** — From v1.14, reinstall with the existing extras and restart the API. No new migration, environment variable or reindexing is required.
+
 ## v1.14.0 — Advanced chat
 
 - Search saved titles, questions, responses, personal edits and cited sources. Pin conversations or move them to the archive. Retention rules still apply.

@@ -98,8 +98,8 @@ class PersonalLibraryTests(unittest.TestCase):
                 self.release.wait(10)
             return [1., 0.]
 
-        def pipeline(path):
-            return RAGPipeline(path, embedder=embed, embedding_model="test")
+        def pipeline(path, **options):
+            return RAGPipeline(path, embedder=embed, embedding_model="test", **options)
 
         self.client = client(ENV)
         self.addCleanup(self.client.close)
@@ -434,8 +434,8 @@ class DatabaseTests(unittest.TestCase):
                 rag = RAGPipeline(files / ".index", embedder=lambda _: [1., 0.], embedding_model="test")
                 rag.index(files)
 
-            def personal(path):
-                return RAGPipeline(root / path.name / ".index", embedding_model="test")
+            def personal(path, **options):
+                return RAGPipeline(root / path.name / ".index", embedding_model="test", **options)
 
             user = self.login(self.member)
             with patch("rag_training.api.RAGPipeline", side_effect=personal):
@@ -536,6 +536,7 @@ class DatabaseTests(unittest.TestCase):
             turns = user.get(path).json()["turns"]
             self.assertEqual([t["question"] for t in turns], [question["question"], "Next"])
             self.assertEqual(turns[0]["response"]["claims"], answer)
+            self.assertEqual(turns[0]["response"]["evidence_confidence"], "direct")
             self.assertEqual(turns[1]["response"], [])
             turn_id = first.json()["turn_id"]
             turn_path = f"{path}/turns/{turn_id}"

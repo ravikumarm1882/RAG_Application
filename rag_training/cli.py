@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 
 from dotenv import load_dotenv
 
+from .grounding import confidence
 from .local_eval import EMBED, LocalModels
 from .reports import benchmark as run_benchmark
 from .pipeline import LEGACY_INDEX_PATH, RAGPipeline
@@ -62,8 +63,8 @@ def main():
     for command in (index_command, ask_command, benchmark):
         command.add_argument("--trace", action="store_true", help="Write structured trace events to stderr.")
     for command in (ask_command, benchmark):
-        command.add_argument("--strategy", choices=["standard", "graph", "agent"], default="standard",
-                             help="Expand indexed links or let the model select bounded retrieval actions.")
+        command.add_argument("--strategy", choices=["standard", "graph", "agent", "auto"], default="standard",
+                             help="Auto follows named links and checks grounding. Agent enables model-planned actions.")
         command.add_argument("--index-path", type=Path, help="Choose a local index.")
         command.add_argument("--corrective", action="store_true",
                              help="Use model evidence review and up to two follow-up searches.")
@@ -98,7 +99,7 @@ def main():
         if args.command == "evaluate":
             options["cache_size"] = 0
             if args.offline_docs and (args.corrective or args.strategy == "agent" or args.index_path):
-                benchmark.error("--offline-docs requires standard or graph search without --corrective or --index-path")
+                benchmark.error("--offline-docs requires standard, auto or graph search without --corrective or --index-path")
             if args.offline_docs and args.rerank and not Path(".rag/models/ms-marco-MiniLM-L-12-v2").is_dir():
                 benchmark.error("Cache the FlashRank MiniLM model before offline reranking.")
             models = LocalModels(args.answers) if args.offline_docs or args.answers else None
@@ -131,7 +132,10 @@ def main():
         claims = pipeline.ask(args.question.strip(), mode=args.mode)
         if args.json:
             status = "answered" if claims else "insufficient_evidence"
-            print(json.dumps({"status": status, "claims": claims}, indent=2))
+            result = {"status": status, "claims": claims}
+            if claims and args.strategy == "auto":
+                result["evidence_confidence"] = confidence(claims)
+            print(json.dumps(result, indent=2))
         elif not claims:
             print(NO_ANSWER)
         else:
@@ -142,7 +146,9 @@ def main():
                     if key in shown:
                         continue
                     shown.add(key)
-                    print(f'[{source["id"]}] {source["file"]}:{source["start"]}-{source["end"]}'
+                    start = source.get("quote_start", source["start"])
+                    end = source.get("quote_end", source["end"])
+                    print(f'[{source["id"]}] {source["file"]}:{start}-{end}'
                           f' - {json.dumps(source["quote"])}')
     except (OSError, RuntimeError, ValueError) as error:
         print(error, file=sys.stderr)

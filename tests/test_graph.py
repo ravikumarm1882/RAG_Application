@@ -37,6 +37,39 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(reports["graph"]["negative_empty_rate"], 1)
         self.rag.generator.assert_not_called()
 
+    def test_auto_follows_only_needed_links_and_honors_scope(self):
+        self.rag.strategy = "auto"
+        with patch.object(self.rag, "planner") as planner:
+            result = self.rag.retrieve("Atlas incident SLA", mode="bm25")
+            self.assertEqual([p["file"] for p in result], ["atlas.md", "orchid.md", "gold.md"])
+            self.assertTrue(all(p["_chain"] for p in result))
+            with patch.object(self.rag, "_graph", side_effect=AssertionError):
+                scoped = self.rag.retrieve("Atlas incident SLA", mode="bm25", files=["atlas.md"])
+                self.assertEqual([p["file"] for p in scoped], ["atlas.md"])
+                self.rag.retrieve("Atlas Cedar", mode="bm25")
+                self.rag.retrieve("inventory", mode="bm25")
+            planner.assert_not_called()
+
+    def test_auto_rejects_missing_bridge_and_preserves_full_path(self):
+        self.rag.strategy = "auto"
+        passages = self.rag.retrieve("Atlas incident SLA", mode="bm25")
+        claims = []
+        for p in passages:
+            text = p["text"].splitlines()[-1]
+            claims.append(dict(text=text, evidence=[dict(id=p["id"], quote=text)]))
+        self.rag.generator.return_value = {"claims": [claims[0], claims[-1]]}
+        self.assertEqual(self.rag.answer_passages("Atlas incident SLA", passages), [])
+        self.rag.generator.return_value = {"claims": claims}
+        self.assertEqual(len(self.rag.answer_passages("Atlas incident SLA", passages)), 3)
+
+    def test_auto_rejects_ambiguous_edges_and_cycles(self):
+        a = dict(file="a.md", text="A [[B]] [[C]]", start=1, end=1)
+        b = dict(a, file="b.md", text="[[A]]")
+        c = dict(a, file="c.md", text="Response target")
+        graph = PassageGraph([a, b, c])
+        self.assertEqual(graph.chain("A response", a, 3), [])
+        self.assertEqual(PassageGraph([a, b]).chain("A response", a, 3), [])
+
     def test_cycles_anchors_and_unknown_targets(self):
         a = dict(file="sub/a.md", text="[b](../b.md#terms) [bad](https://x) [[missing]]",
                  start=1, end=1)
@@ -99,5 +132,6 @@ class GraphTests(unittest.TestCase):
         self.rag.planner = Mock(return_value=action("abstain"))
         self.assertFalse(self.rag.ask("Atlas", mode="bm25"))
         self.rag.generator.assert_not_called()
-        with self.assertRaises(ValueError):
-            RAGPipeline(strategy="agent", corrective=True)
+        for strategy in ("agent", "auto"):
+            with self.assertRaises(ValueError):
+                RAGPipeline(strategy=strategy, corrective=True)

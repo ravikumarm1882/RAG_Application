@@ -1,0 +1,8 @@
+{
+  "minimum": {"line_recall_at_k": 0.95},
+  "maximum": {"error_rate": 0, "provider_calls": 0},
+  "answers": {
+    "minimum": {"citation_validity": 1, "citation_line_recall": 0.95, "faithfulness": 0.90, "reference_entailment": 0.80},
+    "maximum": {"false_answer_rate": 0, "false_abstention_rate": 0}
+  }
+}

@@ -73,6 +73,17 @@ class LocalModels:
 
     def extract(self, question, passages):
         """Reference-free sentence selection for the offline baseline only."""
+        if passages and all(p.get("_chain") for p in passages):
+            # Preserve every bridge in short linked records, quoting the raw Markdown.
+            claims = []
+            for p in passages:
+                lines = [line.strip() for line in p["text"].splitlines()
+                         if line.strip() and not line.lstrip().startswith("#")]
+                if len(lines) != 1:
+                    return {"claims": []}
+                quote = lines[0]
+                claims.append({"text": quote, "evidence": [{"id": p["id"], "quote": quote}]})
+            return {"claims": claims}
         query = self.embed(question)
         rows = []
         for p in passages:

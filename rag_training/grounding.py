@@ -31,7 +31,7 @@ def fit_context(question, passages, window, count=None):
 
 
 QUANTITY = re.compile(
-    r"(?:(?P<currency>[$€£])\s*)?(?P<number>(?<!\d)-?\d+(?:,\d{3})*(?:\.\d+)?)"
+    r"(?:(?P<currency>[$€£₹])\s*)?(?P<number>(?<!\d)-?\d+(?:,\d{3})*(?:\.\d+)?)"
     r"(?:[\s-]*(?P<unit>%|(?:days?|hours?|months?|years?|weeks?|gb|mb|usd|percent)\b))?",
     re.IGNORECASE,
 )
@@ -55,3 +55,107 @@ def quantities_supported(claim):
                    for n, c, u in evidence):
             return False
     return True
+
+
+# Lightweight lexical checks, independent of provider and evaluation labels.
+COMMON = frozenset("""
+a an the this that these those i my me we you our your their it its of for and or
+in on by at over into from with to as is are was were be been do does did has have
+how what when where which why who much many can could will would should please
+tell give explain compare often about per under up after before next entirely
+summarize summary key takeaways details across uploaded files specific find
+""".split())
+NEGATION = re.compile(r"\b(?:no|not|never|without|cannot)\b|n['’]t\b", re.I)
+
+
+# Normalize common business vocabulary for question matching, never for numbers.
+FORMS = {
+    "approval": "approve", "working": "work", "worked": "work",
+    "billing": "invoice", "bill": "invoice", "deadline": "due",
+    "pricing": "price", "cost": "price", "vacation": "pto",
+    "accrued": "accrue", "respond": "response", "included": "include",
+    "monthly": "month", "yearly": "year",
+}
+
+
+def terms(text):
+    words = re.findall(r"[^\W_]+", text.casefold())
+    stems = (w.removesuffix("s") if len(w) > 4 and not w.endswith("ss") else w
+             for w in words if w not in COMMON)
+    result = {FORMS.get(w, w) for w in stems}
+    if any(symbol in text for symbol in "$€£₹"):
+        result.add("price")
+    return result
+
+
+def transposed(word, available):
+    if not 5 <= len(word) <= 40 or not word.isalpha():
+        return False
+    return any(word[:i] + word[i:i+2][::-1] + word[i+2:] in available
+               for i in range(len(word) - 1))
+
+
+def relevant(question, evidence, *, query=True):
+    """Require concrete anchors, allowing minor typos and common paraphrases."""
+    requested = terms(question.partition("?")[0])
+    available = terms(evidence)
+    hits = len(requested & available)
+    minimum = 2 if query and len(requested) == 2 else (len(requested) + 1) // 2
+    if hits and hits < minimum:
+        hits += sum(transposed(w, available) for w in requested - available)
+    return hits >= minimum
+
+
+def intact_quote(quote, passage):
+    """Reject fragments cut from larger words or numbers and omitted nearby negations."""
+    for match in re.finditer(re.escape(quote), passage):
+        left, right = passage[:match.start()], passage[match.end():]
+        if left and left[-1].isalnum() and quote[0].isalnum():
+            continue
+        if right and right[0].isalnum() and quote[-1].isalnum():
+            continue
+        if quote[0].isdigit() and re.search(r"(?:\d[.,]|[$€£₹-])$", left):
+            continue
+        if quote[-1].isdigit() and re.match(r"[.,]\d|%", right):
+            continue
+        if re.search(r"(?:\bnot|\bnever|\bno|\bcannot|n['’]t)\s+$", left, re.I):
+            continue
+        return True
+    return False
+
+
+def conflicting_amounts(citations, passages):
+    """Detect otherwise identical lines giving incompatible numeric amounts."""
+    patterns = {}
+    for passage in passages:
+        for line in passage["text"].splitlines():
+            amounts = tuple(quantities(line))
+            if amounts:
+                key = QUANTITY.sub("#", line).strip().casefold()
+                patterns.setdefault(key, set()).add(amounts)
+    for ref in citations:
+        for line in ref["quote"].splitlines():
+            key = QUANTITY.sub("#", line).strip().casefold()
+            if len(patterns.get(key, ())) > 1:
+                return True
+    return False
+
+
+def grounded_claim(claim):
+    quotes = " ".join(c["quote"] for c in claim["citations"])
+    text = claim["text"]
+    if not quantities_supported(claim) or not relevant(text, quotes, query=False):
+        return False
+    if bool(NEGATION.search(text)) != bool(NEGATION.search(quotes)):
+        return False
+    return True
+
+
+def confidence(claims):
+    """Describe textual support only. Never estimate probability of truth."""
+    def direct(claim):
+        text = claim["text"].strip().casefold().rstrip(".")
+        return text and any(text == ref["quote"].casefold().rstrip(".")
+                            for ref in claim["citations"])
+
+    return "direct" if claims and all(map(direct, claims)) else "partial"

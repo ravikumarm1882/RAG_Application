@@ -7,8 +7,9 @@ from .media import fingerprint, recognize
 from .local_ai import LocalEmbedder, privacy_mode
 from .chunking import chunk_document
 from .corrective import correct
-from .grounding import fit_context, quantities_supported
-from .graph import PassageGraph, run_agent
+from .grounding import (conflicting_amounts, fit_context, grounded_claim, intact_quote,
+                        quantities_supported, relevant)
+from .graph import PassageGraph, run_agent, named_seed
 from .providers import (
     EMBEDDING_MODEL, gemini_embed, groq_assess, groq_generate, groq_plan, groq_rewrite, groq_verify,
 )
@@ -101,7 +102,19 @@ def validate_claims(output, passages):
             quote = item.get("quote")
             if not passage or not isinstance(quote, str) or not quote.strip() or quote.strip() not in passage["text"]:
                 break
+            quote = quote.strip()
+            if any(c["id"] == item["id"] and c["quote"] == quote for c in citations):
+                continue
+            # Repeated excerpts have ambiguous line numbers. Keep passage bounds then.
+            position = passage["text"].index(quote)
+            location = {}
+            if passage["text"].find(quote, position + 1) == -1:
+                first = passage["start"] + passage["text"][:position].count("\n")
+                last = first + quote.count("\n")
+                if (first, last) != (passage["start"], passage["end"]) and last <= passage["end"]:
+                    location = {"quote_start": first, "quote_end": last}
             citations.append({
+                **location,
                 **{key: passage[key] for key in ("id", "file", "start", "end")},
                 **{k: passage[k] for k in ("page", "source_hash") if k in passage},
                 "quote": quote.strip(),
@@ -140,10 +153,10 @@ class RAGPipeline:
         self.top_k = top_k
         self.runtime = Runtime(trace, deadline)
         self.runtime.privacy = self.privacy
-        if strategy not in ("standard", "graph", "agent"):
+        if strategy not in ("standard", "graph", "agent", "auto"):
             raise ValueError("Unknown retrieval strategy.")
-        if strategy == "agent" and corrective:
-            raise ValueError("Use agent or corrective retrieval separately.")
+        if strategy in ("agent", "auto") and corrective:
+            raise ValueError("Use agent, auto or corrective retrieval separately.")
         self.strategy = strategy
         self.planner = planner
         self._graph_cache = None
@@ -277,6 +290,15 @@ class RAGPipeline:
             seeds = self._search(query, mode)
             if self.strategy == "standard":
                 return seeds
+            if self.strategy == "auto":
+                root = named_seed(query, seeds)
+                if not root or self.top_k < 2:
+                    event("strategy", selected="standard")
+                    return seeds
+                with stage("graph_load"):
+                    path = self._graph(generation).chain(query, root, self.top_k)
+                event("strategy", selected="graph" if path else "standard")
+                return path or seeds
             with stage("graph_load"):
                 graph = self._graph(generation)
             if self.strategy == "agent":
@@ -334,23 +356,42 @@ class RAGPipeline:
     @operation
     def answer_passages(self, question, passages):
         """Generate and validate against an already retrieved ranking."""
+        chain = any(p.get("_chain") for p in passages)
         if passages and self.context_tokens is not None:
             fitted = fit_context(question, passages, self.context_tokens)
-            if (self.corrective or self.strategy == "agent") and len(fitted) != len(passages):
+            if (chain or self.corrective or self.strategy == "agent") and len(fitted) != len(passages):
                 event("abstain", reason="context_limit")
                 return []
             passages = fitted
         if not passages:
             return []
+        if self.strategy == "auto" and not relevant(question, " ".join(p["text"] for p in passages)):
+            event("abstain", reason="question_coverage")
+            return []
         with stage("generation"):
             output = self.generator(question, [passage.copy() for passage in passages])
         claims = validate_claims(output, passages)
-        if self.verify != "quotes":
+        if self.strategy == "auto":
+            sources = {p["id"]: p["text"] for p in passages}
+            claims = [c for c in claims if grounded_claim(c) and all(
+                intact_quote(ref["quote"], sources[ref["id"]]) for ref in c["citations"])]
+        elif self.verify != "quotes":
             claims = [c for c in claims if quantities_supported(c)]
         if claims and self.verify == "semantic":
             with stage("verification"):
                 labels = groq_verify(claims, passages)
             claims = [c for c, label in zip(claims, labels, strict=True) if label == "supported"]
+        if self.strategy == "auto":
+            citations = [ref for c in claims for ref in c["citations"]]
+            if citations and conflicting_amounts(citations, passages):
+                event("abstain", reason="conflicting_amounts")
+                return []
+            if chain and {c["id"] for c in citations} != {p["id"] for p in passages}:
+                event("abstain", reason="incomplete_chain")
+                return []
+            if not relevant(question, " ".join(c["quote"] for c in citations)):
+                event("abstain", reason="citation_coverage")
+                return []
         raw = output.get("claims") if isinstance(output, dict) else None
         event("claims", generated=len(raw) if isinstance(raw, list) else 0, accepted=len(claims))
         return claims

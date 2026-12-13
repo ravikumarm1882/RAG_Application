@@ -92,6 +92,7 @@ class ApiTests(unittest.TestCase):
         ]}
         answer = ask()
         self.assertEqual(answer["status"], "answered")
+        self.assertEqual(answer["evidence_confidence"], "direct")
         self.assertEqual(answer["claims"][0]["citations"][0]["file"], "policy.txt")
 
     def test_independent_rate_limits(self):

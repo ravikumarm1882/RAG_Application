@@ -61,3 +61,24 @@ Use a JSONL row with `question`, `file`, one-based `lines`, and an optional `als
 Offline evaluation uses pinned Xenova ONNX weights for all-MiniLM-L6-v2 and nli-deberta-v3-xsmall. The baseline extracts at most two non-heading lines with cosine at least 0.35 and within 0.1 of the best line. Its claims copy the quotes, so high faithfulness is expected even for an irrelevant answer. The encoder and entailment model truncate at 256 and 512 tokens respectively. These are automated indicators, not human judgments. Live Groq evaluation and local extraction use different generators and should be compared separately.
 
 For a local reranking comparison install the rerank extra and cache FlashRank's model before running offline. Add `--rerank` or `--rerank --mmr-lambda 0.7` to the hybrid benchmark. Corrective and agent strategies require Groq and cannot be combined with `--offline-docs`.
+
+## Phase 15 automatic retrieval
+
+Install the evaluation extra and cache the local models as described above. Run `python scripts/check_auto.py` from the repository root. The script isolates the tracked observatory guide from other documents, uses temporary indexes, runs four datasets and writes aggregate checks to `.rag/auto/quality.json`. The workflow runs these checks with [separate thresholds](quality/auto.json), preserving the original regression baseline.
+
+The offline comparison used hybrid MiniLM retrieval, extractive generation, and a local NLI judge. Policy, robustness and [additional accuracy cases](datasets/accuracy.jsonl) use k=2. Linked documents use k=3. The auto extractor quotes each step of a linked path when each passage contains one body line. It abstains on more complex linked records. Production uses the selected answer model.
+
+| Dataset | Rows | Unsupported answers, standard → auto | Citation line recall, standard → auto | Reference entailment, standard → auto |
+| --- | ---: | ---: | ---: | ---: |
+| Policy | 14 | 1/2 → 0/2 | 100% → 100% | 83.3% → 83.3% |
+| Robustness | 8 | 1/2 → 0/2 | 100% → 100% | 100% → 100% |
+| Accuracy | 8 | 2/4 → 0/4 | 100% → 100% | 100% → 100% |
+| Linked | 6 | 0/1 → 0/1 | 53.3% → 100% | 0% → 80% |
+
+All 27 answerable rows received a response. An answer can still miss the reference or include extra facts. These small development fixtures include overlapping questions and guided tuning. The measurements do not establish performance on unseen documents or live Ollama and Groq answers.
+
+### Graph and agent review
+
+On the linked hybrid fixture, standard retrieval covered 76.7% of required lines, graph and auto covered 100%. Graph alone left citation line recall at 53.3%. The automatic path check and linked extractor together raised it to 100%. The answer comparison includes both retrieval and extraction changes.
+
+A separate BM25 exercise used a scripted planner following the first visible link and stopping on a plan request, no further links or the step limit. Standard, graph, scripted agent and auto retrieved 53.3%, 100%, 73.3% and 100% of required lines respectively. The script used 12 planning decisions over six questions. A live planner may behave differently. Agent mode remains opt-in because it can add up to three planner calls and select incomplete evidence. Auto follows only unambiguous paths without a planner.

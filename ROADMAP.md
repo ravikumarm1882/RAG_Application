@@ -11,13 +11,14 @@ Review each phase after its tests pass. Keep the default CLI behavior stable whi
 7. **Reliability (v0.7.0).** Add privacy-aware tracing, bounded retries, deadlines and circuit breakers. Test simulated failures.
 8. **Corrective retrieval (v0.8.0).** Decompose complex queries and retry weak evidence within a fixed budget. Evaluate abstention.
 9. **Service layer (v0.9.0).** Add an API, concurrency controls and access checks. Test isolation and load.
-10. **Graph and agent experiments (v1.0.0, awaiting review).** Compare bounded multi-hop retrieval with the simpler baseline on linked documents.
+10. **Graph and agent experiments (v1.0.0, reviewed in Phase 15).** Compare bounded multi-hop retrieval with the simpler baseline on linked documents.
 
 ## DocGems application
 
-[Release history](CHANGELOG.md) covers the product features delivered through v1.13.0.
+[Release history](CHANGELOG.md) covers the product features delivered through v1.15.0.
 
 14. **Advanced chat (v1.14.0).** Branch, edit and regenerate saved messages, search and organize chats, suggest follow-ups, stop requests, export transcripts and collect feedback. See the [upgrade guide](ACCOUNTS.md#advanced-chat-in-v1140).
-15. **RAG intelligence and accuracy (v1.15.0, planned).** Evaluate unsupported answers, multi-document reasoning, citation accuracy and evidence confidence. Review graph and agent retrieval against the baseline before selecting strategies automatically. Expand labeled test sets.
+15. **RAG intelligence and accuracy (v1.15.0).** Added automatic link traversal, evidence checks, confidence labels, precise citation locations and new labeled evaluations. See the [graph and agent review](EVALUATION.md#graph-and-agent-review).
+16. **Knowledge bases and workspaces (planned).** Organize multiple independent document collections per account and scope chat and indexing to each collection.
 
 Follow the [release and approval process](RELEASING.md) for every phase.

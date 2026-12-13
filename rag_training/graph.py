@@ -6,6 +6,7 @@ from collections import defaultdict, deque
 from pathlib import PurePosixPath
 from urllib.parse import unquote
 
+from .grounding import terms
 from .runtime import check_time, event, stage
 
 
@@ -24,6 +25,15 @@ def numbered(passages):
 
 def slug(name):
     return re.sub(r"[^\w]+", "-", name.casefold()).strip("-")
+
+
+def named_seed(question, seeds):
+    """Only follow a single named document. Preserve ordinary comparison rankings."""
+    query = "-" + slug(question) + "-"
+    matches = [p for p in seeds if "-" + slug(PurePosixPath(p["file"]).stem) + "-" in query]
+    if len(matches) == 1 and LINK.search(matches[0]["text"]):
+        return matches[0]
+    return None
 
 
 class PassageGraph:
@@ -63,6 +73,25 @@ class PassageGraph:
                     continue
             if candidates:
                 yield candidates[0]
+
+    def chain(self, question, root, limit):
+        """Return a unique path only if a linked passage adds requested evidence."""
+        missing = terms(question) - terms(root["text"])
+        path = [root]
+        for _ in range(min(2, limit - 1)):
+            if not missing:
+                break
+            check_time()
+            targets = {identity(p): p for p in self.neighbors(path[-1])}
+            if len(targets) != 1:
+                break
+            key, target = next(iter(targets.items()))
+            if any(identity(p) == key for p in path):
+                break
+            path.append(target)
+            if missing & terms(target["text"]):
+                return numbered(dict(p, _chain=True) for p in path)
+        return []
 
     def expand(self, seeds, limit):
         """Visit the best hit and its two-hop neighborhood, then fill from retrieval."""

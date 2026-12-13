@@ -4,7 +4,7 @@
 
 DocGems answers questions about Markdown, TXT, CSV, PDF and DOCX files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
 
-## Google accounts, documents and chat (v1.14)
+## Google accounts, documents and chat (v1.15)
 
 Follow the [Google and PostgreSQL setup guide](ACCOUNTS.md) to enable invitation-only Google sign-in, profile editing and administrative APIs. Existing development, API key and password configurations remain available. After Google sign-in, select **Upload Your First Doc** or **Manage my documents**. Each account has a separate document folder, Qdrant index and background job. You can delete the last personal file. Chat becomes available again after the next successful upload.
 
@@ -21,6 +21,8 @@ Follow the [Google and PostgreSQL setup guide](ACCOUNTS.md) to enable invitation
 **Upgrading from v1.13** — For Supabase, apply [006_chat.sql](migrations/006_chat.sql) after the privacy migration. In the project environment run `python -m pip install -e ".[api,local]"` for private or hybrid mode, or use `.[api]` for cloud mode. Restart the API. Existing indexes and documents need no changes.
 
 Open **Chat with my docs** to search, pin or archive conversations. Use **Branch here** to keep an independent copy through a reply. Edit and resend questions, regenerate replies, save personal answer edits, rate answers and export saved conversations. See the [advanced chat guide](ACCOUNTS.md#advanced-chat-in-v1140) for follow-ups, cancellation, quotas and privacy.
+
+**Upgrading from v1.14** — Reinstall the editable package with your existing extras and restart the API. No migration, model download or index rebuild is required. Review [automatic retrieval](#automatic-retrieval-and-evidence-confidence) and [offline evaluation results](EVALUATION.md#phase-15-automatic-retrieval).
 
 ## Private setup
 
@@ -178,7 +180,7 @@ Each pipeline holds up to 128 query embeddings and 128 candidate lists in memory
 
 If you have a JSON index from the previous version, run `rag-training migrate-index` after installing the updated dependencies. It imports `.rag/index.json` into an empty Qdrant store without calling either API. You can also pass a different JSON file as an argument.
 
-By default, `ask` prints each distinct source quote with its citation ID, filename, and passage line range. Use `--json` to include the generated claims and their citations. The CLI drops claims with missing or invalid citations and reports insufficient evidence when no claim survives. The displayed quote lets you judge whether it supports the claim.
+By default, `ask` prints each distinct source quote with its citation ID, filename, and the quote line range when uniquely located, otherwise the passage range. Use `--json` to include the generated claims and their citations. The CLI drops claims with missing or invalid citations and reports insufficient evidence when no claim survives. The displayed quote lets you judge whether it supports the claim.
 
 If query embedding fails or vector search returns no passages, BM25 scans the existing Qdrant passage text for matching words. No rebuild is needed. This scan is intended for small collections. If no words match, the pipeline skips Groq and returns no claims. Indexing still requires embeddings.
 
@@ -200,14 +202,25 @@ for claim in claims:
 
 By default, `rag.retrieve(question)` returns passages with IDs and source locations without generating an answer. `rag.ask(question)` returns validated claims and their citations, or an empty list when none pass validation. The CLI loads `.env` automatically. Applications importing the package can set environment variables or load their own `.env` file.
 
+## Automatic retrieval and evidence confidence
+
+DocGems-created API pipelines use `auto` for searches and answers. Python and CLI callers opt in with `RAGPipeline(strategy="auto")` or `--strategy auto`. Injected pipelines keep their own settings.
+
+1. Search normally using the requested retrieval mode. When the question names one matching linked document, follow up to two unambiguous links within the index. Use the path only if it adds a missing question term. File selection disables link expansion.
+2. Check question terms against the passages before generation and the cited quotes afterward. A linked answer needs citations for every passage on the path. Auto checks digit-based amounts, clipped words and numbers, basic negations and conflicting amounts on otherwise identical lines. No extra planning or verification model call is required. Explicit `--verify semantic` adds the model check. Use corrective retrieval separately.
+3. Review the confidence label alongside the sources. `direct` means every claim matches a whole cited excerpt after case and final-period normalization. `partial` means at least one claim differs. Both describe wording overlap. Neither estimates the probability of correctness. Unique excerpts can have `quote_start` and `quote_end` in addition to the original passage bounds.
+
+These English-oriented checks can miss paraphrases or accept a related passage about a different subject. Include the subject and requested fact in the question. Use Matching passages to inspect sources when an answer is withheld.
+
 ## Graph and agent retrieval
 
-The default strategy is `standard`. Use `--strategy graph` for explicit relationships between indexed documents. A [sample project](datasets/linked/docs/atlas.md) links to a plan which references a support tier. Its answer requires three sources. Use a separate index for this example.
+The CLI and Python default strategy is `standard`. Use `--strategy graph` for explicit relationships between indexed documents. A [sample project](datasets/linked/docs/atlas.md) links to a plan which references a support tier. Its answer requires three sources. Use a separate index for this example.
 
 ```powershell
 rag-training index datasets/linked/docs --index-path .rag/linked
 rag-training evaluate --index-path .rag/linked --dataset datasets/linked/questions.jsonl --mode bm25 --k 3
 rag-training evaluate --index-path .rag/linked --dataset datasets/linked/questions.jsonl --mode bm25 --k 3 --strategy graph
+rag-training ask "Atlas incident SLA" --index-path .rag/linked --mode bm25 --strategy auto --json
 rag-training ask "Atlas incident SLA" --index-path .rag/linked --mode bm25 --strategy agent --trace --json
 ```
 

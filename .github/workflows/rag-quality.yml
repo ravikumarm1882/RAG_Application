@@ -45,6 +45,8 @@ jobs:
           rag-training evaluate --offline-docs docs --answers --mode hybrid --k 2 --results-dir .rag/ci > /dev/null
           rag-training evaluate --offline-docs docs --answers --mode hybrid --k 2 --dataset datasets/robustness.jsonl --results-dir .rag/ci > /dev/null
           rag-training evaluate --offline-docs datasets/linked/docs --answers --mode hybrid --strategy graph --k 3 --dataset datasets/linked/questions.jsonl --results-dir .rag/ci > /dev/null
+      - name: Check automatic retrieval and evidence coverage
+        run: python scripts/check_auto.py
       - name: Build dashboard with target thresholds
         if: always()
         run: rag-training dashboard --results-dir .rag/ci --output .rag/ci/dashboard.html

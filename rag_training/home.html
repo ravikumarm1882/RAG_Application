@@ -844,8 +844,9 @@ byId('closePreview').onclick=()=>{
   if(returnTo?.isConnected){returnTo.focus();returnTo.scrollIntoView({block:'center'})}
 };
 function cite(article,source){
+  const start=source.quote_start??source.start,end=source.quote_end??source.end;
   const where=source.page?'Page '+source.page:
-    source.start===source.end?'Line '+source.start:'Lines '+source.start+'–'+source.end;
+    start===end?'Line '+start:'Lines '+start+'–'+end;
   const detail=append(article,'details','');
   append(detail,'summary','Found in: '+source.file+' • '+where);
   append(detail,'blockquote',source.quote||('Indexed lines '+source.start+'–'+source.end+' in '+source.file));
@@ -869,6 +870,11 @@ function renderResponse(reply,summary,action,data){
     const items=action==='ask'?data.claims:data;
     summary.textContent=items.length?(action==='ask'?'Answer with sources':'Matching passages · '+items.length)
       :"I couldn't find a clear answer to that in your uploaded files. Try rephrasing or uploading another document.";
+    if(data.evidence_confidence){
+      const direct=data.evidence_confidence==='direct';
+      append(reply,'small',direct?'Evidence confidence · Direct quote':'Evidence confidence · Partial text match')
+        .title='Compares answer wording with cited excerpts. Review the sources for meaning and context.';
+    }
     for(const item of items){
       const article=append(reply,'article','');
       append(article,'p',item.text);
@@ -1071,7 +1077,7 @@ async function exportChat(print){
       for(const item of items){
         lines.push(item.text);
         for(const ref of item.citations||[item]){
-          lines.push('> '+ref.file+' · '+(ref.page?'Page '+ref.page:'Lines '+ref.start+'–'+ref.end)
+          lines.push('> '+ref.file+' · '+(ref.page?'Page '+ref.page:'Lines '+(ref.quote_start??ref.start)+'–'+(ref.quote_end??ref.end))
             +(ref.quote?'\n> '+ref.quote.replaceAll('\n','\n> '):''));
         }
       }

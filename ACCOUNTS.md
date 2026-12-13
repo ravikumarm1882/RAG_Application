@@ -105,6 +105,12 @@ In Supabase mode the browser sends questions to POST /v1/chats/send with an acti
 
 **Privacy** — Even with local inference, PostgreSQL stores chat titles, questions, answers, matching passages and cited text. The database may be hosted remotely. Removing a document leaves historical replies intact. Delete a conversation to remove its turns from the active database. Database backup retention is separate. Earlier questions are displayed for reference and are not added to AI prompts. Direct /v1/ask and /v1/retrieve requests and other authentication modes remain stateless.
 
+## Evidence in v1.15.0
+
+Automatic retrieval runs inside the active account index. Selecting files keeps retrieval within that selection. Answers returned by `/v1/ask` and saved in `/v1/chats/send` can include `evidence_confidence` and precise excerpt lines. Direct quote means the answer wording matches the excerpts. Partial text match means some wording differs. Check the original sources for context. Personal revisions do not change the label on the original answer. Older chats remain readable without a label.
+
+Upgrading from v1.14 needs no SQL migration. Reinstall with your existing extras and restart the API. Privacy mode, quota accounting and retention settings still apply.
+
 ## Advanced chat in v1.14.0
 
 For Supabase upgrades from v1.13, apply [006_chat.sql](migrations/006_chat.sql) as migration owner, reinstall the package and restart the server. No new environment variables are needed.
