@@ -169,8 +169,8 @@ class Privacy:
         with self.scope(request, recent=True) as (db, uid, user):
             expire(db, uid, user["retention_days"])
             data = dict(profile=user, sessions=sessions(db, uid, token(request)))
-            for table, columns in [("conversations", "id,title,updated_at"),
-                                   ("turns", "id,conversation_id,question,action,response,created_at"),
+            for table, columns in [("conversations", "id,title,updated_at,pinned,archived"),
+                                   ("turns", "id,conversation_id,question,action,response,created_at,feedback,revision"),
                                    ("daily_usage", "usage_day,questions,tokens")]:
                 data[table] = db.execute(f"SELECT {columns} FROM docgems.{table} "
                                          "WHERE user_id=%s ORDER BY 1", (uid,)).fetchall()

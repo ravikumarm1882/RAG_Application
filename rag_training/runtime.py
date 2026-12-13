@@ -11,6 +11,7 @@ from functools import wraps
 from uuid import uuid4
 
 
+_stop = ContextVar("rag_stop", default=None)
 _current = ContextVar("rag_operation", default=None)
 _meter = ContextVar("rag_meter", default=None)
 
@@ -78,7 +79,20 @@ def remaining():
     return state[2] - time.monotonic() if state else math.inf
 
 
+@contextmanager
+def cancellation_scope():
+    flag = threading.Event()
+    token = _stop.set(flag)
+    try:
+        yield flag
+    finally:
+        _stop.reset(token)
+
+
 def check_time():
+    flag = _stop.get()
+    if flag and flag.is_set():
+        raise TimeoutError("Query stopped.")
     if remaining() <= 0:
         raise TimeoutError("Query deadline exceeded.")
 

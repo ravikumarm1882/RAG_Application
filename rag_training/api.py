@@ -27,6 +27,7 @@ from .conversations import Conversations
 from .google_login import GoogleLogin, register_accounts, token
 from .auth import COOKIE, LIFETIME, Sessions
 from .pipeline import RAGPipeline
+from .runtime import cancellation_scope
 from .local_ai import privacy_mode
 from .admin import register_admin
 from .privacy import Privacy
@@ -355,7 +356,27 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             raise HTTPException(503, "Index unavailable.")
         return {"status": "ready"}
 
-    async def query_user(pipeline, fn, query):
+    async def query_user(request, pipeline, fn, query):
+        async def watch_disconnect(flag):
+            while True:
+                await asyncio.sleep(0.15)
+                if await request.is_disconnected():
+                    flag.set()
+                    return
+
+        with cancellation_scope() as flag:
+            watcher = asyncio.create_task(watch_disconnect(flag))
+            try:
+                result = await run_query(pipeline, fn, query)
+                if flag.is_set():
+                    raise HTTPException(499, "Stopped.")
+                return result
+            finally:
+                watcher.cancel()
+                with suppress(asyncio.CancelledError):
+                    await watcher
+
+    async def run_query(pipeline, fn, query):
         options = {"mode": query.mode}
         if query.files is not None:
             options["files"] = query.files
@@ -364,12 +385,12 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         return await execute(fn, query.question, **options)
 
     @app.post("/v1/retrieve", response_model=list[Passage], response_model_exclude_none=True)
-    async def retrieve(query: Query, pipeline=Depends(access)):
-        return await query_user(pipeline, pipeline.retrieve, query)
+    async def retrieve(request: Request, query: Query, pipeline=Depends(access)):
+        return await query_user(request, pipeline, pipeline.retrieve, query)
 
     @app.post("/v1/ask", response_model=Answer, response_model_exclude_none=True)
-    async def ask(query: Query, pipeline=Depends(access)):
-        claims = await query_user(pipeline, pipeline.ask, query)
+    async def ask(request: Request, query: Query, pipeline=Depends(access)):
+        claims = await query_user(request, pipeline, pipeline.ask, query)
         return {"status": "answered" if claims else "insufficient_evidence", "claims": claims}
 
     if google:
@@ -383,11 +404,13 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             if query.chat_id:
                 await run_in_threadpool(chats.check, request, query.chat_id)
             if query.action == "ask":
-                result = Answer.model_validate(await ask(query, pipeline)).model_dump(exclude_none=True)
+                result = Answer.model_validate(await ask(request, query, pipeline)).model_dump(exclude_none=True)
             else:
                 result = [Passage.model_validate(item).model_dump(exclude_none=True)
-                          for item in await retrieve(query, pipeline)]
-            chat_id = await run_in_threadpool(chats.save, request, query, result)
-            return {"chat_id": chat_id, "response": result}
+                          for item in await retrieve(request, query, pipeline)]
+            if await request.is_disconnected():
+                raise HTTPException(499, "Stopped.")
+            chat_id, turn_id = await run_in_threadpool(chats.save, request, query, result)
+            return {"chat_id": chat_id, "turn_id": turn_id, "response": result}
 
     return app

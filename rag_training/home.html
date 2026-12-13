@@ -216,6 +216,16 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 #pageBody pre{white-space:pre-wrap;overflow-wrap:anywhere}
 #chatScope{padding:10px 14px;background:#e6f7f1;border-radius:12px}
 #results .link{margin-top:8px}
+#history input,#history select{width:100%;min-width:0;margin-top:10px;padding:9px}
+.turnTools{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.turnTools button{font:inherit;font-size:13px;color:#075748;background:white;border:1px solid #badbd4;border-radius:12px;padding:6px 10px;text-align:left}
+.turnTools button:hover,.turnTools button[aria-pressed=true]{background:#096c5d;color:white}
+#history button:hover{ text-decoration:underline }
+#stopChat{background:#94383a}
+@media print{
+  body.printChat>*:not(#printCopy){display:none!important}
+  #printCopy{white-space:pre-wrap;overflow-wrap:anywhere;font:12pt/1.5 sans-serif;color:black}
+}
 </style>
 </head>
 <body id="top" data-privacy="private" data-mode="development" data-session="no">
@@ -404,8 +414,12 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <div id="chatLayout">
 <aside id="history" hidden aria-label="Saved conversations">
 <button id="newChat" type="button">+ New chat</button>
+<input id="findChats" type="search" maxlength="200" aria-label="Search saved chats" placeholder="Search saved chats">
+<select id="chatFilter" aria-label="Show conversations"><option value="active">Active chats</option><option value="archived">Archived chats</option></select>
 <div id="chatList"></div>
-<div id="historyActions" hidden><button id="renameChat">Rename</button><button id="deleteChat">Delete</button></div>
+<div id="historyActions" hidden><button id="pinChat">Pin</button><button id="archiveChat">Archive</button>
+<button id="markdownChat">Markdown</button><button id="pdfChat">Print / PDF</button>
+<button id="renameChat">Rename</button><button id="deleteChat">Delete</button></div>
 <p class="hint" id="historyNote">Questions, replies and cited excerpts are saved in PostgreSQL until you delete the chat, even if you remove a file.</p>
 </aside>
 <div id="chatMain">
@@ -423,6 +437,7 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <label>Show<select id="kind"><option value="retrieve">Matching passages</option><option value="ask">Answer with citations</option></select></label>
 <p class="hint" id="notice">Keyword search uses the local index. No AI provider is needed for the default server.</p>
 <button type="submit" class="btn" id="submit">Send <svg class="icon"><use href="#arrow"/></svg></button>
+<button type="button" class="btn" hidden id="stopChat">Stop</button>
 </form>
 <p class="hint" role="status" id="status"></p>
 </div></div>
@@ -774,6 +789,7 @@ byId('close').onclick=()=>{
   panel.hidden=true;
   byId('open').setAttribute('aria-expanded','false');
   byId('open').focus();
+  stopChat.hidden=true;findChats.value="";chatFilter.value="active";
   active?.abort();active=null;key.readOnly=false;form.reset();login.reset();notice();
   logout.disabled=byId('signIn').disabled=submit.disabled=false;
   results.replaceChildren();statusLine.textContent='';
@@ -862,7 +878,10 @@ function renderResponse(reply,summary,action,data){
       }
     }
 }
+const stopChat=byId('stopChat'),findChats=byId('findChats'),chatFilter=byId('chatFilter');
+let saving=true,currentChat=null;
 function setHistoryMode(enabled){
+  saving=enabled;
   byId('historyNote').textContent=enabled?'New messages and cited excerpts are saved according to your retention settings.':'Saving is off. New replies are temporary. Existing chats remain available.';
 }
 let chatId=null,historyVersion=0;
@@ -871,6 +890,7 @@ async function historyRequest(path='',body){
   const response=await fetch('/v1/chats'+path,{headers:{...accountHeaders(),'Content-Type':'application/json'},
     method:body?'POST':'GET',body:body?JSON.stringify(body):undefined});
   if(response.status===401)location.replace('/');
+  if(response.status===409)throw Error('Enable saving in My profile to branch.');
   if(!response.ok)throw Error(response.status===404?'This conversation no longer exists.':'Could not load saved chats. Please retry or check the database setup.');
   return response.json();
 }
@@ -895,14 +915,17 @@ async function loadChats(restore=true,selected=null,mutation=null){
   submit.disabled=true;
   statusLine.textContent='Loading chats...';
   try{
-    if(mutation)await mutation();
+    const changed=mutation?await mutation():null;
+    if(changed?.branch)selected=changed.branch;
     if(version!==historyVersion)return;
     if(mutation&&restore)resetChat();
-    const chats=await historyRequest();
+    const all=await historyRequest('?q='+encodeURIComponent(findChats.value.trim()));
+    const chats=all.filter(c=>c.archived===(chatFilter.value==='archived'));
     if(version!==historyVersion)return;
     chatList.replaceChildren();
+    if(!chats.length)append(chatList,'p','No matching chats.');
     for(const chat of chats){
-      const button=append(chatList,'button',chat.title);
+      const button=append(chatList,'button',(chat.pinned?'★ ':'')+chat.title);
       button.title=chat.title;
       button.dataset.id=chat.id;
       button.onclick=()=>loadChats(true,chat.id);
@@ -915,11 +938,15 @@ async function loadChats(restore=true,selected=null,mutation=null){
       chatId=chat?.id||null;
       for(const turn of chat?.turns||[]){
         const {reply}=addQuestion(turn.question);
-        renderResponse(reply,append(reply,'strong',''),turn.action,turn.response);
+        displayTurn(reply,turn);
       }
       results.scrollTop=results.scrollHeight;
     }
-    showTitle(chats.find(chat=>chat.id===chatId)?.title);
+    currentChat=all.find(chat=>chat.id===chatId)||currentChat;
+    byId('pinChat').textContent=currentChat?.pinned?'Unpin':'Pin';
+    byId('archiveChat').textContent=currentChat?.archived?'Unarchive':'Archive';
+    showTitle(chatId?currentChat?.title:null);
+    return true;
     statusLine.textContent='';
   }catch(error){
     if(version===historyVersion)statusLine.textContent=error.message;
@@ -930,7 +957,142 @@ async function loadChats(restore=true,selected=null,mutation=null){
     }
   }
 }
-byId('newChat').onclick=()=>{resetChat();terms.focus()};
+function activeList(){
+  findChats.value='';
+  chatFilter.value='active';
+}
+byId('newChat').onclick=()=>{activeList();resetChat();loadChats(false);terms.focus()};
+findChats.onsearch=()=>loadChats(false);
+findChats.onkeydown=e=>{
+  if(e.key==='Enter'){e.preventDefault();loadChats(false)}
+};
+findChats.placeholder='Search chats · Enter';
+chatFilter.onchange=()=>loadChats(true);
+function toggleState(field){
+  const {pinned,archived}=currentChat;
+  const change={pinned,archived};
+  change[field]=!change[field];
+  loadChats(field==='archived',null,()=>historyRequest('/'+chatId+'/state',change));
+}
+byId('pinChat').onclick=()=>toggleState('pinned');
+byId('archiveChat').onclick=()=>toggleState('archived');
+
+function displayTurn(reply,turn){
+  reply.replaceChildren();
+  if(turn.revision){
+    append(reply,'strong','Your edited answer');
+    append(reply,'p',turn.revision);
+    append(reply,'small','Original response and sources below');
+  }
+  renderResponse(reply,append(reply,'strong',''),turn.action,turn.response);
+  const bar=append(reply,'div','');
+  bar.className='turnTools';
+  function tool(label,run){
+    const button=append(bar,'button',label);
+    button.type='button';
+    button.onclick=async()=>{
+      if(active||submit.disabled)return;
+      try{await run()}catch(error){statusLine.textContent=error.message}
+    };
+    return button;
+  }
+  const source=turn.chat_id||chatId;
+  const path='/'+source+'/turns/'+turn.id;
+  async function branch(include,question){
+    if(!saving)throw Error('Enable saving in My profile to branch.');
+    activeList();
+    const ok=await loadChats(true,null,async()=>{
+      const copy=await historyRequest('/'+source+'/branch',{turn_id:turn.id,include});
+      return {branch:copy.id};
+    });
+    if(!ok)return;
+    terms.value=question||'';
+    kind.value=turn.action;
+    selectedStarter='';
+    notice();
+    terms.focus();
+    if(!include)form.requestSubmit();
+  }
+  if(turn.id){
+    tool('Branch here',()=>branch(true));
+    tool('Edit & resend',()=>{
+      const value=prompt('Send in a new branch using the current document selection',turn.question)?.trim();
+      if(value&&value.length>2000)throw Error('Use up to 2,000 characters.');
+      if(value)return branch(false,value);
+    });
+    tool('Regenerate',()=>branch(false,turn.question)).title='Retry in a new branch using the current document selection';
+    async function update(field,value){
+      bar.inert=true;
+      try{
+        const saved=await historyRequest(path+'/'+field,{[field]:value});
+        Object.assign(turn,saved);
+        displayTurn(reply,turn);
+      }finally{bar.inert=false}
+    }
+    if(turn.action==='ask'){
+      tool('Edit answer',()=>{
+        const value=prompt('Your version (up to 6,000 characters). Original sources stay with the original answer.',
+          turn.revision||turn.response.claims.map(c=>c.text).join('\n'))?.trim();
+        if(value&&value.length>6000)throw Error('Use up to 6,000 characters.');
+        if(value)return update('revision',value);
+      });
+      if(turn.revision)tool('Remove edit',()=>update('revision',null));
+    }
+    for(const [label,value] of [['👍',1],['👎',-1]]){
+      const rating=tool(label,()=>update('feedback',turn.feedback===value?null:value));
+      rating.setAttribute('aria-pressed',String(turn.feedback===value));
+      rating.setAttribute('aria-label',value===1?'Helpful':'Unhelpful');
+    }
+  }
+  const topic=turn.question.slice(0,130);
+  const items=turn.action==='ask'?turn.response.claims:turn.response;
+  const file=items[0]?.citations?.[0]?.file||items[0]?.file;
+  const prompts=items.length?['What exceptions apply to “'+topic+'”?',
+    'What examples '+(file?'in '+file+' ':'')+'explain “'+topic+'”?']:['Which passages mention “'+topic+'”?'];
+  for(const suggestion of prompts)tool(suggestion,()=>{
+    terms.value=suggestion.slice(0,2000);
+    selectedStarter='';
+    kind.value=items.length?'ask':'retrieve';
+    notice();terms.focus();
+  });
+}
+async function exportChat(print){
+  const id=chatId;
+  try{
+    const chat=await historyRequest('/'+id);
+    if(chatId!==id)return;
+    const lines=['# '+chat.title];
+    for(const turn of chat.turns){
+      lines.push('## You',turn.question);
+      if(turn.revision)lines.push('## Your edited answer',turn.revision);
+      lines.push('## '+(turn.action==='ask'?'Original answer':'Matching passages'));
+      const items=turn.action==='ask'?turn.response.claims:turn.response;
+      if(!items.length)lines.push('Insufficient evidence.');
+      for(const item of items){
+        lines.push(item.text);
+        for(const ref of item.citations||[item]){
+          lines.push('> '+ref.file+' · '+(ref.page?'Page '+ref.page:'Lines '+ref.start+'–'+ref.end)
+            +(ref.quote?'\n> '+ref.quote.replaceAll('\n','\n> '):''));
+        }
+      }
+    }
+    const text=lines.join('\n\n');
+    if(print){
+      const copy=append(document.body,'pre',text);
+      copy.id='printCopy';
+      document.body.classList.add('printChat');
+      try{window.print()}finally{copy.remove();document.body.classList.remove('printChat')}
+    }else{
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob([text],{type:'text/markdown;charset=utf-8'}));
+      link.download='DocGems-'+id+'.md';
+      link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    }
+  }catch(error){statusLine.textContent=error.message}
+}
+byId('markdownChat').onclick=()=>exportChat(false);
+byId('pdfChat').onclick=()=>exportChat(true);
+
 byId('renameChat').onclick=()=>{
   const title=prompt('Name this chat',byId('currentTitle').textContent)?.trim();
   if(!title)return;
@@ -955,6 +1117,8 @@ form.onsubmit=async e=>{
   const request=new AbortController();
   historyPanel.inert=true;
   active=request;submit.disabled=true;key.readOnly=true;
+  stopChat.hidden=false;
+  stopChat.onclick=()=>request.abort();
   const {message,reply}=addQuestion(question);
   const summary=append(reply,'strong','Searching your docs for exact matches...');
   selectedStarter=terms.value='';notice();
@@ -985,19 +1149,22 @@ form.onsubmit=async e=>{
     const data=await response.json();
     if(active!==request)return;
     if(accountId){
-      renderResponse(reply,summary,action,data.response);
+      stopChat.hidden=true;
+      displayTurn(reply,{question,action,response:data.response,id:data.turn_id,chat_id:data.chat_id});
       setHistoryMode(Boolean(data.chat_id));
       if(data.chat_id){
+        if(!chatId)activeList();
         chatId=data.chat_id;
         await loadChats(false);
       }else statusLine.textContent='This reply was not saved.';
-    }else renderResponse(reply,summary,action,data);
+    }else displayTurn(reply,{question,action,response:data});
   }catch(error){
-    if(active===request)summary.textContent='Could not reach the DocGems API. Check your connection.';
+    if(active===request)summary.textContent=request.signal.aborted?'Stopped.':'Could not reach the DocGems API. Check your connection.';
   }finally{
     if(active===request){
       refreshUsage();
       historyPanel.inert=false;
+      stopChat.hidden=true;
       active=null;submit.disabled=false;key.readOnly=false;
       if(reply.isConnected)results.scrollTop=Math.max(message.offsetTop,reply.offsetTop-results.clientHeight/3);
     }

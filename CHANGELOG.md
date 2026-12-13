@@ -2,6 +2,16 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.14.0 — Advanced chat
+
+- Search saved titles, questions, responses, personal edits and cited sources. Pin conversations or move them to the archive. Retention rules still apply.
+- Branch at any saved reply. Editing and resending a question or regenerating a reply creates an independent branch using the current document selection. Retries count toward usage.
+- Save a personal answer revision alongside the original answer and its citations. Rate a reply with thumbs up or down. Encrypted account exports include revisions, ratings and chat settings.
+- Select a suggested follow-up to review before sending. Stop a pending request from the chat panel. Provider calls already in progress can finish and accepted questions still count.
+- Download a saved transcript as Markdown or use Print / PDF. These copies include source excerpts and are unencrypted. Temporary replies are excluded.
+
+**Upgrade** — Supabase installations require [006_chat.sql](https://github.com/ravikumarm1882/RAG_Application/blob/v1.14.0/migrations/006_chat.sql) after 005_privacy.sql. Reinstall the editable package with the existing extras and restart the API. No reindexing or new environment variables are needed. See the [advanced chat guide](https://github.com/ravikumarm1882/RAG_Application/blob/v1.14.0/ACCOUNTS.md#advanced-chat-in-v1140).
+
 ## v1.13.0 — Advanced document management
 
 Organize files with virtual folders, categories and tags. Search indexed text, preview documents, open cited PDF pages and restrict chat to selected files. DocGems detects duplicate uploads, reads image-only PDF pages with local OCR and retains up to five previous versions for preview and restoration.

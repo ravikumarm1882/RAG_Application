@@ -8,7 +8,7 @@ from urllib.error import HTTPError
 
 from rag_training.pipeline import RAGPipeline
 from rag_training.providers import provider_request
-from rag_training.runtime import Circuit
+from rag_training.runtime import Circuit, cancellation_scope, check_time
 
 
 def request(provider="Gemini"):
@@ -20,6 +20,14 @@ def error(code, headers=None):
 
 
 class RuntimeTests(unittest.TestCase):
+    def test_stop_is_scoped_to_one_query(self):
+        with cancellation_scope() as flag:
+            check_time()
+            flag.set()
+            with self.assertRaisesRegex(TimeoutError, "stopped"):
+                check_time()
+        check_time()
+
     def test_single_probe_and_late_success(self):
         breaker = Circuit()
         old = breaker.enter()

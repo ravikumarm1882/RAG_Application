@@ -4,7 +4,7 @@
 
 DocGems answers questions about Markdown, TXT, CSV, PDF and DOCX files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
 
-## Google accounts and document management (v1.13)
+## Google accounts, documents and chat (v1.14)
 
 Follow the [Google and PostgreSQL setup guide](ACCOUNTS.md) to enable invitation-only Google sign-in, profile editing and administrative APIs. Existing development, API key and password configurations remain available. After Google sign-in, select **Upload Your First Doc** or **Manage my documents**. Each account has a separate document folder, Qdrant index and background job. You can delete the last personal file. Chat becomes available again after the next successful upload.
 
@@ -17,6 +17,10 @@ Follow the [Google and PostgreSQL setup guide](ACCOUNTS.md) to enable invitation
 **Upgrading from v1.11** — Run [005_privacy.sql](migrations/005_privacy.sql) as migration owner, update the API dependencies and restart. See [Privacy and security](ACCOUNTS.md#privacy-and-security) for encrypted exports, session controls, chat retention and the scope of account deletion.
 
 **Upgrading from v1.12** — Install the updated dependencies with `python -m pip install -e ".[api,local]"` and restart. No database migration is needed. Reindex existing libraries to enable OCR and source fingerprints for new citations. See [document management](ACCOUNTS.md#advanced-document-management).
+
+**Upgrading from v1.13** — For Supabase, apply [006_chat.sql](migrations/006_chat.sql) after the privacy migration. In the project environment run `python -m pip install -e ".[api,local]"` for private or hybrid mode, or use `.[api]` for cloud mode. Restart the API. Existing indexes and documents need no changes.
+
+Open **Chat with my docs** to search, pin or archive conversations. Use **Branch here** to keep an independent copy through a reply. Edit and resend questions, regenerate replies, save personal answer edits, rate answers and export saved conversations. See the [advanced chat guide](ACCOUNTS.md#advanced-chat-in-v1140) for follow-ups, cancellation, quotas and privacy.
 
 ## Private setup
 

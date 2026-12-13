@@ -232,6 +232,7 @@ class DatabaseTests(unittest.TestCase):
         self.db.execute(Path("migrations/003_usage.sql").read_text())
         self.db.execute(Path("migrations/004_admin.sql").read_text())
         self.db.execute(Path("migrations/005_privacy.sql").read_text())
+        self.db.execute(Path("migrations/006_chat.sql").read_text())
         self.config = dict(ENV, DOCGEMS_BOOTSTRAP_ID=str(self.owner),
                            DOCGEMS_INVITES=",".join(f"{u}@example.org" for u in
                                                    (self.owner, self.member, self.other)),
@@ -536,6 +537,34 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual([t["question"] for t in turns], [question["question"], "Next"])
             self.assertEqual(turns[0]["response"]["claims"], answer)
             self.assertEqual(turns[1]["response"], [])
+            turn_id = first.json()["turn_id"]
+            turn_path = f"{path}/turns/{turn_id}"
+            for url, payload in [
+                (turn_path + "/feedback", {"feedback": 1}),
+                (turn_path + "/revision", {"revision": "Personal note"}),
+                (path + "/state", {"pinned": True, "archived": True}),
+                (path + "/branch", {"turn_id": turn_id}),
+            ]:
+                self.assertEqual(admin.post(url, headers=POST, json=payload).status_code, 404)
+                result = user.post(url, headers=POST, json=payload)
+                self.assertEqual(result.status_code, 200, result.text)
+            empty = user.post(path + "/branch", headers=POST,
+                              json={"turn_id": turn_id, "include": False}).json()
+            empty_path = "/v1/chats/" + empty["id"]
+            self.assertEqual(user.get(empty_path).json()["turns"], [])
+            self.assertEqual(user.post(empty_path + "/delete", headers=POST, json={}).status_code, 200)
+            fork = "/v1/chats/" + result.json()["id"]
+            copied = user.get(fork).json()["turns"]
+            self.assertEqual(len(copied), 1)
+            self.assertEqual(copied[0]["revision"], "Personal note")
+            self.assertIsNone(copied[0]["feedback"])
+            self.assertEqual(user.get(path).json()["turns"][0]["feedback"], 1)
+            self.assertEqual(user.post(fork + "/delete", headers=POST, json={}).status_code, 200)
+            self.assertEqual(len(user.get("/v1/chats?q=MONDAY").json()), 2)
+            matches = user.get("/v1/chats?q=personal").json()
+            self.assertEqual([row["id"] for row in matches], [chat_id])
+            self.assertTrue(matches[0]["pinned"] and matches[0]["archived"])
+            self.assertEqual(admin.get("/v1/chats?q=Monday").json(), [])
             self.assertEqual(user.post(path + "/delete", headers=POST, json={}).status_code, 200)
             self.assertEqual(user.get(path).status_code, 404)
             self.assertEqual(send(user, chat_id=chat_id).status_code, 404)
