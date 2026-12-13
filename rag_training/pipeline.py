@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .media import fingerprint, recognize
 from .local_ai import LocalEmbedder, privacy_mode
-from .chunking import chunk_document
+from .chunking import CHUNK_SIZE, chunk_document
 from .corrective import correct
 from .grounding import (conflicting_amounts, fit_context, grounded_claim, intact_quote,
                         quantities_supported, relevant)
@@ -151,6 +151,8 @@ class RAGPipeline:
                           if isinstance(embedder, LocalEmbedder) else INDEX_PATH)
         self.index_path = Path(index_path)
         self.top_k = top_k
+        self.chunk_size = CHUNK_SIZE
+        self.instructions = ""
         self.runtime = Runtime(trace, deadline)
         self.runtime.privacy = self.privacy
         if strategy not in ("standard", "graph", "agent", "auto"):
@@ -212,7 +214,8 @@ class RAGPipeline:
         cached_pdf = {}
         for point in previous:
             payload = point.payload
-            if payload.get("page") and payload.get("source_hash"):
+            if (payload.get("page") and payload.get("source_hash")
+                    and payload.get("chunk_size", CHUNK_SIZE) == self.chunk_size):
                 cached_pdf.setdefault((payload["file"], payload["source_hash"]), []).append(payload)
         paths = list(documents(directory))
         for number, path in enumerate(paths):
@@ -225,8 +228,8 @@ class RAGPipeline:
                 continue
             page_starts = []
             text = read_document(path, page_starts=page_starts)
-            chunks.extend(dict(chunk, source_hash=source_hash)
-                          for chunk in chunk_document(text, file, page_starts=page_starts))
+            chunks.extend(dict(chunk, source_hash=source_hash, chunk_size=self.chunk_size)
+                          for chunk in chunk_document(text, file, page_starts=page_starts, size=self.chunk_size))
         if not chunks:
             raise RuntimeError("No readable text found in supported files.")
         unchanged = chunks == [p.payload for p in previous]
@@ -369,7 +372,11 @@ class RAGPipeline:
             event("abstain", reason="question_coverage")
             return []
         with stage("generation"):
-            output = self.generator(question, [passage.copy() for passage in passages])
+            prompt = question
+            if self.instructions:
+                prompt = json.dumps({"question": question, "workspace_preferences": self.instructions},
+                                    ensure_ascii=False)
+            output = self.generator(prompt, [passage.copy() for passage in passages])
         claims = validate_claims(output, passages)
         if self.strategy == "auto":
             sources = {p["id"]: p["text"] for p in passages}

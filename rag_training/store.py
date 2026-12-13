@@ -17,7 +17,7 @@ from .runtime import check_time, event, remaining
 COLLECTION = "passages"
 FORMAT_VERSION = 1
 PAYLOAD_FIELDS = ("file", "start", "end", "text")
-METADATA_FIELDS = ("source_hash", "page", "section", "parent_id", "parent_start", "parent_end", "chunk_id",
+METADATA_FIELDS = ("chunk_size", "source_hash", "page", "section", "parent_id", "parent_start", "parent_end", "chunk_id",
                    "child_index", "document_version", "content_hash")
 BATCH_SIZE = 128
 RETRIEVAL_MODES = ("bm25", "dense", "fallback", "hybrid")

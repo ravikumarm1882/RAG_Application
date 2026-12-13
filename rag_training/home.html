@@ -137,6 +137,11 @@ section.wrap{padding:45px 0}
 #library progress{width:100%;accent-color:var(--sea)}
 #library input[type=checkbox]{display:inline;width:auto;margin-right:6px}
 #library fieldset{min-width:0;border:none;margin:18px 0;padding:0}
+#uploadWorkspace label{flex:1;min-width:min(100%,230px);font-size:14px;font-weight:600}
+#uploadWorkspace select,#uploadWorkspace input{width:100%;margin-top:6px}
+#uploadWorkspace .flex{align-items:center}
+#uploadWorkspace form{margin-top:12px;padding:14px;background:#f2f8f6;border-radius:12px}
+#uploadWorkspace p,#libraryStatus,#library #upload{overflow-wrap:anywhere;max-width:100%;white-space:normal}
 #library input[type=file]{margin:10px 0}
 #documents>div{border-top:1px solid var(--line);padding:12px 0;font-size:14px}
 #documents span{flex:1;overflow-wrap:anywhere}
@@ -226,6 +231,19 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
   body.printChat>*:not(#printCopy){display:none!important}
   #printCopy{white-space:pre-wrap;overflow-wrap:anywhere;font:12pt/1.5 sans-serif;color:black}
 }
+#workspaces{background:white;border:1px solid var(--line);border-radius:18px;padding:22px;margin:28px auto;max-width:960px;overflow-wrap:anywhere}
+#workspaces .flex{gap:12px;flex-wrap:wrap}
+#workspaces label{display:block;font-weight:600;font-size:14px;flex:1;min-width:min(200px,100%)}
+#workspaces textarea,#workspaces input,#workspaces select{display:block;width:100%;min-width:0;max-width:100%;margin:6px 0;border:1px solid #b9d3cf;border-radius:9px;padding:11px;background:white;color:var(--ink);font:inherit}
+#workspaces textarea{resize:vertical;min-height:82px}
+#workspaces summary{cursor:pointer;color:#086557;font-weight:600;padding:12px 0}
+#workspaces .btn{margin-top:12px;padding:11px 16px}
+#workspaces details{border-top:1px solid var(--line);margin-top:16px}
+#workspaces .hint{font-size:14px;line-height:1.5;margin:8px 0}
+#spaceHits article{padding:14px;background:#f2f8f6;border-radius:12px;margin-top:10px}
+#spaceHits p{white-space:pre-wrap;font-size:14px;margin:6px 0 14px}
+#spaceHits strong{display:block;margin-top:12px}
+#workspaceNotice{color:#075748;font-weight:600}
 </style>
 </head>
 <body id="top" data-privacy="private" data-mode="development" data-session="no">
@@ -323,6 +341,36 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 </svg>
 </div></div></div>
 <main>
+<section class="wrap" id="workspaces" hidden aria-labelledby="spaceTitle">
+<div class="flex between"><h2 id="spaceTitle">Knowledge bases</h2>
+<button class="btn outline" type="button" id="newSpace">+ New workspace</button></div>
+<label>Active workspace<select id="workspacePicker"></select></label>
+<p class="hint">Documents, answers and saved chats stay in this workspace. All workspaces share your account limits.</p>
+<details id="spaceEditor"><summary>Workspace settings</summary>
+<form id="spaceForm">
+<label>Workspace name<input id="spaceName" maxlength="80" required></label>
+<label>Answer instructions<textarea id="spaceInstructions" maxlength="1500" placeholder="For example, explain technical terms and use short bullet points."></textarea></label>
+<p class="hint">Instructions go to your configured answer model with each question. Keep private credentials out of this field.</p>
+<div class="flex">
+<label>Characters per passage<input id="spaceChunk" type="number" min="300" max="3000" required></label>
+<label>Passages per search<input id="spaceDepth" type="number" min="1" max="12" required></label></div>
+<p class="hint">Changes to passage size take effect the next time you index documents.</p>
+<div class="flex"><button class="btn primary" id="spaceSave">Save settings</button>
+<button class="link" type="button" id="spaceCancel">Cancel</button></div>
+</form></details>
+<details><summary>Search across workspaces</summary>
+<form id="spaceSearch" class="flex"><label>Keywords<input type="search" id="spaceTerms" required maxlength="500" placeholder="Search all my indexed documents"></label>
+<button class="btn primary">Search all</button></form>
+<p class="hint">One keyword search uses one question from your allowance. Results are grouped by workspace.</p>
+<div id="spaceHits"></div></details>
+<details><summary>Import or export a knowledge base</summary>
+<p class="hint">The unencrypted ZIP includes current files, labels and workspace settings. Chats and older versions stay in your account. Import trusted DocGems ZIPs only. Imports create a separate workspace and rebuild its index.</p>
+<button class="btn outline" type="button" id="spaceExport">Download workspace ZIP</button>
+<form id="spaceImport" class="flex"><label>DocGems ZIP<input type="file" id="spaceFile" accept=".zip" required></label>
+<button class="btn primary">Import as new</button></form>
+</details>
+<p id="workspaceNotice" role="status"></p>
+</section>
 <section class="wrap" id="account" hidden aria-labelledby="accountTitle">
 <div class="flex between"><h2 id="accountTitle">My profile</h2><button class="link" id="googleLogout">Sign out</button></div>
 <p id="identity"></p>
@@ -376,6 +424,21 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <div class="flex between"><h2 id="libraryTitle">Manage documents</h2><button class="link" id="hideLibrary">Close</button></div>
 <p class="hint">Embeddings run locally. Use trusted files. Scanned PDF pages use local OCR when enabled. Replacements keep up to five prior versions.</p>
 <fieldset id="tools" disabled>
+<div id="uploadWorkspace" hidden>
+<div class="flex">
+<label>Destination workspace<select id="uploadDestination"></select></label>
+<button type="button" class="link" id="addDestination">+ Create new workspace</button>
+</div>
+<form id="createDestination" hidden>
+<div class="flex">
+<label>New workspace name<input id="destinationName" required maxlength="80" autocomplete="off"></label>
+<button type="submit" class="btn">Create and select</button>
+<button type="button" class="link" id="cancelDestination">Cancel</button>
+</div>
+<p class="hint" id="destinationError" role="alert"></p>
+</form>
+<p class="hint" id="destinationHint" aria-live="polite"></p>
+</div>
 <label id="dropzone">
 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M3 15v5h18v-5"/></svg>
 <strong>Drop your documents here to start mining</strong>
@@ -526,9 +589,18 @@ function updateAccess(signedIn){
     signedIn?'Signed in · Search your assigned document index.':'Enter your account details to access your documents.';
 }
 updateAccess(document.body.dataset.session==='yes');
-let accountId;
-function accountHeaders(){
-  return accountId?{'X-DocGems-Account':accountId}:{};
+let accountId,workspaceId='default',workspaceName='Default';
+const destination=byId('uploadDestination');
+const destinationKey=()=>'docgems.upload.'+accountId+'.'+workspaceId;
+function showDestination(){
+  const name=destination.selectedOptions[0]?.textContent;
+  byId('destinationHint').textContent=destination.value===workspaceId
+    ?'Uploads go to the active workspace, '+name+'.'
+    :'Only uploads go to '+name+'. The file list, reindex button and chat stay in '+workspaceName+'.';
+  byId('upload').textContent='Upload to '+name+' and index';
+}
+function accountHeaders(target=workspaceId){
+  return accountId?{'X-DocGems-Account':accountId,'X-DocGems-Workspace':target}:{};
 }
 let usageVersion=0;
 async function refreshUsage(){
@@ -677,6 +749,153 @@ if(mode==='supabase'){
     if(!response.ok)throw Error('Account request failed.');
     return response.json();
   }
+  const spaces=byId('workspaces'),picker=byId('workspacePicker'),feedback=byId('workspaceNotice');
+  let editing,creating=false;
+  const spaceKey=()=>'docgems.workspace.'+accountId;
+  function switchSpace(id){
+    if(active||byId('library').getAttribute('aria-busy')==='true'){
+      feedback.textContent='Finish the current operation before switching. Refresh to see newly created workspaces.';
+      picker.value=workspaceId;return;
+    }
+    sessionStorage.setItem(spaceKey(),id);
+    location.reload();
+  }
+  async function spaceRequest(path='',body,download=false){
+    const headers=accountHeaders(),options={headers};
+    if(body){
+      options.method='POST';
+      if(body instanceof FormData){headers['X-Document-Upload']='1';options.body=body}
+      else{headers['Content-Type']='application/json';options.body=JSON.stringify(body)}
+    }
+    const response=await fetch('/v1/workspaces'+path,options);
+    if(response.status===401)location.replace('/');
+    if(!response.ok){
+      const error=await response.json();
+      throw Error(typeof error.detail==='string'?error.detail:'Check the workspace settings.');
+    }
+    return download?response.blob():response.json();
+  }
+  async function spaceAction(task){
+    spaces.inert=true;
+    feedback.textContent='Working…';
+    try{await task()}catch(error){feedback.textContent=error.message}
+    finally{spaces.inert=false}
+  }
+  function editSpace(create){
+    creating=create;
+    byId('spaceName').value=create?'':editing.name;
+    byId('spaceInstructions').value=create?'':editing.instructions;
+    byId('spaceChunk').value=create?1400:editing.chunk_size;
+    byId('spaceDepth').value=create?6:editing.top_k;
+    byId('spaceSave').textContent=create?'Create workspace':'Save settings';
+    byId('spaceEditor').querySelector('summary').textContent=create?'New workspace':'Workspace settings';
+  }
+  async function initializeSpaces(){
+    const rows=await spaceRequest();
+    editing=rows.find(row=>row.id===sessionStorage.getItem(spaceKey()))||rows[0];
+    workspaceId=editing.id;
+    workspaceName=editing.name;
+    for(const row of rows){
+      picker.add(new Option(row.name,row.id));
+      destination.add(new Option(row.name,row.id));
+    }
+    const remembered=sessionStorage.getItem(destinationKey());
+    destination.value=rows.some(row=>row.id===remembered)?remembered:workspaceId;
+    byId('uploadWorkspace').hidden=false;
+    showDestination();
+    picker.value=workspaceId;
+    spaces.hidden=false;
+    editSpace(false);
+    message.textContent+=' · '+workspaceName;
+  }
+  picker.onchange=()=>switchSpace(picker.value);
+  const createDestination=byId('createDestination'),destinationName=byId('destinationName');
+  function toggleDestination(open){
+    createDestination.hidden=!open;
+    byId('addDestination').hidden=open;
+    destination.disabled=byId('upload').disabled=open;
+    byId('destinationError').textContent='';
+    if(open)destinationName.focus();
+    else{createDestination.reset();destination.focus()}
+  }
+  destination.onchange=showDestination;
+  byId('addDestination').onclick=()=>toggleDestination(true);
+  byId('cancelDestination').onclick=()=>toggleDestination(false);
+  createDestination.onsubmit=async e=>{
+    e.preventDefault();
+    if(createDestination.inert)return;
+    const name=destinationName.value.trim();
+    if(!name){byId('destinationError').textContent='Enter a workspace name.';return}
+    createDestination.inert=true;
+    try{
+      const result=await spaceRequest('',{name});
+      picker.add(new Option(name,result.id));
+      destination.add(new Option(name,result.id));
+      destination.value=result.id;
+      toggleDestination(false);
+      showDestination();
+    }catch(error){byId('destinationError').textContent=error.message}
+    finally{createDestination.inert=false}
+  };
+  byId('spaceEditor').ontoggle=()=>{if(!byId('spaceEditor').open)editSpace(false)};
+  byId('newSpace').onclick=()=>{
+    editSpace(true);byId('spaceEditor').open=true;byId('spaceName').focus();
+  };
+  byId('spaceCancel').onclick=()=>{editSpace(false);byId('spaceEditor').open=false};
+  byId('spaceForm').onsubmit=e=>{
+    e.preventDefault();
+    spaceAction(async()=>{
+      const change={name:byId('spaceName').value.trim(),instructions:byId('spaceInstructions').value.trim(),
+        chunk_size:byId('spaceChunk').valueAsNumber,top_k:byId('spaceDepth').valueAsNumber};
+      const result=await spaceRequest(creating?'':'/settings',change);
+      if(creating){switchSpace(result.id);return}
+      Object.assign(editing,change);
+      workspaceName=change.name;
+      picker.selectedOptions[0].textContent=workspaceName;
+      destination.options[picker.selectedIndex].textContent=workspaceName;
+      showDestination();
+      message.textContent='Active workspace · '+workspaceName;
+      byId('libraryTitle').textContent='Documents · '+workspaceName;
+      byId('chat-title').textContent='Chat · '+workspaceName;
+      feedback.textContent=result.reindex?'Saved. Open Manage my documents and reindex to apply the passage size.':'Settings saved.';
+    });
+  };
+  byId('spaceSearch').onsubmit=e=>{
+    e.preventDefault();
+    spaceAction(async()=>{
+      const area=byId('spaceHits');
+      area.replaceChildren();
+      const groups=await spaceRequest('/search',{question:byId('spaceTerms').value.trim()});
+      for(const group of groups){
+        const card=append(area,'article','');
+        const open=append(card,'button',group.name+' · Open workspace');
+        open.className='link';open.onclick=()=>switchSpace(group.id);
+        for(const hit of group.passages){
+          append(card,'strong',hit.file+' · '+(hit.page?'Page '+hit.page:'Lines '+hit.start+'–'+hit.end));
+          append(card,'p',hit.text);
+        }
+      }
+      feedback.textContent=groups.length?'Matching workspaces: '+groups.length:'No matches in indexed workspaces.';
+      refreshUsage();
+    });
+  };
+  byId('spaceExport').onclick=()=>spaceAction(async()=>{
+    const data=await spaceRequest('/export',null,true);
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(data);link.download='DocGems-'+workspaceId+'.zip';
+    link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    feedback.textContent='Workspace ZIP prepared. Store it privately.';
+  });
+  byId('spaceImport').onsubmit=e=>{
+    e.preventDefault();
+    spaceAction(async()=>{
+      feedback.textContent='Importing and indexing documents…';
+      const form=new FormData();
+      form.append('workspace',byId('spaceFile').files[0]);
+      const result=await spaceRequest('/import',form);
+      switchSpace(result.id);
+    });
+  };
   async function session(){
     try{
       const me=await accountRequest('/auth/me');
@@ -687,18 +906,20 @@ if(mode==='supabase'){
       message.textContent='Welcome, '+me.display_name;
       byId('accessHint').textContent='Search your personal document index.';
       accountId=me.id;
+      await initializeSpaces();
       setHistoryMode(me.history_enabled);
       byId('adminLink').hidden=!['admin','super_admin'].includes(me.role);
       refreshUsage();
       byId('manage').hidden=false;
-      byId('libraryTitle').textContent='My documents';
+      byId('libraryTitle').textContent='Documents · '+workspaceName;
+      byId('chat-title').textContent='Chat · '+workspaceName;
       byId('watch').parentElement.hidden=true;
       byId('reindex').textContent='Reindex my documents';
       const ready=await fetch('/ready',{headers:accountHeaders()});
       if(ready.status===401){location.replace('/');return}
       personalReady(ready.ok);
     }catch{
-      if(google.hidden)byId('personalIndex').textContent='Could not check index availability.';
+      if(google.hidden)byId('personalIndex').textContent='Could not load workspace or index. Please refresh.';
     }
   }
   byId('profileForm').onsubmit=async event=>{
@@ -1181,31 +1402,32 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
   const library=byId('library'), info=byId('libraryStatus'), watch=byId('watch');
   const picker=byId('uploads'), list=byId('documents');
   let state, busy=false;
-  async function requestLibrary(body,check=false){
+  async function requestLibrary(body,check=false,target=workspaceId){
     const response=await fetch('/v1/documents'+(check?'?check=true':''),body?
-      {method:'POST',headers:{'Content-Type':'application/json',...accountHeaders()},body:JSON.stringify(body)}:
-      {headers:accountHeaders()});
+      {method:'POST',headers:{'Content-Type':'application/json',...accountHeaders(target)},body:JSON.stringify(body)}:
+      {headers:accountHeaders(target)});
     if(response.status===401)location.replace('/');
     const data=await response.json();
     if(!response.ok)throw Error(data.detail||'Unable to update documents.');
     return data;
   }
   const bar=byId('working');
-  async function jobStatus(){
-    const response=await fetch('/v1/documents/job',{headers:accountHeaders()});
+  async function jobStatus(target=workspaceId){
+    const response=await fetch('/v1/documents/job',{headers:accountHeaders(target)});
     if(response.status===401)location.replace('/');
     if(!response.ok)throw Error('Unable to check indexing progress.');
     return response.json();
   }
-  async function waitForJob(id){
+  async function waitForJob(id,target=workspaceId){
     for(;;){
-      const job=await jobStatus();
+      const job=await jobStatus(target);
       if(job.id!==id)throw Error('Job status changed. Refresh the document list.');
       if(job.state==='failed')throw Error(job.detail);
       bar.value=job.percent;
       if(job.state==='complete'){
         picker.value='';
-        await refresh();
+        byId('selection').textContent='';
+        if(target===workspaceId)await refresh();
         refreshUsage();
         const stats=job.stats;
         if(stats.cleared)return 'Your library is empty. Upload a document to start again.';
@@ -1328,14 +1550,14 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
   byId('clearFilters').onclick=()=>{byId('filters').reset();if(state)run(filterDocs)};
   async function run(task){
     if(busy)return;
-    busy=true;
+    busy=true;library.setAttribute("aria-busy","true");
     byId('tools').disabled=byId('refresh').disabled=list.inert=true;
     bar.removeAttribute('value');bar.hidden=false;
     info.textContent='Checking documents...';
     try{info.textContent=await task()||''}
     catch(error){watch.checked=false;info.textContent=error.message}
     finally{
-      busy=false;byId('tools').disabled=!state;byId('refresh').disabled=list.inert=false;
+      busy=false;library.removeAttribute("aria-busy");byId('tools').disabled=!state;byId('refresh').disabled=list.inert=false;
       byId('working').hidden=true;
     }
   }
@@ -1343,12 +1565,12 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
     const job=await requestLibrary({action,revision,...extra});
     return waitForJob(job.id);
   }
-  function uploadFiles(form){
+  function uploadFiles(form,target,revision){
     return new Promise((resolve,reject)=>{
       const xhr=new XMLHttpRequest();
-      xhr.open('POST','/v1/documents/upload?revision='+encodeURIComponent(state.revision));
+      xhr.open('POST','/v1/documents/upload?revision='+encodeURIComponent(revision));
       xhr.setRequestHeader('X-Document-Upload','1');
-      if(accountId)xhr.setRequestHeader('X-DocGems-Account',accountId);
+      for(const [name,value] of Object.entries(accountHeaders(target)))xhr.setRequestHeader(name,value);
       xhr.responseType='json';
       xhr.upload.onprogress=e=>{
         if(!e.lengthComputable)return;
@@ -1397,16 +1619,27 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
     if(selected.length>limits.files)return 'Choose fewer files.';
     if(selected.some(f=>!f.size||f.size>limits.file))return 'Check for empty or oversized files.';
     if(selected.reduce((n,f)=>n+f.size,0)>limits.batch)return 'Batch exceeds the total upload limit.';
-    const form=new FormData(), names=new Set();
+    const target=accountId?destination.value:workspaceId;
+    const label=accountId?destination.selectedOptions[0]?.textContent:'your library';
+    if(accountId&&(!target||!label))return 'Select a destination workspace.';
+    const current=accountId?await requestLibrary(null,false,target):state;
+    const form=new FormData(), names=new Set(),replacements=[];
     for(const file of selected){
       const name=file.name.toLowerCase();
       if(names.has(name))return 'Choose distinct filenames.';
       names.add(name);
-      if(state.documents.some(d=>d.present&&d.name.toLowerCase()===name)
-         &&!confirm('Replace '+file.name+' in your library?'))return 'Upload cancelled.';
+      if(current.documents.some(d=>d.present&&d.name.toLowerCase()===name))replacements.push(file.name);
       form.append('files',file);
     }
-    return waitForJob(await uploadFiles(form));
+    const count=selected.length+' file'+(selected.length===1?'':'s');
+    const warning=replacements.length?'\n\nReplace existing files: '+replacements.join(', '):'';
+    if((accountId||replacements.length)&&!confirm('Upload and index '+count+' in “'+label+'”?'+warning))
+      return 'Upload cancelled.';
+    const job=await uploadFiles(form,target,current.revision);
+    const result=await waitForJob(job,target);
+    if(!accountId)return result;
+    sessionStorage.setItem(destinationKey(),target);
+    return 'Uploaded '+count+' to “'+label+'”. '+result;
   });
   setInterval(async()=>{
     if(!watch.checked||busy||library.hidden||!state)return;

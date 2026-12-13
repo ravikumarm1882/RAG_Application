@@ -15,10 +15,11 @@ Review each phase after its tests pass. Keep the default CLI behavior stable whi
 
 ## DocGems application
 
-[Release history](CHANGELOG.md) covers the product features delivered through v1.15.0.
+[Release history](CHANGELOG.md) covers the product features delivered through v1.16.0.
 
 14. **Advanced chat (v1.14.0).** Branch, edit and regenerate saved messages, search and organize chats, suggest follow-ups, stop requests, export transcripts and collect feedback. See the [upgrade guide](ACCOUNTS.md#advanced-chat-in-v1140).
 15. **RAG intelligence and accuracy (v1.15.0).** Added automatic link traversal, evidence checks, confidence labels, precise citation locations and new labeled evaluations. See the [graph and agent review](EVALUATION.md#graph-and-agent-review).
-16. **Knowledge bases and workspaces (planned).** Organize multiple independent document collections per account and scope chat and indexing to each collection.
+16. **Knowledge bases and workspaces (v1.16.0).** Isolate documents, chats, instructions and indexes by workspace. Choose or create a destination during upload, search across collections and transfer knowledge bases with portable ZIPs. See the [workspace guide](ACCOUNTS.md#knowledge-bases-and-workspaces).
+17. **Document intelligence (planned).** Add document summaries, comparisons, structured extraction and learning materials.
 
 Follow the [release and approval process](RELEASING.md) for every phase.

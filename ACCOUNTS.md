@@ -1,13 +1,50 @@
-# DocGems v1.13 accounts and document management
+# DocGems v1.16 accounts, workspaces and document management
 
 Use a dedicated Supabase project with Google as the only enabled identity provider. The application creates a profile only for an invited, verified Google identity. Supabase may create its own Auth record before the application checks the invitation list. Limit Google OAuth test users or use a Supabase before-user-created hook if registration must also be restricted upstream.
+
+## Knowledge bases and workspaces
+
+Each signed-in account has a **Default** workspace. A workspace contains one knowledge base, an independent index, document labels and versions, saved chats and answer preferences. Workspaces are private to the account. Development, password and static API-key modes keep their existing libraries.
+
+### Upgrade from v1.15
+
+1. Finish any uploads and stop the API. Back up PostgreSQL and the persistent account directory together.
+2. Apply [007_workspaces.sql](migrations/007_workspaces.sql) after 006 as the migration owner in Supabase. It assigns existing conversations to `default`, indexes workspace history and adds restrictive policies for conversations and turns. Keep the application connection on the non-owner backend role.
+3. Reinstall the existing package extras and restart one API worker. For private Windows installations use `.\.venv\Scripts\python.exe -m pip install -e ".[api,local]"`. No new environment variable, source move, embedding download or default-library rebuild is required.
+4. Check that Default still opens the original files and chat history. Create a second workspace and verify it starts empty.
+
+### Using a knowledge base
+
+- In **Knowledge bases**, choose **New workspace**, enter a name and optionally set instructions, passage size and search depth. Select **Create workspace**, then upload files using the usual document controls.
+- **Active workspace** changes the entire document and chat view. Switching reloads the page and discards unsent drafts and file selections. The browser remembers the selection per account in the current tab. Finish uploads and searches before switching.
+- In the upload panel, **Destination workspace** initially selects the active workspace. Choose another destination or use **Create new workspace** and **Create and select** to keep the files you picked. New destinations use the default index settings. The browser remembers the last successful destination separately for each active workspace and account in this tab.
+- Check the file count, destination and any filenames to replace in the confirmation. Cancel keeps your selection and sends no files. A newly created workspace remains available even if you cancel its first upload. After indexing, the status names the destination. The visible file list, reindex control and chat still refer to the active workspace. Switch **Active workspace** to view or chat with files sent elsewhere.
+- **Workspace settings** lets you rename a workspace, request a style or focus, adjust passage size (300–3,000 characters, default 1,400) and select passages per search (1–12, default 6). The new depth and instructions apply immediately. Reindex the workspace to apply a changed passage size to existing files. Instructions go to the configured answer provider, including Groq in hybrid or cloud mode. They cannot supply evidence.
+- **Search across workspaces** runs local BM25 keyword searches and groups excerpts by workspace. Each accepted search uses one question from the shared allowance. Open a result's workspace to ask a cited question there. Regular chat uses the active workspace alone.
+- **Import or export a knowledge base** creates a portable, unencrypted DocGems ZIP with current originals, labels, instructions and index preferences. Keep it private. Import accepts trusted DocGems ZIPs, creates a new workspace, adds a copy suffix on a name collision and indexes the documents before publishing. Review imported instructions before asking questions. The configured file, batch and file-count upload limits apply to portable transfers. Imports also need free account storage, file slots and staging space. Embedding follows the server privacy mode.
+- The portable ZIP excludes chat history, old versions and vectors. Use **My profile → Privacy and security → Download my data** for an encrypted account export including all workspaces, histories, retained versions and settings. That archive uses a different format. Clearing all chats, retention and account deletion apply across workspaces.
+
+### API and storage
+
+Supply the active session, `X-DocGems-Account` and `X-DocGems-Workspace` on workspace, document, preview, job, readiness, search and chat requests. An omitted workspace selects `default`. Use a returned UUID for another workspace. The server resolves it under the authenticated account. Same-origin POSTs require JSON unless specified below.
+
+| Endpoint | Behavior |
+| --- | --- |
+| GET /v1/workspaces | List the account's workspace IDs and settings. |
+| POST /v1/workspaces | Create a workspace with a unique name. Optional fields are instructions, chunk_size and top_k. |
+| POST /v1/workspaces/settings | Replace settings for the selected workspace. The response flags whether an existing index needs rebuilding. |
+| POST /v1/workspaces/search | Send a question string of up to 500 characters. Returns groups of matching passages. |
+| GET /v1/workspaces/export | Download the selected workspace ZIP. |
+| POST /v1/workspaces/import | Send one multipart file under workspace with X-Document-Upload set to 1. Returns a new ID. |
+
+Default keeps the original account directory. Other workspaces use `.rag/accounts/<account UUID>/workspaces/<workspace UUID>/`. Each contains its own documents and index. Settings live in workspace.json. Back up the whole account tree with PostgreSQL. The service shares question limits, document limits, retained-version storage, rate limiting and a document writer lock across each account. Wait for indexing to finish before starting a second library operation. Chat transactions set the account and workspace locally. Account-wide privacy operations use the account scope.
 
 ## Provisioning
 
 1. Install the API and CPU dependencies with `python -m pip install -e ".[api,local]"`. Follow the [local AI instructions](README.md#private-setup) for model setup.
 2. Follow [Supabase's Google sign-in guide](https://supabase.com/docs/guides/auth/social-sign-in/auth-google). Register the provider callback shown by Supabase in Google Cloud, typically `https://PROJECT.supabase.co/auth/v1/callback`. Keep the Google secret in the Supabase provider configuration.
 3. In Supabase Auth, allow the exact application callback, for example `https://localhost:8000/auth/callback`. Use a trusted HTTPS certificate for the application origin. See [PKCE flow](https://supabase.com/docs/guides/auth/sessions/pkce-flow).
-4. Review and run [001_accounts.sql](migrations/001_accounts.sql), [002_conversations.sql](migrations/002_conversations.sql), [003_usage.sql](migrations/003_usage.sql), [004_admin.sql](migrations/004_admin.sql), [005_privacy.sql](migrations/005_privacy.sql) and [006_chat.sql](migrations/006_chat.sql) in the project SQL editor with a migration owner. The SQL creates the private docgems schema and a backend group role. Create a dedicated non-owner PostgreSQL login named docgems_app with a strong password using secure provisioning, then run `GRANT docgems_backend TO docgems_app;`. Keep this schema out of the exposed Data API schemas. The backend group has cross-account privileges within the schema, so only FastAPI may hold its credentials. It cannot edit or delete audit records. Keep credentials and session cookies out of logs.
+4. Review and run [001_accounts.sql](migrations/001_accounts.sql), [002_conversations.sql](migrations/002_conversations.sql), [003_usage.sql](migrations/003_usage.sql), [004_admin.sql](migrations/004_admin.sql), [005_privacy.sql](migrations/005_privacy.sql), [006_chat.sql](migrations/006_chat.sql) and [007_workspaces.sql](migrations/007_workspaces.sql) in the project SQL editor with a migration owner. The SQL creates the private docgems schema and a backend group role. Create a dedicated non-owner PostgreSQL login named docgems_app with a strong password using secure provisioning, then run `GRANT docgems_backend TO docgems_app;`. Keep this schema out of the exposed Data API schemas. The backend group has cross-account privileges within the schema, so only FastAPI may hold its credentials. It cannot edit or delete audit records. Keep credentials and session cookies out of logs.
 5. Set the following values in your ignored .env. Use a direct or session-mode PostgreSQL connection and verify the server certificate with the Supabase CA. Use a URL-encoded password. Keep static RAG_API_KEY, RAG_TENANTS and RAG_USERS unset, and remove any AUTH_ENABLED=false setting.
 
 ```dotenv
@@ -76,7 +113,7 @@ Use a single server worker with a persistent private disk. Keep the library outs
 | GET /v1/documents | List personal files, index counts, revision and upload limits. |
 | POST /v1/documents/upload?revision=… | Send multipart files under the files field with X-Document-Upload set to 1. |
 | POST /v1/documents | Submit JSON with the current revision and action index, delete or restore. Include name for delete or restore and the version ID as version for restore. |
-| GET /v1/documents/job | Read the current account's latest job. |
+| GET /v1/documents/job | Read the active workspace's latest job. |
 
 Document POSTs require the configured Origin. The browser sends X-DocGems-Account to reject requests from a stale tab after an account switch. This header cannot select a different library.
 

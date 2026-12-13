@@ -2,6 +2,17 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.16.0 — Knowledge bases and workspaces
+
+- Create, rename and switch between private workspaces in a Google account. Each has its own files, index, document versions, answer instructions and chat history.
+- Choose or create an upload destination without losing the selected files. Confirm the workspace and any replacements before uploading. The current tab remembers successful destinations without switching chat.
+- Configure passage size and retrieval depth independently. Reindex the affected workspace after changing passage size.
+- Search across your workspaces by keyword for one question allowance. Results are grouped by workspace. Normal chat and file selection stay scoped.
+- Export current files, labels and settings as an unencrypted ZIP. Import a trusted DocGems ZIP as a new workspace within upload and storage limits. The separate encrypted account export includes all workspaces, retained versions and chats.
+- Storage, document quotas, usage limits and privacy controls remain account-wide.
+
+**Upgrade** — Supabase deployments require [007_workspaces.sql](https://github.com/ravikumarm1882/RAG_Application/blob/v1.16.0/migrations/007_workspaces.sql) after 006. Stop the API, apply the migration, reinstall the existing extras and restart one worker. Existing files and chats remain in Default. No new environment variables or index rebuild are required. See the [workspace guide](https://github.com/ravikumarm1882/RAG_Application/blob/v1.16.0/ACCOUNTS.md#knowledge-bases-and-workspaces).
+
 ## v1.15.0 — RAG intelligence and accuracy
 
 - Automatically follow relevant, unambiguous document links up to two hops. Selected-file searches remain scoped. CLI users can opt in with `--strategy auto`.

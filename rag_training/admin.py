@@ -9,9 +9,8 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from .google_login import token
-from .library import sources
+from .workspaces import collection, directory as workspace_dir, totals
 from .usage import Usage
-from .catalog import storage_totals
 
 Limit = Annotated[int, Field(strict=True, ge=1, le=1000000000)]
 
@@ -65,15 +64,18 @@ def register_admin(app, accounts, plan, root):
         directory = path / "documents"
         if path.resolve() != root.resolve() / str(uid) or directory.resolve() != path.resolve() / "documents":
             raise HTTPException(503, "Storage unavailable.")
-        library = next((lib for lib in app.state.libraries.copy().values() if lib.root == directory), None)
+        libraries = [lib for pipeline, lib in app.state.libraries.copy().items() if pipeline.owner == path]
+        library = next((lib for lib in libraries if lib.latest.get("state") == "running"),
+                       libraries[0] if libraries else None)
         job = library.latest.copy() if library else {}
         counts = {}
         if library and not library.writer.acquire(blocking=False):
             state = "Busy"
         else:
             try:
-                counts = storage_totals(directory, sources(directory).values())
-                state = "Published" if (path / "active.json").is_file() else "No index"
+                counts = totals(path)
+                published = any((workspace_dir(path, k) / "active.json").is_file() for k in collection(path))
+                state = "Published" if published else "No index"
             except OSError:
                 state = "Storage unavailable"
             finally:

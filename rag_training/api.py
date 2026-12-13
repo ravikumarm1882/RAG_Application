@@ -23,6 +23,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
+from . import workspaces
 from .conversations import Conversations
 from .google_login import GoogleLogin, register_accounts, token
 from .auth import COOKIE, LIFETIME, Sessions
@@ -200,7 +201,8 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             return JSONResponse({"detail": "Same-origin requests only."}, status_code=403)
         if sessions and request.url.scheme != "https":
             return JSONResponse({"detail": "HTTPS required."}, status_code=403)
-        uploading = limits is not None and request.url.path == "/v1/documents/upload"
+        importing = google and request.url.path == "/v1/workspaces/import"
+        uploading = limits is not None and (request.url.path == "/v1/documents/upload" or importing)
         if request.method == "POST" and (local or sessions or google):
             origin = request.headers.get("origin")
             if origin and origin != str(request.base_url).rstrip("/"):
@@ -216,6 +218,8 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
                 return JSONResponse({"detail": "Content-Length required."}, status_code=411)
             # Allow bounded multipart headers in addition to the file payload.
             limit = limits["batch"] + 4096 * (limits["files"] + 1) if uploading else 32768
+            if importing:
+                limit += 1024**2
             if len(length) > len(str(limit)) or int(length) > limit:
                 return JSONResponse({"detail": "Request too large."}, status_code=413)
         try:
@@ -254,12 +258,21 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         path = ACCOUNT_ROOT / uid
         if path.resolve() != ACCOUNT_ROOT.resolve() / uid or (path / "documents").resolve() != path.resolve() / "documents":
             raise HTTPException(503, "Personal storage unavailable.")
+        key = workspaces.selected(request)
+        config = await run_in_threadpool(workspaces.settings, path, key)
         if uid not in personal:
-            pipeline = RAGPipeline(path, strategy="auto")
-            personal[uid] = (pipeline, deque())
-        # Re-evaluate settings on every authenticated request, including cached pipelines.
-        personal[uid][0].usage = Usage(google.accounts, uid, plan(uid, account.get("quota_settings", {})))
-        return personal[uid]
+            personal[uid] = ({}, deque(), Lock())
+        spaces, history, writer = personal[uid]
+        if key not in spaces:
+            pipeline = RAGPipeline(workspaces.directory(path, key), strategy="auto")
+            pipeline.workspace_lock = writer
+            pipeline.workspace = key
+            pipeline.owner = path
+            workspaces.configure(pipeline, config)
+            spaces[key] = pipeline
+        pipeline = spaces[key]
+        pipeline.usage = Usage(google.accounts, uid, plan(uid, account.get("quota_settings", {})))
+        return pipeline, history
 
     async def job_access(request: Request):
         # Polling authenticates each time without spending the query budget.
@@ -402,7 +415,9 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     if google:
         privacy.register(ACCOUNT_ROOT)
         register_admin(app, google.accounts, plan, ACCOUNT_ROOT)
-        chats = Conversations(google.accounts)
+        workspaces.register(app, access, job_access, execute, limits,
+                            lambda path, **opts: RAGPipeline(path, **opts))
+        chats = Conversations(google.accounts, ACCOUNT_ROOT)
         chats.register(app)
 
         @app.post("/v1/chats/send")

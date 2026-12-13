@@ -65,7 +65,7 @@ def storage_totals(root, files):
                 archived=archived, documents=len(files))
 
 
-def check_batch(root, current, updates, usage, restoring=None):
+def check_batch(root, current, updates, usage, restoring=None, *, other=None):
     seen = {}
     for path in current:
         if path not in updates:
@@ -84,9 +84,10 @@ def check_batch(root, current, updates, usage, restoring=None):
                 old = versions(root, path)
                 if len(old) >= KEEP:
                     total -= old[-1].stat().st_size
-        if total > max(before["storage"], usage.limits["storage"]):
+        other = other or {"storage": 0, "documents": 0}
+        if total > max(before["storage"], usage.limits["storage"] - other["storage"]):
             raise HTTPException(413, "Storage limit exceeded including saved versions.")
-        if len(set(current) | set(updates)) > max(len(current), usage.limits["documents"]):
+        if len(set(current) | set(updates)) > max(len(current), usage.limits["documents"] - other["documents"]):
             raise HTTPException(413, "Document count limit exceeded.")
 
 

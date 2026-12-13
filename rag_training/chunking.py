@@ -39,7 +39,7 @@ def _sections(lines, markdown):
     yield start, len(lines), [name for _, name in stack]
 
 
-def _children(lines, start, end):
+def _children(lines, start, end, size):
     buffer = ""
     first = last = None
     for i in range(start, end):
@@ -47,7 +47,7 @@ def _children(lines, start, end):
         if not line.strip():
             continue
         gap = "\n" + "\n".join(lines[last:i + 1]) if buffer else ""
-        if buffer and len(buffer) + len(gap) > CHUNK_SIZE:
+        if buffer and len(buffer) + len(gap) > size:
             yield first, last, buffer
             buffer = ""
         if buffer:
@@ -55,9 +55,9 @@ def _children(lines, start, end):
         else:
             first = i + 1
             offset = 0
-            while len(line) - offset > CHUNK_SIZE:
-                part = line[offset:offset + CHUNK_SIZE]
-                offset += CHUNK_SIZE
+            while len(line) - offset > size:
+                part = line[offset:offset + size]
+                offset += size
                 if part.strip():
                     yield first, first, part
             line = line[offset:]
@@ -67,7 +67,9 @@ def _children(lines, start, end):
         yield first, last, buffer
 
 
-def chunk_document(text, file, *, page_starts=None):
+def chunk_document(text, file, *, page_starts=None, size=CHUNK_SIZE):
+    if type(size) is not int or size < 1:
+        raise ValueError("Invalid chunk size.")
     lines = text.split("\n")
     version = sha256(text.encode()).hexdigest()
     if page_starts:
@@ -77,7 +79,7 @@ def chunk_document(text, file, *, page_starts=None):
     else:
         sections = _sections(lines, file.lower().endswith(".md"))
     for page, (start, end, path) in enumerate(sections, 1):
-        children = list(_children(lines, start, end))
+        children = list(_children(lines, start, end, size))
         if not children:
             continue
         parent = sha256(f"{file}:{version}:{start}".encode()).hexdigest()

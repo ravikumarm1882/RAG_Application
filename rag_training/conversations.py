@@ -9,6 +9,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, ConfigDict, Field
 
 from .google_login import token
+from .workspaces import selected, settings
 
 
 class Rename(BaseModel):
@@ -50,7 +51,8 @@ def expire(db, uid, days):
 
 
 class Conversations:
-    def __init__(self, accounts):
+    def __init__(self, accounts, root):
+        self.root = root
         self.accounts = accounts
 
     @contextmanager
@@ -65,6 +67,12 @@ class Conversations:
                 raise HTTPException(401, "Account changed. Reload this page.")
             db.execute("SELECT set_config('docgems.account', %s, true)", (str(uid),))
             expire(db, uid, user["retention_days"])
+            key = selected(request)
+            if key != "default":
+                settings(self.root / str(uid), key)
+            # Require migration 007 before any scoped read or write.
+            db.execute("SELECT workspace FROM docgems.conversations LIMIT 0")
+            db.execute("SELECT set_config('docgems.workspace', %s, true)", (key,))
             yield db, None if saving and not user["history_enabled"] else uid
 
     def check(self, request, chat_id):

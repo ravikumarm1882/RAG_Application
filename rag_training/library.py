@@ -171,6 +171,8 @@ class Library:
 
 
 def register_library(app, local_root, access, job_access, execute, limits):
+    from .workspaces import totals as workspace_totals
+
     libraries = {}
     app.state.libraries = libraries
 
@@ -178,6 +180,8 @@ def register_library(app, local_root, access, job_access, execute, limits):
         # Resolved only from the authenticated pipeline, never a request parameter.
         if pipeline not in libraries:
             libraries[pipeline] = Library(local_root or pipeline.index_path / "documents")
+            if local_root is None:
+                libraries[pipeline].writer = pipeline.workspace_lock
         return libraries[pipeline]
 
     def start(pipeline, expected, updates, temporary=None, restored=None):
@@ -222,7 +226,7 @@ def register_library(app, local_root, access, job_access, execute, limits):
             def snapshot():
                 root = state.acquire()
                 try:
-                    return catalog.storage_totals(root, sources(root).values())
+                    return workspace_totals(pipeline.owner)
                 finally:
                     state.writer.release()
 
@@ -337,7 +341,8 @@ def register_library(app, local_root, access, job_access, execute, limits):
                 # Preserve the stored spelling for case-insensitive filesystems.
                 originals = {path: path for path in files}
                 batch = {originals.get(path, path): content for path, content in updates.items()}
-                catalog.check_batch(root, files, batch, usage)
+                others = workspace_totals(pipeline.owner, root) if usage else None
+                catalog.check_batch(root, files, batch, usage, other=others)
                 return batch
 
             updates = await run_in_threadpool(validate)

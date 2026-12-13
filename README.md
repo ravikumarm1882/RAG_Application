@@ -4,9 +4,13 @@
 
 DocGems answers questions about Markdown, TXT, CSV, PDF and DOCX files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
 
-## Google accounts, documents and chat (v1.15)
+## Google accounts, workspaces and chat (v1.16)
 
-Follow the [Google and PostgreSQL setup guide](ACCOUNTS.md) to enable invitation-only Google sign-in, profile editing and administrative APIs. Existing development, API key and password configurations remain available. After Google sign-in, select **Upload Your First Doc** or **Manage my documents**. Each account has a separate document folder, Qdrant index and background job. You can delete the last personal file. Chat becomes available again after the next successful upload.
+Follow the [Google and PostgreSQL setup guide](ACCOUNTS.md) to enable invitation-only Google sign-in, profile editing and administrative APIs. Existing development, API key and password configurations remain available. After Google sign-in, select **Upload Your First Doc** or **Manage my documents**. Each private workspace has a separate document folder, Qdrant index, chat history and background job. You can delete the last personal file. Chat becomes available again after the next successful upload.
+
+**Upgrading from v1.15** — For Supabase, stop the server and run [007_workspaces.sql](migrations/007_workspaces.sql) after 006. Reinstall the existing package extras and restart. Your current documents, index and conversations stay in Default. No reindexing is required for the upgrade. See the [workspace guide](ACCOUNTS.md#knowledge-bases-and-workspaces).
+
+Use **Knowledge bases → New workspace** to separate collections. Customize instructions, passage size and search depth for each. At upload time, choose or create a destination workspace and confirm any replacements without changing the active chat. **Search across workspaces** groups keyword matches across your own indexes. Ordinary chat stays in the selected workspace. Account quotas are shared. Portable workspace ZIPs include current files and settings and are unencrypted.
 
 **Upgrading from v1.8** — Apply [the conversation migration](migrations/002_conversations.sql) as the database owner before restarting. See the [account guide](ACCOUNTS.md) for details. Google users can create, reopen, rename and delete chats. The configured PostgreSQL database retains questions, replies and source excerpts even under local AI settings. Removing a file leaves saved chats intact.
 

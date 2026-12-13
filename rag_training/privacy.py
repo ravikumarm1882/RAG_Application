@@ -20,6 +20,7 @@ from .auth import COOKIE
 from .conversations import expire
 from .google_login import token
 from .library import sources
+from .workspaces import collection, directory as workspace_dir
 from .catalog import labels, versions
 
 POLICY = "1.12"
@@ -57,16 +58,23 @@ def archive(stream, password, data, directory):
         # ZIP entry names are visible without the password. Hide originals in the encrypted manifest.
         data["documents"] = {}
         data["library"] = {}
-        for number, (name, path) in enumerate(sources(directory).items(), 1):
-            entry = f"files/{number}"
-            out.write(path, entry)
-            data["documents"][entry] = name
-            history = {}
-            for i, old in enumerate(versions(directory, path), 1):
-                key = f"history/{number}/{i}"
-                out.write(old, key)
-                history[key] = old.name.split("-")[0]
-            data["library"][entry] = dict(labels=labels(directory, path), versions=history)
+        owner = directory.parent
+        data["workspaces"] = {}
+        number = 0
+        for workspace, config in collection(owner).items():
+            data["workspaces"][workspace] = config.model_dump()
+            root = workspace_dir(owner, workspace) / "documents"
+            for name, path in sources(root).items():
+                number += 1
+                entry = f"files/{number}"
+                out.write(path, entry)
+                data["documents"][entry] = name
+                history = {}
+                for i, old in enumerate(versions(root, path), 1):
+                    key = f"history/{number}/{i}"
+                    out.write(old, key)
+                    history[key] = old.name.split("-")[0]
+                data["library"][entry] = dict(workspace=workspace, labels=labels(root, path), versions=history)
         out.writestr("account.json", json.dumps(data, default=str, ensure_ascii=False, indent=2).encode())
     stream.seek(0)
 
@@ -144,8 +152,7 @@ class Privacy:
         if request.headers.get("x-docgems-account") != uid:
             raise HTTPException(401, "Reload your account.")
         entry = self.personal.get(uid)
-        library = self.app.state.libraries.get(entry[0]) if entry else None
-        if uid in self.busy or self.active[uid] or (library and library.writer.locked()):
+        if uid in self.busy or self.active[uid] or (entry and entry[2].locked()):
             raise HTTPException(409, "Wait for document and chat operations to finish, then retry.")
         path = self.root / uid
         if path.resolve() != self.root.resolve() / uid or (path / "documents").resolve() != path.resolve() / "documents":
@@ -158,7 +165,8 @@ class Privacy:
                 self.removed[uid] = self.epoch
                 self.personal.pop(uid, None)
                 if entry:
-                    self.app.state.libraries.pop(entry[0], None)
+                    for pipeline in entry[0].values():
+                        self.app.state.libraries.pop(pipeline, None)
             return result
         except OSError:
             raise HTTPException(503, "Account storage unavailable. Please retry.") from None
@@ -169,7 +177,7 @@ class Privacy:
         with self.scope(request, recent=True) as (db, uid, user):
             expire(db, uid, user["retention_days"])
             data = dict(profile=user, sessions=sessions(db, uid, token(request)))
-            for table, columns in [("conversations", "id,title,updated_at,pinned,archived"),
+            for table, columns in [("conversations", "id,title,updated_at,pinned,archived,workspace"),
                                    ("turns", "id,conversation_id,question,action,response,created_at,feedback,revision"),
                                    ("daily_usage", "usage_day,questions,tokens")]:
                 data[table] = db.execute(f"SELECT {columns} FROM docgems.{table} "

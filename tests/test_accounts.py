@@ -147,6 +147,102 @@ class PersonalLibraryTests(unittest.TestCase):
         self.assertEqual(result.status_code, 200)
         return [item["text"] for item in result.json()]
 
+    def test_workspace_scope_search_import_and_settings(self):
+        self.switch("a")
+        url = "/v1/workspaces"
+        header = "X-DocGems-Workspace"
+        self.finish(self.upload("Policy default"))
+        config = dict(name="Research", instructions="Use bullets", chunk_size=300, top_k=2)
+        key = self.client.post(url, json=config).json()["id"]
+        self.assertEqual(self.client.post(url, json=config).status_code, 409)
+        self.client.headers[header] = key
+        self.assertEqual(self.listing()["documents"], [])
+        self.finish(self.upload("Policy research"))
+        self.assertEqual(self.search(), ["Policy research"])
+        self.assertEqual(self.client.get("/v1/usage").json()["used"]["documents"], 2)
+        found = self.client.post(url + "/search", json={"question": "policy"}).json()
+        self.assertEqual({item["name"] for item in found}, {"Default", "Research"})
+        self.assertEqual(self.client.post(url + "/settings", json={**config, "chunk_size": 600}).json(),
+                         {"reindex": True})
+        self.assertEqual(self.client.post("/v1/documents/labels", json={
+            "name": "same.txt", "folder": "Policies"}).status_code, 200)
+        archive = self.client.get(url + "/export")
+        self.assertEqual(archive.status_code, 200)
+        response = self.client.post(url + "/import", headers={"X-Document-Upload": "1"},
+                                    files={"workspace": ("bundle.zip", archive.content)})
+        self.assertEqual(response.status_code, 201, response.text)
+        self.client.headers[header] = response.json()["id"]
+        self.assertEqual(self.search(), ["Policy research"])
+        self.assertEqual(self.listing()["documents"][0]["labels"]["folder"], "Policies")
+        copy = next(row for row in self.client.get(url).json() if row["id"] == response.json()["id"])
+        self.assertEqual((copy["chunk_size"], copy["instructions"]), (600, "Use bullets"))
+        self.assertNotEqual(copy["name"], "Research")
+        self.switch("b")
+        self.assertEqual(self.client.get("/v1/documents").status_code, 404)
+        self.client.headers[header] = "../other"
+        self.assertEqual(self.client.get(url).status_code, 422)
+        del self.client.headers[header]
+        self.assertEqual(self.client.post(url + "/search", json={"question": "policy"}).json(), [])
+        self.switch("a")
+        self.assertEqual(self.search(), ["Policy default"])
+
+    def test_workspace_index_settings_and_prompt_scope(self):
+        import json
+        from rag_training.pipeline import RAGPipeline
+
+        self.switch("a")
+        config = dict(name="Notes", instructions="Use bullet points", chunk_size=300, top_k=1)
+        key = self.client.post("/v1/workspaces", json=config).json()["id"]
+        header = "X-DocGems-Workspace"
+        self.client.headers[header] = key
+        self.finish(self.upload("policy " * 120))
+        self.assertEqual(self.listing()["chunks"], 3)
+        self.assertEqual(len(self.search()), 1)
+        change = self.client.post("/v1/workspaces/settings", json={**config, "chunk_size": 600, "top_k": 3})
+        self.assertTrue(change.json()["reindex"])
+        self.finish(self.client.post("/v1/documents", json={"action": "index", "revision": self.listing()["revision"]}))
+        self.assertEqual(self.listing()["chunks"], 2)
+        self.assertEqual(len(self.search()), 2)
+        prompts = []
+
+        def generate(prompt, docs):
+            prompts.append(prompt)
+            return {"claims": []}
+
+        original = RAGPipeline.answer_passages
+
+        def record(rag, question, passages):
+            with patch.object(rag, "generator", generate):
+                return original(rag, question, passages)
+
+        with patch.object(RAGPipeline, "answer_passages", record):
+            for space in [key, "default"]:
+                self.client.headers[header] = space
+                if space == "default":
+                    self.finish(self.upload("policy " * 120))
+                    self.assertEqual(self.listing()["chunks"], 1)
+                response = self.client.post("/v1/ask", json={"question": "policy", "mode": "bm25"})
+                self.assertEqual(response.status_code, 200)
+        self.assertEqual(json.loads(prompts[0])["workspace_preferences"], "Use bullet points")
+        self.assertEqual(prompts[1], "policy")
+
+    def test_failed_import_is_invisible(self):
+        import io
+        import json
+        from zipfile import ZipFile
+
+        self.switch("a")
+        for name, body, expected in [("../bad.txt", b"bad", 422), ("bad.txt", b"   ", 503)]:
+            bundle = io.BytesIO()
+            with ZipFile(bundle, "w") as archive:
+                archive.writestr("workspace.json", json.dumps(dict(version=1, settings=dict(name="Test"),
+                                                                   files=[dict(name=name)])))
+                archive.writestr("files/1", body)
+            result = self.client.post("/v1/workspaces/import", headers={"X-Document-Upload": "1"},
+                                      files={"workspace": ("test.zip", bundle.getvalue())})
+            self.assertEqual(result.status_code, expected, result.text)
+            self.assertEqual(len(self.client.get("/v1/workspaces").json()), 1)
+
     def test_concurrent_jobs_and_private_content(self):
         self.switch("a")
         first = self.upload("Policy paused")
@@ -198,6 +294,10 @@ class PersonalLibraryTests(unittest.TestCase):
         self.assertEqual(data["used"]["storage"], 12)
         self.assertEqual(data["used"]["archived"], 5)
         self.assertEqual(data["warnings"], ["documents"])
+        key = self.client.post("/v1/workspaces", json={"name": "Other"}).json()["id"]
+        self.client.headers["X-DocGems-Workspace"] = key
+        self.assertEqual(self.upload("extra").status_code, 413)
+        del self.client.headers["X-DocGems-Workspace"]
         self.switch("b")
         data = self.client.get("/v1/usage").json()
         self.assertEqual(data["limits"]["plan"], "premium")
@@ -233,6 +333,7 @@ class DatabaseTests(unittest.TestCase):
         self.db.execute(Path("migrations/004_admin.sql").read_text())
         self.db.execute(Path("migrations/005_privacy.sql").read_text())
         self.db.execute(Path("migrations/006_chat.sql").read_text())
+        self.db.execute(Path("migrations/007_workspaces.sql").read_text())
         self.config = dict(ENV, DOCGEMS_BOOTSTRAP_ID=str(self.owner),
                            DOCGEMS_INVITES=",".join(f"{u}@example.org" for u in
                                                    (self.owner, self.member, self.other)),
@@ -294,6 +395,10 @@ class DatabaseTests(unittest.TestCase):
                 self.assertEqual(user.post(base, json={**change, "history_enabled": True}).status_code, 200)
                 user.post(send, json={"question": "Keep", "action": "ask"})
             self.assertEqual(user.post(base+"/export", json={"password": "short"}).status_code, 422)
+            key = user.post("/v1/workspaces", json={"name": "Private workspace"}).json()["id"]
+            folder = Path(tmp) / str(self.member) / "workspaces" / key / "documents"
+            folder.mkdir()
+            (folder / "contract.txt").write_bytes(b"Other workspace")
             password = "sample secret 1234"
             result = user.post(base+"/export", json={"password": password})
             self.assertEqual(result.status_code, 200)
@@ -305,6 +410,9 @@ class DatabaseTests(unittest.TestCase):
                 payload = json.loads(data.read("account.json"))
                 self.assertEqual([t["question"] for t in payload["turns"]], ["Keep"])
                 self.assertEqual(data.read("files/1"), b"Owner data")
+                self.assertEqual(data.read("files/2"), b"Other workspace")
+                self.assertEqual(payload["library"]["files/2"]["workspace"], key)
+                self.assertEqual(payload["workspaces"][key]["name"], "Private workspace")
                 self.assertNotIn("digest", payload["sessions"][0])
             self.assertEqual(user.post(base+"/chats/clear", json={"confirmation": "DELETE CHATS"}).json()["removed"], 1)
             self.assertEqual(user.post(base+"/delete", json={"confirmation": "DELETE CHATS"}).status_code, 422)
@@ -497,6 +605,27 @@ class DatabaseTests(unittest.TestCase):
             def send(c):
                 return c.post("/v1/retrieve", headers=POST, json={"question": "policy"}).status_code
             self.assertEqual(sorted(workers.map(send, clients)), [200, 429])
+
+    def test_workspace_chats(self):
+        with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp)), patch(
+                "rag_training.api.RAGPipeline.ask", return_value=[]):
+            user = self.login(self.member)
+            user.headers.update(POST)
+            query = {"question": "Private notes", "action": "ask"}
+            original = user.post("/v1/chats/send", json=query).json()
+            key = user.post("/v1/workspaces", json={"name": "Reviews"}).json()["id"]
+            user.headers["X-DocGems-Workspace"] = key
+            path = "/v1/chats/" + original["chat_id"]
+            self.assertEqual(user.get(path).status_code, 404)
+            self.assertEqual(user.get("/v1/chats").json(), [])
+            self.assertEqual(user.post(path + "/branch", json={"turn_id": original["turn_id"]}).status_code, 404)
+            self.assertEqual(user.post(path + "/turns/" + str(original["turn_id"]) + "/feedback",
+                                       json={"feedback": 1}).status_code, 404)
+            self.assertEqual(user.post(path + "/delete", json={}).status_code, 404)
+            new = user.post("/v1/chats/send", json=query).json()
+            self.assertEqual(user.get("/v1/chats").json()[0]["id"], new["chat_id"])
+            del user.headers["X-DocGems-Workspace"]
+            self.assertEqual([c["id"] for c in user.get("/v1/chats").json()], [original["chat_id"]])
 
     def test_saved_chats(self):
         user = self.login(self.member)
