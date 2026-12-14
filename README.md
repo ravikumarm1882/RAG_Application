@@ -4,6 +4,18 @@
 
 DocGems answers questions about Markdown, TXT, CSV, PDF, DOCX, XLSX, PPTX, PNG, JPEG and WebP files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
 
+## Windows launcher
+
+After the [initial setup](ACCOUNTS.md), double-click **Start DocGems.cmd** in the project folder. Keep the launcher minimized while working. No separate PowerShell terminals are needed.
+
+The launcher uses the project virtual environment, local Ollama and HTTPS on the configured `DOCGEMS_ORIGIN` (default `https://localhost:8000`). It expects `.rag/certs/localhost.pem` and `.rag/certs/localhost-key.pem`, a trusted browser certificate and an installed Ollama model. It checks Ollama, starts missing services and opens your browser after the HTTPS health check succeeds. Sign-in and model inference are separate from this check.
+
+- **Open browser** reopens DocGems. A second launch points you to the existing window.
+- **Stop both** stops DocGems and Ollama. If the project's portable Ollama was already running, confirm before interrupting other apps. Stop independently installed Ollama from its own controls.
+- **Close launcher** stops only services started by this window. A pre-existing DocGems server stays under its original terminal's control.
+
+If startup fails, check the message and `.rag/launcher.log`. This launcher is for local Windows use. For manual startup see the [account guide](ACCOUNTS.md).
+
 ## Google accounts, workspaces and chat (v1.17)
 
 Follow the [Google and PostgreSQL setup guide](ACCOUNTS.md) to enable invitation-only Google sign-in, profile editing and administrative APIs. Existing development, API key and password configurations remain available. After Google sign-in, select **Upload Your First Doc** or **Manage my documents**. Each private workspace has a separate document folder, Qdrant index, chat history and background job. You can delete the last personal file. Chat becomes available again after the next successful upload.

@@ -197,6 +197,8 @@ Use the signed-in session and matching `X-DocGems-Account` header. Send same-ori
 
 ### Restarting on Windows
 
+On Windows, the [DocGems launcher](README.md#windows-launcher) handles routine startup and shutdown after setup.
+
 From the repository root, use `.\.venv\Scripts\python.exe -m pip install -e ".[api,local]"` after upgrading a private installation. For private AI answers start `.\Start-DocGemsOllama.ps1` in a separate terminal if Ollama is stopped. This script starts only Ollama. Hybrid and cloud use Groq for answers.
 
 Restart the HTTPS API using the Uvicorn command in the setup section with your certificate paths. Open the exact URL in `DOCGEMS_ORIGIN`. For example, if configured for `https://localhost:8000`, opening the numeric loopback address will return an invalid origin error. Routine restarts need no package installation or migration.
