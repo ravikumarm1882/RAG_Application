@@ -61,10 +61,11 @@ class Download(BaseModel):
     password: SecretStr = Field(min_length=12, max_length=256)
 
 
-def sessions(db, uid, session):
-    return db.execute("SELECT session_id, device, created_at, expires_at, digest=%s AS current "
+def sessions(db, uid, session, crypto):
+    rows = db.execute("SELECT protected, session_id, device, created_at, expires_at, digest=%s AS current "
                       "FROM docgems.sessions WHERE user_id=%s AND expires_at>now() ORDER BY created_at DESC",
                       (digest(session), uid)).fetchall()
+    return [crypto.reveal("sessions", uid, row["session_id"], row) for row in rows]
 
 
 def archive(stream, password, data, directory):
@@ -204,12 +205,16 @@ class Privacy:
     def export(self, request, path, password):
         with self.scope(request, recent=True) as (db, uid, user):
             expire(db, uid, user["retention_days"])
-            data = dict(profile=user, sessions=sessions(db, uid, token(request)))
-            for table, columns in [("conversations", "id,title,updated_at,pinned,archived,workspace"),
-                                   ("turns", "id,conversation_id,question,action,response,created_at,feedback,revision"),
+            data = dict(profile=user, sessions=sessions(db, uid, token(request), self.accounts.crypto))
+            for table, columns in [("conversations", "protected,id,title,updated_at,pinned,archived,workspace"),
+                                   ("turns", "protected,id,conversation_id,question,action,response,created_at,feedback,revision"),
                                    ("daily_usage", "usage_day,questions,tokens")]:
                 data[table] = db.execute(f"SELECT {columns} FROM docgems.{table} "
                                          "WHERE user_id=%s ORDER BY 1", (uid,)).fetchall()
+            for chat in data["conversations"]:
+                self.accounts.crypto.reveal("conversations", uid, chat["id"], chat)
+            for turn in data["turns"]:
+                self.accounts.crypto.turn(uid, turn["conversation_id"], turn)
         stream = TemporaryFile()
         try:
             archive(stream, password.get_secret_value(), data, path / "documents")
@@ -226,9 +231,9 @@ class Privacy:
     def erase(self, request, path):
         with self.scope(request, deletion=True, recent=True) as (db, uid, user):
             if user["role"] == "super_admin":
-                others = db.execute("SELECT email FROM docgems.profiles WHERE id<>%s AND active "
+                others = db.execute("SELECT id,email,display_name,protected FROM docgems.profiles WHERE id<>%s AND active "
                                     "AND role='super_admin'", (uid,)).fetchall()
-                if not any(row["email"] in self.accounts.invited for row in others):
+                if not any(self.accounts.crypto.profile(row)["email"] in self.accounts.invited for row in others):
                     raise HTTPException(409, "Assign another active super admin before deleting this account.")
             if not self.accounts.delete_identity:
                 raise HTTPException(503, "Account deletion is unavailable. Contact the operator to enable Auth cleanup.")
@@ -295,7 +300,7 @@ class Privacy:
                 return dict(deletion_enabled=bool(self.accounts.delete_identity),
                             history_enabled=user["history_enabled"], retention_days=user["retention_days"],
                             acknowledged=user["privacy_version"] == POLICY, version=POLICY,
-                            sessions=sessions(db, uid, token(request)))
+                            sessions=sessions(db, uid, token(request), self.accounts.crypto))
 
         @app.post("/v1/privacy/retention-preview")
         def preview(request: Request, change: RetentionRule):

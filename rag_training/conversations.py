@@ -38,6 +38,18 @@ class Revision(BaseModel):
     revision: str | None = Field(min_length=1, max_length=6000)
 
 
+def searchable(value):
+    if isinstance(value, list):
+        for item in value:
+            yield from searchable(item)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            if key in ("text", "quote", "file") and isinstance(item, str):
+                yield item
+            else:
+                yield from searchable(item)
+
+
 def require_chat(row):
     if not row:
         raise HTTPException(404, "Conversation not found.")
@@ -56,6 +68,7 @@ class Conversations:
     def __init__(self, accounts, root):
         self.root = root
         self.accounts = accounts
+        self.crypto = accounts.crypto
 
     @contextmanager
     def scope(self, request, *, saving=False):
@@ -82,6 +95,21 @@ class Conversations:
             require_chat(db.execute("SELECT id FROM docgems.conversations WHERE user_id=%s AND id=%s",
                                     (uid, chat_id)).fetchone())
 
+    def create(self, db, uid, chat_id, title):
+        fields = self.crypto.protect("conversations", uid, chat_id, dict(title=title))
+        db.execute("INSERT INTO docgems.conversations(id,user_id,title,protected) VALUES (%s,%s,%s,%s)",
+                   (chat_id, uid, fields["title"], fields["protected"]))
+
+    def append(self, db, uid, chat_id, turn):
+        turn_id = db.execute("SELECT nextval('docgems.turns_id_seq') AS id").fetchone()["id"]
+        fields = self.crypto.protect("turns", uid, f"{chat_id}/{turn_id}", turn)
+        db.execute("""
+            INSERT INTO docgems.turns(id,user_id,conversation_id,question,action,response,revision,created_at,protected)
+            OVERRIDING SYSTEM VALUE VALUES (%s,%s,%s,%s,%s,%s,%s,coalesce(%s,clock_timestamp()),%s)
+        """, (turn_id, uid, chat_id, fields["question"], turn["action"], Jsonb(fields["response"]),
+              fields["revision"], turn.get("created_at"), fields["protected"]))
+        return turn_id
+
     def save(self, request, query, response):
         # Recheck the session after inference. A deleted chat cannot be recreated.
         with self.scope(request, saving=True) as (db, uid):
@@ -90,34 +118,44 @@ class Conversations:
             chat_id = query.chat_id
             if chat_id is None:
                 chat_id = uuid4()
-                db.execute("INSERT INTO docgems.conversations(id,user_id,title) VALUES (%s,%s,%s)",
-                           (chat_id, uid, query.question[:100].strip()))
+                self.create(db, uid, chat_id, query.question[:100].strip())
             else:
                 require_chat(db.execute(
                     "UPDATE docgems.conversations SET updated_at=clock_timestamp() "
                     "WHERE user_id=%s AND id=%s RETURNING id", (uid, chat_id)).fetchone())
-            turn = db.execute("INSERT INTO docgems.turns(user_id,conversation_id,question,action,response) "
-                              "VALUES (%s,%s,%s,%s,%s) RETURNING id",
-                              (uid, chat_id, query.question, query.action, Jsonb(response))).fetchone()
-            return chat_id, turn["id"]
+            turn_id = self.append(db, uid, chat_id, dict(question=query.question, action=query.action,
+                                                        response=response, revision=None))
+            return chat_id, turn_id
 
     def register(self, app):
         @app.get("/v1/chats")
         def recent(request: Request, q: str = Query("", max_length=200)):
             with self.scope(request) as (db, uid):
-                return db.execute("""
-                    SELECT id,title,updated_at,pinned,archived,
+                chats = db.execute("""
+                    SELECT id,title,protected,updated_at,pinned,archived,
                            updated_at + nullif((SELECT retention_days FROM docgems.profiles
                                                 WHERE id=%s), 0) * interval '1 day' AS expires_at
-                    FROM docgems.conversations c
-                    WHERE user_id=%s AND (%s = '' OR strpos(lower(title),lower(%s)) > 0 OR EXISTS (
-                        SELECT 1 FROM docgems.turns t WHERE t.user_id=c.user_id AND t.conversation_id=c.id
-                        AND strpos(lower(concat_ws(' ',question,revision,
-                            jsonb_path_query_array(response,'$.**.text')::text,
-                            jsonb_path_query_array(response,'$.**.quote')::text,
-                            jsonb_path_query_array(response,'$.**.file')::text)),lower(%s)) > 0
-                    )) ORDER BY pinned DESC,updated_at DESC,id
-                """, (uid, uid, q, q, q)).fetchall()
+                    FROM docgems.conversations WHERE user_id=%s ORDER BY pinned DESC,updated_at DESC,id
+                """, (uid, uid)).fetchall()
+                term = q.casefold()
+                matches = set()
+                for chat in chats:
+                    self.crypto.reveal("conversations", uid, chat["id"], chat)
+                    if term in chat["title"].casefold():
+                        matches.add(chat["id"])
+                if len(matches) != len(chats):
+                    with db.cursor(name="chat_search") as cursor:
+                        cursor.itersize = 100
+                        cursor.execute("SELECT id,conversation_id,protected,question,revision,response "
+                                       "FROM docgems.turns WHERE user_id=%s", (uid,))
+                        for row in cursor:
+                            cid = row["conversation_id"]
+                            if cid not in matches:
+                                self.crypto.turn(uid, cid, row)
+                                values = (row["question"], row["revision"] or "", *searchable(row["response"]))
+                                if any(term in value.casefold() for value in values):
+                                    matches.add(cid)
+                return [chat for chat in chats if chat["id"] in matches]
 
         @app.post("/v1/chats/{chat_id}/state")
         def state(request: Request, chat_id: UUID, change: ChatState):
@@ -133,18 +171,20 @@ class Conversations:
                 if uid is None:
                     raise HTTPException(409, "Enable chat saving to branch.")
                 new_id = uuid4()
-                require_chat(db.execute("""
-                    INSERT INTO docgems.conversations(id,user_id,title)
-                    SELECT %s,c.user_id,left('Branch · ' || c.title,100)
-                    FROM docgems.conversations c JOIN docgems.turns t
+                source = require_chat(db.execute("""
+                    SELECT c.title,c.protected FROM docgems.conversations c JOIN docgems.turns t
                     ON c.user_id=t.user_id AND c.id=t.conversation_id
-                    WHERE c.user_id=%s AND c.id=%s AND t.id=%s RETURNING id
-                """, (new_id, uid, chat_id, change.turn_id)).fetchone())
-                db.execute("""
-                    INSERT INTO docgems.turns(user_id,conversation_id,question,action,response,revision,created_at)
-                    SELECT user_id,%s,question,action,response,revision,created_at FROM docgems.turns
-                    WHERE user_id=%s AND conversation_id=%s AND id<=%s ORDER BY id
-                """, (new_id, uid, chat_id, change.turn_id - int(not change.include)))
+                    WHERE c.user_id=%s AND c.id=%s AND t.id=%s
+                """, (uid, chat_id, change.turn_id)).fetchone())
+                self.crypto.reveal("conversations", uid, chat_id, source)
+                self.create(db, uid, new_id, ("Branch · " + source["title"])[:100])
+                with db.cursor(name="branch_turns") as cursor:
+                    cursor.itersize = 100
+                    cursor.execute("SELECT id,question,action,response,revision,created_at,protected FROM docgems.turns "
+                                   "WHERE user_id=%s AND conversation_id=%s AND id<=%s ORDER BY id",
+                                   (uid, chat_id, change.turn_id - int(not change.include)))
+                    for row in cursor:
+                        self.append(db, uid, new_id, self.crypto.turn(uid, chat_id, row))
                 return {"id": new_id}
 
         @app.post("/v1/chats/{chat_id}/turns/{turn_id}/feedback")
@@ -157,28 +197,40 @@ class Conversations:
         @app.post("/v1/chats/{chat_id}/turns/{turn_id}/revision")
         def revise(request: Request, chat_id: UUID, turn_id: int, change: Revision):
             with self.scope(request) as (db, uid):
-                return require_chat(db.execute(
-                    "UPDATE docgems.turns SET revision=%s WHERE user_id=%s AND conversation_id=%s "
-                    "AND id=%s AND action='ask' RETURNING revision",
-                    (change.revision, uid, chat_id, turn_id)).fetchone())
+                row = require_chat(db.execute(
+                    "SELECT id,question,response,revision,protected FROM docgems.turns WHERE user_id=%s "
+                    "AND conversation_id=%s AND id=%s AND action='ask' FOR UPDATE",
+                    (uid, chat_id, turn_id)).fetchone())
+                self.crypto.turn(uid, chat_id, row)
+                row["revision"] = change.revision
+                fields = self.crypto.protect("turns", uid, f"{chat_id}/{turn_id}", row)
+                db.execute("UPDATE docgems.turns SET revision=%s,protected=%s WHERE user_id=%s "
+                           "AND conversation_id=%s AND id=%s",
+                           (fields["revision"], fields["protected"], uid, chat_id, turn_id))
+                return {"revision": change.revision}
 
         @app.get("/v1/chats/{chat_id}")
         def read(request: Request, chat_id: UUID):
             with self.scope(request) as (db, uid):
                 chat = require_chat(db.execute(
-                    "SELECT id,title FROM docgems.conversations WHERE user_id=%s AND id=%s",
+                    "SELECT id,title,protected FROM docgems.conversations WHERE user_id=%s AND id=%s",
                     (uid, chat_id)).fetchone())
                 chat["turns"] = db.execute(
-                    "SELECT id,feedback,revision,question,action,response,created_at FROM docgems.turns "
+                    "SELECT id,protected,feedback,revision,question,action,response,created_at FROM docgems.turns "
                     "WHERE user_id=%s AND conversation_id=%s ORDER BY id", (uid, chat_id)).fetchall()
+                self.crypto.reveal("conversations", uid, chat_id, chat)
+                for row in chat["turns"]:
+                    self.crypto.turn(uid, chat_id, row)
                 return chat
 
         @app.post("/v1/chats/{chat_id}/rename")
         def rename(request: Request, chat_id: UUID, change: Rename):
             with self.scope(request) as (db, uid):
-                return require_chat(db.execute(
-                    "UPDATE docgems.conversations SET title=%s WHERE user_id=%s AND id=%s RETURNING title",
-                    (change.title, uid, chat_id)).fetchone())
+                fields = self.crypto.protect("conversations", uid, chat_id, dict(title=change.title))
+                require_chat(db.execute(
+                    "UPDATE docgems.conversations SET title=%s,protected=%s WHERE user_id=%s AND id=%s RETURNING id",
+                    (fields["title"], fields["protected"], uid, chat_id)).fetchone())
+                return {"title": change.title}
 
         @app.post("/v1/chats/{chat_id}/delete")
         def delete(request: Request, chat_id: UUID):

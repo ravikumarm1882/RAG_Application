@@ -66,6 +66,7 @@ Run complete SQL files from `migrations/` in order using a migration owner in th
 | `006_chat.sql` | Adds pinned and archived flags, feedback of -1 or 1 and optional revision text. Grants updates on those fields. |
 | `007_workspaces.sql` | Assigns old conversations to `default`, adds the workspace history index and restricts conversations and turns by workspace. |
 | `008_account_deletion.sql` | Queues file and Auth cleanup for confirmed profile deletion. Retires deleted UUIDs. |
+| `009_database_encryption.sql` | Adds protected payloads, a key verifier and deletion support for email digests. |
 
 ### Create a runtime login once
 
@@ -126,6 +127,8 @@ PostgreSQL enables row level security on all six application tables. The backend
 | `conversations` | UUID key, user, title, workspace, flags and update time. Owner policy uses `docgems.account`. A restrictive policy checks `docgems.workspace` when set. |
 | `turns` | Identity key and composite owner/conversation reference. Stores question, retrieve or ask action, JSON response, feedback and revision. Owner policy plus a visible, matching parent are required. |
 | `daily_usage` | Composite key of user and day. Owner-scoped select and insert, with updates limited to counters. |
+
+**Database encryption.** Migration 009 is required. To encrypt, back up, stop workers, set a separate `DOCGEMS_DATABASE_KEYS` secret and follow the offline conversion in ACCOUNTS.md.
 
 **Document encryption.** For encrypted storage, keep `DOCGEMS_DOCUMENT_KEYS` in server secrets. Back up libraries and run `python -m rag_training.migrate_documents --accounts .rag/accounts` offline before applying with `--apply`. See ACCOUNTS.md.
 

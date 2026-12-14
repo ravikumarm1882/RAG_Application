@@ -2,6 +2,35 @@
 
 Use a dedicated Supabase project with Google as the only enabled identity provider. The application creates a profile only for an invited, verified Google identity. Supabase may create its own Auth record before the application checks the invitation list. Limit Google OAuth test users or use a Supabase before-user-created hook if registration must also be restricted upstream.
 
+## Database encryption in v1.17.4
+
+Supabase installations must apply [009_database_encryption.sql](migrations/009_database_encryption.sql) once after 008 as migration owner. Leave row-level security enabled. The SQL prepares storage and a database verifier. It does not convert rows. If you want plaintext mode, leave `DOCGEMS_DATABASE_KEYS` unset and skip conversion. Document encryption has a separate key and remains independent.
+
+**Protected fields.** AES-256-GCM protects profile email and display name, session device label, chat title, question, full response including citations, and personal answer revision. The application binds each payload to its table, owner and row identity. A new branch gets newly encrypted turns. Authorized users still see readable chats and password-protected account exports. Authorized administrators can still search profiles.
+
+**Visible data.** The application keeps a deterministic SHA-256 email digest in the unique email column to enforce registration and deletion rules. Someone with database access can test guesses against it. Supabase Auth stores its own account data separately. IDs, workspace keys, timestamps, actions, ratings, roles, quotas, retention settings, usage and audit records remain readable. Protect database logs, old snapshots, backups, search indexes and server storage separately. Conversion does not erase earlier plaintext from backups or PostgreSQL history. This is server-side encryption. The running server can decrypt these fields.
+
+### Enable and verify
+
+1. Back up the database and confirm you can restore it. Stop every API worker, including older releases. Apply 009 if still needed. Do not restart an older application against converted data.
+2. From the project root in your virtual environment run `python -m rag_training.migrate_database --generate-key` in a private terminal. Save the generated secret and a separate recovery copy securely. Never share the output or reuse the document key.
+3. Set `DOCGEMS_DATABASE_KEYS` to the generated Base64 value in the private server environment or ignored `.env`. Each key must decode to 32 bytes. Use the same settings for migration and API. Check that `DATABASE_URL` points to the intended database with the application backend role. Process variables take precedence over `.env`.
+4. Run these commands in order. Review the preview before applying. Even an empty database needs the apply step to activate its verifier.
+
+```powershell
+python -m rag_training.migrate_database
+python -m rag_training.migrate_database --apply
+python -m rag_training.migrate_database --verify
+```
+
+The preview counts rows without rewriting them. Apply converts profiles, sessions, conversations and turns in one transaction. Allow maintenance time and space for database writes. A failed transaction rolls back. If the connection drops during commit, verify the database state before retrying. Verification checks activation and authenticates each row with the current key. These commands do not print row content.
+
+5. Restart only after successful verification. Check sign-in, search, saved replies and profile settings. New writes are encrypted automatically. Chat search scans visible turns on the server and may take longer for large histories.
+
+### Rotation and recovery
+
+Stop workers and back up first. Put the new key first and retain previous keys in the comma-separated setting `NEW_KEY,OLD_KEY`. Repeat preview and apply. Verify with only the new key before restarting. Retain old keys separately for restoring old backups. The server rejects account requests when the key configuration disagrees with the database verifier. Removing the setting does not decrypt a converted database. Restore matching keys and data if verification fails. Losing the keys can make protected content unrecoverable.
+
 ## Document encryption in v1.17.3
 
 Encryption is optional. When configured, DocGems encrypts managed originals, saved versions and upload staging files using AES-256-GCM with a random nonce per write. Each document authenticates its library identifier and logical filename. Use the app to import or restore files. Renaming encrypted files or moving them across libraries by hand breaks authentication.
@@ -126,7 +155,7 @@ Default keeps the original account directory. Other workspaces use `.rag/account
 1. Install the API and CPU dependencies with `python -m pip install -e ".[api,local]"`. Follow the [local AI instructions](README.md#private-setup) for model setup.
 2. Follow [Supabase's Google sign-in guide](https://supabase.com/docs/guides/auth/social-sign-in/auth-google). Register the provider callback shown by Supabase in Google Cloud, typically `https://PROJECT.supabase.co/auth/v1/callback`. Keep the Google secret in the Supabase provider configuration.
 3. In Supabase Auth, allow the exact application callback, for example `https://localhost:8000/auth/callback`. Use a trusted HTTPS certificate for the application origin. See [PKCE flow](https://supabase.com/docs/guides/auth/sessions/pkce-flow).
-4. Review and run [001_accounts.sql](migrations/001_accounts.sql), [002_conversations.sql](migrations/002_conversations.sql), [003_usage.sql](migrations/003_usage.sql), [004_admin.sql](migrations/004_admin.sql), [005_privacy.sql](migrations/005_privacy.sql), [006_chat.sql](migrations/006_chat.sql), [007_workspaces.sql](migrations/007_workspaces.sql) and [008_account_deletion.sql](migrations/008_account_deletion.sql) in the project SQL editor with a migration owner. The SQL creates the private docgems schema and a backend group role. Create a dedicated non-owner PostgreSQL login named docgems_app with a strong password using secure provisioning, then run `GRANT docgems_backend TO docgems_app;`. Keep this schema out of the exposed Data API schemas. The backend group has cross-account privileges within the schema, so only FastAPI may hold its credentials. It cannot edit or delete audit records. Keep credentials and session cookies out of logs.
+4. Review and run [001_accounts.sql](migrations/001_accounts.sql), [002_conversations.sql](migrations/002_conversations.sql), [003_usage.sql](migrations/003_usage.sql), [004_admin.sql](migrations/004_admin.sql), [005_privacy.sql](migrations/005_privacy.sql), [006_chat.sql](migrations/006_chat.sql), [007_workspaces.sql](migrations/007_workspaces.sql), [008_account_deletion.sql](migrations/008_account_deletion.sql) and [009_database_encryption.sql](migrations/009_database_encryption.sql) in the project SQL editor with a migration owner. The SQL creates the private docgems schema and a backend group role. Create a dedicated non-owner PostgreSQL login named docgems_app with a strong password using secure provisioning, then run `GRANT docgems_backend TO docgems_app;`. Keep this schema out of the exposed Data API schemas. The backend group has cross-account privileges within the schema, so only FastAPI may hold its credentials. It cannot edit or delete audit records. Keep credentials and session cookies out of logs.
 5. Set the following values in your ignored .env. Use a direct or session-mode PostgreSQL connection and verify the server certificate with the Supabase CA. Use a URL-encoded password. Keep static RAG_API_KEY, RAG_TENANTS and RAG_USERS unset, and remove any AUTH_ENABLED=false setting.
 
 ```dotenv

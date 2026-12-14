@@ -16,7 +16,9 @@ The launcher uses the project virtual environment, local Ollama and HTTPS on the
 
 If startup fails, check the message and `.rag/launcher.log`. This launcher is for local Windows use. For manual startup see the [account guide](ACCOUNTS.md).
 
-## Google accounts, workspaces and chat (v1.17.3)
+## Google accounts, workspaces and chat (v1.17.4)
+
+**Upgrading to v1.17.4.** Supabase installations require [009_database_encryption.sql](migrations/009_database_encryption.sql) after 008, even if encryption is disabled. Applying the SQL leaves existing data unchanged. To protect saved chats, profile names, email addresses and device labels, stop the server, back up PostgreSQL and follow the [database encryption procedure](ACCOUNTS.md#database-encryption-in-v1174). Use a dedicated `DOCGEMS_DATABASE_KEYS` secret. Local mode needs no SQL change.
 
 **Upgrading to v1.17.3.** Reinstall your existing extras to pick up the cryptography dependency. No SQL change or reindex is required. Document encryption is opt-in. Stop the API, back up the libraries and follow the [migration and key rotation guide](ACCOUNTS.md#document-encryption-in-v1173) before enabling `DOCGEMS_DOCUMENT_KEYS`. This protects managed originals and saved versions. Indexes can still contain readable passages.
 

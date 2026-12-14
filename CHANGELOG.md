@@ -2,6 +2,16 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.17.4 — Chat and database field encryption
+
+- Optionally encrypt saved titles, questions, complete responses and citations, answer revisions, profile emails, display names and session device labels.
+- Search and branch saved chats in the server after workspace filtering. Account exports include readable content inside the password-protected archive.
+- Preview database conversion, apply it in one transaction, verify protected rows and rotate keys separately from document storage.
+
+**Upgrade from v1.17.3**
+
+Apply migration 009 after 008 for Supabase, even without encryption. SQL alone does not encrypt data. Back up PostgreSQL and stop all workers before enabling or rotating `DOCGEMS_DATABASE_KEYS`. See the [operator guide](https://github.com/ravikumarm1882/RAG_Application/blob/v1.17.4/ACCOUNTS.md#database-encryption-in-v1174). No document migration or reindex is required.
+
 ## v1.17.3 — Document encryption and key rotation
 
 - Optionally encrypt managed uploads, imported files and retained versions using AES-256-GCM. Previews and indexing decrypt sources in memory. Quotas and citation hashes use the original content.

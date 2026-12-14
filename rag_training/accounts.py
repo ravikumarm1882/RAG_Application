@@ -1,5 +1,6 @@
 """PostgreSQL account boundary. The browser never receives database credentials."""
 import secrets
+from uuid import uuid4
 from contextlib import contextmanager
 from hashlib import sha256
 
@@ -8,7 +9,9 @@ from fastapi import HTTPException
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-FIELDS = "p.id, p.email, p.display_name, p.role, p.active, p.created_at, p.last_login, p.quota_settings"
+from .database_crypto import DatabaseCrypto, DocumentKeyError
+
+FIELDS = "p.protected, p.id, p.email, p.display_name, p.role, p.active, p.created_at, p.last_login, p.quota_settings"
 
 
 def digest(token):
@@ -22,6 +25,7 @@ def audit(db, actor, target, action, allowed=True):
 
 class Accounts:
     def __init__(self, dsn, invited, bootstrap, retention_default=90, delete_identity=None):
+        self.crypto = DatabaseCrypto()
         self.dsn = dsn
         self.invited = invited
         self.bootstrap = bootstrap
@@ -33,7 +37,10 @@ class Accounts:
         try:
             with psycopg.connect(self.dsn, row_factory=dict_row, connect_timeout=5,
                                  prepare_threshold=None) as db:
+                self.crypto.check(db)
                 yield db
+        except DocumentKeyError:
+            raise HTTPException(503, "Account encryption unavailable. Check database keys and migration.") from None
         except psycopg.Error:
             raise HTTPException(503, "Account database unavailable.") from None
 
@@ -47,21 +54,29 @@ class Accounts:
             if db.execute("SELECT 1 FROM docgems.account_deletions WHERE user_id=%s OR email_digest=%s",
                           (uid, digest(email))).fetchone():
                 raise HTTPException(409, "Account deleted or cleanup pending.")
-            db.execute("INSERT INTO docgems.profiles(id,email,display_name,retention_days) VALUES (%s,%s,%s,%s) "
-                       "ON CONFLICT (id) DO NOTHING", (uid, email, email.split("@")[0][:80], self.retention_default))
-            user = db.execute("SELECT active,role FROM docgems.profiles WHERE id=%s FOR UPDATE",
-                              (uid,)).fetchone()
+            fields = self.crypto.protect("profiles", uid, uid, dict(email=email, display_name=email.split("@")[0][:80]))
+            db.execute("INSERT INTO docgems.profiles(id,email,display_name,retention_days,protected) "
+                       "VALUES (%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING",
+                       (uid, fields["email"], fields["display_name"], self.retention_default, fields["protected"]))
+            user = self.crypto.profile(db.execute("SELECT id,email,display_name,protected,active,role "
+                                                  "FROM docgems.profiles WHERE id=%s FOR UPDATE", (uid,)).fetchone())
             audit(db, uid, uid, "login", user["active"])
             if user["active"]:
                 if uid == self.bootstrap and user["role"] != "super_admin":
                     db.execute("UPDATE docgems.profiles SET role='super_admin' WHERE id=%s", (uid,))
                     audit(db, uid, uid, "bootstrap_super_admin")
-                db.execute("UPDATE docgems.profiles SET email=%s,last_login=now() WHERE id=%s", (email, uid))
+                user["email"] = email
+                fields = self.crypto.protect("profiles", uid, uid, user)
+                db.execute("UPDATE docgems.profiles SET email=%s,protected=%s,last_login=now() WHERE id=%s",
+                           (fields["email"], fields["protected"], uid))
                 db.execute("DELETE FROM docgems.sessions WHERE expires_at<=now() OR digest IN "
                            "(SELECT digest FROM docgems.sessions WHERE user_id=%s "
                            "ORDER BY created_at DESC OFFSET 2)", (uid,))
-                db.execute("INSERT INTO docgems.sessions(digest,user_id,expires_at,device) "
-                           "VALUES (%s,%s,now()+%s * interval '1 second',%s)", (digest(token), uid, lifetime, device))
+                sid = uuid4()
+                fields = self.crypto.protect("sessions", uid, sid, dict(device=device))
+                db.execute("INSERT INTO docgems.sessions(digest,user_id,expires_at,device,session_id,protected) "
+                           "VALUES (%s,%s,now()+%s * interval '1 second',%s,%s,%s)",
+                           (digest(token), uid, lifetime, fields["device"], sid, fields["protected"]))
                 return token
         raise HTTPException(403, "Account suspended.")
 
@@ -69,7 +84,7 @@ class Accounts:
         user = db.execute(f"SELECT {FIELDS},p.history_enabled,p.retention_days,p.privacy_version,p.privacy_accepted_at FROM docgems.profiles p JOIN docgems.sessions s "
                           "ON p.id=s.user_id WHERE s.digest=%s AND s.expires_at>now() AND p.active"
                           + (" FOR UPDATE OF p" if lock else ""), (digest(token),)).fetchone()
-        if not user or user["email"] not in self.invited:
+        if not user or self.crypto.profile(user)["email"] not in self.invited:
             raise HTTPException(401, "Sign in with an invited Google account.")
         return user
 
@@ -79,8 +94,10 @@ class Accounts:
         with self.connection() as db:
             user = self.current(db, token, lock=name is not None)
             if name is not None:
-                db.execute("UPDATE docgems.profiles SET display_name=%s WHERE id=%s", (name, user["id"]))
                 user["display_name"] = name
+                fields = self.crypto.protect("profiles", user["id"], user["id"], user)
+                db.execute("UPDATE docgems.profiles SET display_name=%s,protected=%s WHERE id=%s",
+                           (fields["display_name"], fields["protected"], user["id"]))
             return user
 
     def logout(self, token):
@@ -123,8 +140,24 @@ class Accounts:
             if log:
                 sql = "SELECT id,occurred_at,actor,target,action,outcome FROM docgems.audit_logs ORDER BY id DESC"
                 return db.execute(sql + " LIMIT 50 OFFSET %s", (offset,)).fetchall()
-            return db.execute(
+            if self.crypto.ring:
+                results = []
+                term = search.casefold()
+                with db.cursor(name="account_search") as cursor:
+                    cursor.execute(f"SELECT {FIELDS} FROM docgems.profiles p ORDER BY p.created_at DESC,p.id")
+                    for row in cursor:
+                        self.crypto.profile(row)
+                        if term in row["email"].casefold() or term in row["display_name"].casefold() or str(row["id"]) == search:
+                            if offset:
+                                offset -= 1
+                            else:
+                                results.append(row)
+                                if len(results) == 50:
+                                    break
+                return results
+            rows = db.execute(
                 f"SELECT {FIELDS} FROM docgems.profiles p "
                 "WHERE strpos(lower(p.email),lower(%s))>0 OR strpos(lower(p.display_name),lower(%s))>0 "
                 "OR p.id::text=%s ORDER BY p.created_at DESC,p.id LIMIT 50 OFFSET %s",
                 (search, search, search, offset)).fetchall()
+            return [self.crypto.profile(row) for row in rows]

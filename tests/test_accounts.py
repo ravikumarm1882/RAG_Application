@@ -41,6 +41,25 @@ def client(config):
 
 
 class GoogleTests(unittest.TestCase):
+    def test_database_cipher_binding(self):
+        import base64
+        from rag_training.database_crypto import DatabaseCrypto, DocumentKeyError
+        key = base64.b64encode(os.urandom(32)).decode()
+        with patch.dict(os.environ, DOCGEMS_DATABASE_KEYS=key, DOCGEMS_DOCUMENT_KEYS=key):
+            with self.assertRaises(ValueError):
+                DatabaseCrypto()
+        with patch.dict(os.environ, {"DOCGEMS_DATABASE_KEYS": key}, clear=True):
+            crypto = DatabaseCrypto()
+        uid, cid = uuid4(), uuid4()
+        fields = dict(question="private", response={"text": "secret"}, revision="edit")
+        row = crypto.protect("turns", uid, f"{cid}/1", fields)
+        for owner, chat, number in [(uuid4(), cid, 1), (uid, uuid4(), 1), (uid, cid, 2)]:
+            with self.assertRaises(DocumentKeyError):
+                crypto.turn(owner, chat, dict(row, id=number))
+        with self.assertRaises(DocumentKeyError):
+            crypto.turn(uid, cid, dict(row, id=1, protected=row["protected"][:-1]))
+        self.assertEqual(crypto.turn(uid, cid, dict(row, id=1)), dict(fields, id=1))
+
     def test_auth_deletion_contract(self):
         import httpx
         uid = uuid4()
@@ -399,6 +418,7 @@ class DatabaseTests(unittest.TestCase):
         self.db.execute(Path("migrations/006_chat.sql").read_text())
         self.db.execute(Path("migrations/007_workspaces.sql").read_text())
         self.db.execute(Path("migrations/008_account_deletion.sql").read_text())
+        self.db.execute(Path("migrations/009_database_encryption.sql").read_text())
         self.config = dict(ENV, DOCGEMS_BOOTSTRAP_ID=str(self.owner),
                            DOCGEMS_INVITES=",".join(f"{u}@example.org" for u in
                                                    (self.owner, self.member, self.other)),
@@ -843,6 +863,85 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(user.get("/v1/chats").json()[0]["id"], new["chat_id"])
             del user.headers["X-DocGems-Workspace"]
             self.assertEqual([c["id"] for c in user.get("/v1/chats").json()], [original["chat_id"]])
+
+    def test_encrypted_chats_and_rotation(self):
+        import base64
+        from contextlib import contextmanager
+        from psycopg.rows import dict_row
+        from rag_training.accounts import Accounts, digest
+        from rag_training.database_crypto import DatabaseCrypto, DocumentKeyError
+        from rag_training.migrate_database import convert
+
+        # Exercise conversion without changing encryption mode for other test cases.
+        old = base64.b64encode(os.urandom(32)).decode()
+        new = base64.b64encode(os.urandom(32)).decode()
+        self.login(self.member)
+        with psycopg.connect(self.config["DATABASE_URL"], row_factory=dict_row) as db, db.transaction(force_rollback=True):
+            with patch.dict(os.environ, {"DOCGEMS_DATABASE_KEYS": old}, clear=True):
+                crypto = DatabaseCrypto()
+            total, changed = convert(db, crypto)
+            self.assertGreater(total, 0)
+            self.assertEqual(total, changed)
+            with self.assertRaises(DocumentKeyError):
+                convert(db, crypto, verify=True)
+            convert(db, crypto, apply=True)
+            self.assertEqual(convert(db, crypto, verify=True), (total, 0))
+            self.config["DOCGEMS_DATABASE_KEYS"] = old
+
+            @contextmanager
+            def scoped(accounts):
+                with db.transaction():
+                    accounts.crypto.check(db)
+                    yield db
+
+            with (TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp)),
+                  patch.object(Accounts, "connection", scoped)):
+                self.test_saved_chats()
+                user = self.login(self.member)
+                self.assertEqual(user.post("/auth/me", headers=POST, json={"display_name": "Secret Name"}).status_code, 200)
+                admin = self.login(self.owner)
+                self.assertEqual(admin.get("/admin/users?search=secret%20name").json()[0]["display_name"], "Secret Name")
+                uid = self.member
+                db.execute("SELECT set_config('docgems.account',%s,true)", (str(uid),))
+                profile = db.execute("SELECT email,display_name,protected FROM docgems.profiles WHERE id=%s", (uid,)).fetchone()
+                self.assertEqual(profile["email"], digest(f"{uid}@example.org"))
+                self.assertEqual(profile["display_name"], "-")
+                self.assertIsNotNone(profile["protected"])
+                for table, column in [("conversations", "title"), ("turns", "question"), ("sessions", "device")]:
+                    rows = db.execute(f"SELECT {column},protected FROM docgems.{table} WHERE user_id=%s", (uid,)).fetchall()
+                    self.assertTrue(rows)
+                    self.assertTrue(all(row[column] == "-" and row["protected"] for row in rows))
+                self.assertEqual(db.execute("SELECT response FROM docgems.turns WHERE user_id=%s", (uid,)).fetchone()["response"], {})
+                with patch.dict(os.environ, {"DOCGEMS_DATABASE_KEYS": new + "," + old}, clear=True):
+                    convert(db, DatabaseCrypto(), apply=True)
+                with self.assertRaises(DocumentKeyError):
+                    crypto.check(db)
+                with patch.dict(os.environ, {"DOCGEMS_DATABASE_KEYS": new}, clear=True):
+                    self.assertEqual(convert(db, DatabaseCrypto(), verify=True)[1], 0)
+                self.config["DOCGEMS_DATABASE_KEYS"] = new
+                rotated = self.login(self.member)
+                self.assertEqual(rotated.get("/v1/chats?q=monday").json()[0]["title"], "Second chat")
+                import io
+                import json
+                import pyzipper
+                headers = {**POST, "X-DocGems-Account": str(uid)}
+                password = "fixture zip key"
+                archive = rotated.post("/v1/privacy/export", headers=headers, json={"password": password})
+                self.assertEqual(archive.status_code, 200)
+                with pyzipper.AESZipFile(io.BytesIO(archive.content)) as data:
+                    data.setpassword(password.encode())
+                    payload = json.loads(data.read("account.json"))
+                self.assertEqual(payload["profile"]["display_name"], "Secret Name")
+                self.assertEqual(payload["turns"][0]["response"]["claims"][0]["text"], "Monday")
+                self.assertNotIn("protected", payload["sessions"][0])
+                self.assertNotIn("protected", payload["conversations"][0])
+                self.config["SUPABASE_SECRET_KEY"] = "sb_secret_fixture"
+                user = self.login(uid)
+                with patch("rag_training.google_login.httpx.request", return_value=SimpleNamespace(status_code=503)):
+                    result = user.post("/v1/privacy/delete", headers=headers, json={"confirmation": "DELETE ACCOUNT"})
+                self.assertEqual(result.json(), {"cleanup_pending": True})
+                job = db.execute("SELECT email_digest FROM docgems.account_deletions WHERE user_id=%s", (uid,)).fetchone()
+                self.assertEqual(job["email_digest"], digest(f"{uid}@example.org"))
 
     def test_saved_chats(self):
         user = self.login(self.member)

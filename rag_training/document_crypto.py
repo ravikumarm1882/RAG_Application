@@ -20,8 +20,8 @@ class DocumentKeyError(RuntimeError):
     pass
 
 
-def keys():
-    value = os.getenv("DOCGEMS_DOCUMENT_KEYS")
+def keys(variable="DOCGEMS_DOCUMENT_KEYS"):
+    value = os.getenv(variable)
     result = {}
     if value is None:
         return result
@@ -31,7 +31,7 @@ def keys():
         except ValueError:
             key = b""
         if len(key) != 32:
-            raise DocumentKeyError("Each document key must be 32 bytes encoded as standard Base64.")
+            raise DocumentKeyError(f"Each key in {variable} must be 32 bytes encoded as standard Base64.")
         result[hashlib.sha256(key).digest()[:16]] = key
     return result
 
