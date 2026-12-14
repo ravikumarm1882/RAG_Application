@@ -20,7 +20,7 @@ Review each phase after its tests pass. Keep the default CLI behavior stable whi
 14. **Advanced chat (v1.14.0).** Branch, edit and regenerate saved messages, search and organize chats, suggest follow-ups, stop requests, export transcripts and collect feedback. See the [upgrade guide](ACCOUNTS.md#advanced-chat-in-v1140).
 15. **RAG intelligence and accuracy (v1.15.0).** Added automatic link traversal, evidence checks, confidence labels, precise citation locations and new labeled evaluations. See the [graph and agent review](EVALUATION.md#graph-and-agent-review).
 16. **Knowledge bases and workspaces (v1.16.0).** Isolate documents, chats, instructions and indexes by workspace. Choose or create a destination during upload, search across collections and transfer knowledge bases with portable ZIPs. See the [workspace guide](ACCOUNTS.md#knowledge-bases-and-workspaces).
-17. **Document intelligence (v1.17.0, pending approval).** Add document summaries, comparison, table and fact extraction, multilingual learning tools, Office formats, image OCR and optional local vision. See [the tool guide](README.md#document-intelligence).
+17. **Document intelligence (v1.17.0).** Added document summaries, comparison, table and fact extraction, multilingual learning tools, Office formats, image OCR and optional local vision. See [the tool guide](README.md#document-intelligence).
 18. **External data connectors (planned).** Connect document sources and synchronize selected content into workspaces.
 
 Follow the [release and approval process](RELEASING.md) for every phase.

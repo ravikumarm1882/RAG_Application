@@ -4,13 +4,21 @@ Use a dedicated Supabase project with Google as the only enabled identity provid
 
 ## Document intelligence in v1.17.0
 
-Use **Manage my documents → Document intelligence**. The current workspace determines which files are available. The [tool guide](README.md#document-intelligence) covers supported formats, sample sizes, privacy and optional local vision setup. Reinstall the existing extras and restart when upgrading from v1.16. No new database migration is required.
+Use **Manage my documents → Analyze → Document intelligence**. The current workspace determines which files are available. The [tool guide](README.md#document-intelligence) covers supported formats, sample sizes, privacy and optional local vision setup. Reinstall the existing extras and restart when upgrading from v1.16. No new database migration is required.
 
 Development and signed-in account libraries expose `POST /v1/documents/analyze`. Use the same session, origin, account and workspace headers as document management. Supply one to six distinct file names from that library. Comparison requires two or more. For example, a request to generate Spanish FAQs uses the following JSON.
 
 ```json
 {"task":"faq","files":["handbook.pdf"],"language":"Spanish"}
 ```
+
+To interpret a chart on the second PDF page, send the following body to the same endpoint.
+
+```json
+{"task":"visual","files":["report.pdf"],"page":2,"language":"English"}
+```
+
+The response includes `description`, `file`, `page` and `source_hash`. Check the returned page against the original. For standalone images use page 1. Configure the vision model on the API host. Users access that model through DocGems without installing Ollama on their own devices.
 
 - Text tasks are `summary`, `compare`, `facts`, `faq`, `quiz`, `cards` and `translate`. Choose a language for translation. Other tasks default to the source language. Returned items include label, text and citations. Empty items indicate insufficient validated evidence. The partial flag and character counts describe sampling.
 - `tables` returns file names, labels and rows. `visual` accepts one image or PDF and a one-based page number (default 1). A visual description includes its source file, page and fingerprint. It is a model interpretation and should be checked visually.

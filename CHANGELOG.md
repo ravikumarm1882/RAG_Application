@@ -9,7 +9,18 @@
 - Interpret individual images and PDF pages with an optional local Ollama vision model. Set OLLAMA_VISION_MODEL to an installed compatible model to enable this tool.
 - Keep analysis scoped to the active workspace. AI runs use the existing shared question allowance. Local quick summaries and table extraction are free of question charges.
 
-**Upgrade** — Reinstall the current package extras and restart the API. No SQL migration is needed from v1.16. Review [supported formats, provider behavior and limitations](https://github.com/ravikumarm1882/RAG_Application/blob/v1.17.0/README.md#document-intelligence) before indexing new document types.
+- Generated text tools sample up to 12,000 indexed characters across the selected files. Check the coverage indicator and original quotes before relying on a result.
+- Private text analysis uses Ollama. Hybrid and cloud text analysis send selected excerpts and request context to Groq. Visual interpretation runs through local Ollama in every mode. OCR text follows the configured embedding policy.
+
+**Upgrade from v1.16.0**
+
+Stop the API, reinstall your existing package extras and restart the API. For a private Windows installation, run `.\.venv\Scripts\python.exe -m pip install -e ".[api,local]"`. No SQL migration or full index rebuild is required. Index newly supported files and reindex any document flagged as stale. Review development folders for previously ignored images and spreadsheets first.
+
+**Optional local vision**
+
+With the bundled Ollama server running, run `.\.rag\ollama\ollama.exe pull qwen3-vl:2b`. Set `OLLAMA_VISION_MODEL=qwen3-vl:2b` in `.env` and restart the API. Leave `OLLAMA_MODEL` unchanged for text. In **Manage my documents**, select one image or PDF, choose **Analyze → Interpret an image or chart**, select the page and language, then choose **Run tool**. Verify values against the original, especially small labels.
+
+See the [tool guide](https://github.com/ravikumarm1882/RAG_Application/blob/v1.17.0/README.md#document-intelligence) and [API and account limits](https://github.com/ravikumarm1882/RAG_Application/blob/v1.17.0/ACCOUNTS.md#document-intelligence-in-v1170).
 
 ## v1.16.0 — Knowledge bases and workspaces
 
