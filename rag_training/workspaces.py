@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.background import BackgroundTask
 from starlette.datastructures import UploadFile
 
+from .document_crypto import logical_size, prepare, stage_file, export_file
 from . import catalog
 from .library import sources, upload_target
 
@@ -126,15 +127,15 @@ def package(pipeline, limits):
         with locked(pipeline), ZipFile(stream, "w") as archive:
             root = pipeline.index_path / "documents"
             files = sources(root)
-            if len(files) > limits["files"] or sum(p.stat().st_size for p in files.values()) > limits["batch"]:
+            if len(files) > limits["files"] or sum(logical_size(p) for p in files.values()) > limits["batch"]:
                 raise HTTPException(413, "Workspace exceeds the portable upload limits. Use the account export.")
             entries = []
             for name, file in files.items():
                 upload_target(root, name)
-                if file.stat().st_size > limits["file"]:
+                if logical_size(file) > limits["file"]:
                     raise HTTPException(413, "A file exceeds the portable upload limit.")
                 entries.append(catalog.Labels(name=name, **catalog.labels(root, file)))
-                archive.write(file, f"files/{len(entries)}")
+                export_file(archive, file, f"files/{len(entries)}")
             manifest = Bundle(version=1, settings=settings(pipeline.owner, pipeline.workspace), files=entries)
             metadata = manifest.model_dump_json().encode()
             if len(metadata) > 1024**2:
@@ -151,6 +152,9 @@ def package(pipeline, limits):
 
 def unpack(stream, root, limits, pipeline):
     root.mkdir()
+    ring = prepare(root)
+    staging = root / ".upload-import"
+    staging.mkdir()
     with ZipFile(stream) as archive:
         entries = archive.infolist()
         if len(entries) > limits["files"] + 1 or any(
@@ -173,15 +177,13 @@ def unpack(stream, root, limits, pipeline):
                 raise HTTPException(413, "Invalid document size or upload limit exceeded.")
             if target in updates:
                 raise HTTPException(422, "Duplicate filename.")
-            staged = root.parent / f".file-{i}"
-            with archive.open(item) as source, staged.open("xb") as dest:
-                while block := source.read(65536):
-                    dest.write(block)
-            updates[target] = staged
+            with archive.open(item) as source:
+                updates[target] = stage_file(root, target, staging, source, ring)
         catalog.check_batch(root, [], updates, pipeline.usage, other=totals(pipeline.owner))
         for labels, (target, staged) in zip(manifest.files, updates.items(), strict=True):
             staged.rename(target)
             catalog.organize(root, target, labels)
+        staging.rmdir()
         return manifest.settings
 
 

@@ -203,6 +203,14 @@ class PersonalLibraryTests(unittest.TestCase):
         self.assertEqual(result.status_code, 200)
         return [item["text"] for item in result.json()]
 
+    @patch.dict(os.environ, DOCGEMS_DOCUMENT_KEYS="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+    def test_encrypted_workspace_transfer(self):
+        self.test_workspace_scope_search_import_and_settings()
+        files = list(self.root.rglob("same.txt"))
+        self.assertTrue(files)
+        for path in files:
+            self.assertNotIn(b"Policy", path.read_bytes())
+
     def test_workspace_scope_search_import_and_settings(self):
         self.switch("a")
         url = "/v1/workspaces"
@@ -460,7 +468,10 @@ class DatabaseTests(unittest.TestCase):
             folder.mkdir()
             (folder / "contract.txt").write_bytes(b"Other workspace")
             password = "sample secret 1234"
-            result = user.post(base+"/export", json={"password": password})
+            from rag_training.migrate_documents import libraries, migrate
+            with patch.dict(os.environ, DOCGEMS_DOCUMENT_KEYS="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="):
+                migrate(libraries(Path(tmp).resolve()), apply=True)
+                result = user.post(base+"/export", json={"password": password})
             self.assertEqual(result.status_code, 200)
             self.assertNotIn(b"contract.txt", result.content)
             with pyzipper.AESZipFile(io.BytesIO(result.content)) as data:

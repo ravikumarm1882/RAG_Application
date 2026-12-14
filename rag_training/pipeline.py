@@ -3,6 +3,7 @@ import math
 from hashlib import sha256
 from pathlib import Path
 
+from .document_crypto import binary, text_stream
 from .media import fingerprint, recognize, image_text
 from .formats import IMAGES, office_text, check_office
 from .local_ai import LocalEmbedder, privacy_mode
@@ -36,7 +37,8 @@ FORMATS = {".md", ".txt", ".csv", ".pdf", ".docx", ".xlsx", ".pptx"} | IMAGES
 def read_document(path, *, page_starts=None, suffix=None):
     suffix = suffix or path.suffix.lower()
     if suffix in {".md", ".txt", ".csv"}:
-        return path.read_text(encoding="utf-8-sig")
+        with text_stream(path) as source:
+            return source.read()
     try:
         if suffix in IMAGES:
             text = image_text(path) or "[Image without readable text]"
@@ -44,7 +46,7 @@ def read_document(path, *, page_starts=None, suffix=None):
             text = office_text(path, suffix)
         elif suffix == ".pdf":
             from pypdf import PdfReader
-            with path.open("rb") as source:
+            with binary(path) as source:
                 pages = []
                 line = 1
                 for page in PdfReader(source).pages:
@@ -61,7 +63,9 @@ def read_document(path, *, page_starts=None, suffix=None):
             from docx.table import Table
             check_office(path)
             lines = []
-            for block in Document(path).iter_inner_content():
+            with binary(path) as source:
+                document = Document(source)
+            for block in document.iter_inner_content():
                 if isinstance(block, Table):
                     lines.extend(" | ".join(cell.text for cell in row.cells) for row in block.rows)
                 else:

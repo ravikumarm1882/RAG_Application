@@ -1,13 +1,13 @@
 """Private, per-library metadata. Virtual folders never become filesystem paths."""
 import json
 import shutil
-from hashlib import sha256
 from time import time_ns
 from uuid import uuid4
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from .document_crypto import logical_size, name_hash
 from .media import fingerprint
 
 KEEP = 5
@@ -23,7 +23,7 @@ class Labels(BaseModel):
 
 def directory(root, path):
     parent = root / ".docgems"
-    key = sha256(path.relative_to(root).as_posix().encode()).hexdigest()
+    key = name_hash(root, path)
     folder = parent / key
     if parent.resolve() != root.resolve() / ".docgems" or folder.resolve() != root.resolve() / ".docgems" / key:
         raise HTTPException(409, "Invalid history directory.")
@@ -54,14 +54,14 @@ def organize(root, path, change):
 
 def describe(root, path):
     history = [{"id": v.name, "date": int(v.name.split("-")[0]) // 1000000,
-                "size": v.stat().st_size} for v in versions(root, path)]
-    return dict(labels=labels(root, path), versions=history, size=path.stat().st_size)
+                "size": logical_size(v)} for v in versions(root, path)]
+    return dict(labels=labels(root, path), versions=history, size=logical_size(path))
 
 
 def storage_totals(root, files):
     files = list(files)
-    archived = sum(v.stat().st_size for p in files for v in versions(root, p))
-    return dict(storage=sum(p.stat().st_size for p in files) + archived,
+    archived = sum(logical_size(v) for p in files for v in versions(root, p))
+    return dict(storage=sum(logical_size(p) for p in files) + archived,
                 archived=archived, documents=len(files))
 
 
@@ -80,10 +80,10 @@ def check_batch(root, current, updates, usage, restoring=None, *, other=None):
         total = before["storage"]
         for path, source in updates.items():
             if restoring is None:
-                total += source.stat().st_size
+                total += logical_size(source)
                 old = versions(root, path)
                 if len(old) >= KEEP:
-                    total -= old[-1].stat().st_size
+                    total -= logical_size(old[-1])
         other = other or {"storage": 0, "documents": 0}
         if total > max(before["storage"], usage.limits["storage"] - other["storage"]):
             raise HTTPException(413, "Storage limit exceeded including saved versions.")

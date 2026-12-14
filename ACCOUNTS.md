@@ -2,6 +2,35 @@
 
 Use a dedicated Supabase project with Google as the only enabled identity provider. The application creates a profile only for an invited, verified Google identity. Supabase may create its own Auth record before the application checks the invitation list. Limit Google OAuth test users or use a Supabase before-user-created hook if registration must also be restricted upstream.
 
+## Document encryption in v1.17.3
+
+Encryption is optional. When configured, DocGems encrypts managed originals, saved versions and upload staging files using AES-256-GCM with a random nonce per write. Each document authenticates its library identifier and logical filename. Use the app to import or restore files. Renaming encrypted files or moving them across libraries by hand breaks authentication.
+
+**Limits.** File names, sizes, labels, workspace settings, hashes, chat content, search indexes (including extracted passages), model caches, multipart spools and portable workspace ZIPs are outside this protection. The account export uses its own ZIP password. Protect the host, temporary storage, backups and indexes with volume encryption and access controls. Conversion cannot securely erase historical plaintext. Allow RAM for whole-file encryption and decryption, especially with concurrent large files.
+
+### Enable and migrate
+
+1. Stop the API and any writers. Back up the entire storage tree, including hidden files. Reinstall the existing package extras. Run commands from the project root with the virtual environment active.
+2. Generate a random key in a private terminal with `python -m rag_training.migrate_documents --generate-key`. The output is a secret. Store it in a secret manager and keep a separate recovery copy. Never paste it into chat, source control, a browser or a command argument.
+3. Set `DOCGEMS_DOCUMENT_KEYS` in the server environment or the private, ignored `.env` to the generated Base64 value. Use the same setting for the migration and API. Existing process variables override `.env`. Each key must decode to 32 bytes. Omit the setting entirely for plaintext installations.
+4. For Supabase accounts run the following commands in order. Review the dry-run count before applying. The last command should report zero files needing rewriting.
+
+```powershell
+python -m rag_training.migrate_documents --accounts .rag/accounts
+python -m rag_training.migrate_documents --accounts .rag/accounts --apply
+python -m rag_training.migrate_documents --accounts .rag/accounts
+```
+
+For a single library substitute `--library PATH` for `--accounts .rag/accounts`. Choose the dedicated document directory, such as a private `RAG_DOCS_DIR`, never the repository or account root. The command processes supported sources recursively and retained versions. Newly created libraries initialize on first managed upload. Existing plaintext libraries require migration before encrypted uploads. Keep keys configured on every restart so new libraries also use encryption.
+
+5. Restart and check a preview, an older version and a search result. Existing citations and logical storage quotas remain valid. No SQL migration or reindex is required.
+
+### Rotate and recover
+
+Stop writers and back up first. Set the comma-separated key list in the order `NEW_KEY,OLD_KEY`. New writes use the first key. Run the same dry run, apply and verification for every library. The apply step also rotates library markers, even for empty libraries. Test another dry run with only the new key before retiring previous keys from the server. Keep recovery keys for as long as corresponding backups exist.
+
+The tool checks all selected libraries before rewriting, then replaces one file at a time. If interrupted, keep all keys and rerun the same command with `--apply`. Preserve `.docgems-key` and any `.docgems-key.pending` file with their library. Never delete a marker to bypass an error. If authentication fails, check keys and restore the affected files and matching marker from a trusted backup. Losing the keys or library marker can make documents unrecoverable.
+
 ## Account deletion in v1.17.2
 
 Apply [008_account_deletion.sql](migrations/008_account_deletion.sql) after 007 before restarting the Supabase worker. Use a dedicated Supabase project. Deleting an Auth identity impacts every app sharing that project. Configure a dedicated [Supabase secret key](https://supabase.com/docs/guides/getting-started/api-keys) (`sb_secret_…`) as `SUPABASE_SECRET_KEY` in the server secret store only. Keep the publishable key separate. Never put the secret in browser code, logs or CI fixtures. Without this setting, sign-in works and new deletion requests are disabled. An invalid or revoked key can leave Auth cleanup pending.

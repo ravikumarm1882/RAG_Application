@@ -100,6 +100,30 @@ class LibraryTests(unittest.TestCase):
                 self.assertEqual(self.finish(response)[0], 200)
         self.assertEqual(self.rag.retrieve("replacement", mode="bm25")[0]["text"], "replacement")
 
+    @patch.dict(os.environ, DOCGEMS_DOCUMENT_KEYS="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+    def test_restore_with_new_active_key(self):
+        import base64
+        from rag_training.document_crypto import MAGIC, keys
+        self.assertEqual(self.upload({"a.txt": b"first"})[0], 200)
+        replacement = "A.txt" if Path("A.txt") == Path("a.txt") else "a.txt"
+        self.assertEqual(self.upload({replacement: b"second"})[0], 200)
+        self.assertEqual(read_document(self.root / "a.txt"), "second")
+        row = self.listing()["documents"][0]
+        new = base64.b64encode(os.urandom(32)).decode()
+        os.environ["DOCGEMS_DOCUMENT_KEYS"] = new + "," + os.environ["DOCGEMS_DOCUMENT_KEYS"]
+        self.assertEqual(self.change("restore", name="a.txt", version=row["versions"][0]["id"])[0], 200)
+        self.assertTrue((self.root / "a.txt").read_bytes().startswith(MAGIC + next(iter(keys()))))
+        self.assertEqual(read_document(self.root / "a.txt"), "first")
+
+    @patch.dict(os.environ, DOCGEMS_DOCUMENT_KEYS="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
+    def test_encrypted_upload_and_restore(self):
+        self.test_catalog_and_versions()
+        self.assertNotIn(b"Alpha report", (self.root / "a.txt").read_bytes())
+        self.assertEqual(self.listing()["documents"][0]["size"], len(b"Alpha report"))
+        with patch.dict(os.environ, clear=True):
+            self.assertEqual(self.upload({"other.txt": b"private"})[0], 503)
+        self.assertFalse((self.root / "other.txt").exists())
+
     def test_catalog_and_versions(self):
         base = "/v1/documents"
         self.assertEqual(self.upload({"a.txt": b"Alpha report"})[0], 200)
@@ -145,6 +169,7 @@ class LibraryTests(unittest.TestCase):
             self.client.post("/v1/ask", json={"question": "Policy", "files": ["b.txt"], "mode": "hybrid"})
             self.assertEqual([p["file"] for p in generator.call_args.args[1]], ["b.txt"])
 
+    @patch.dict(os.environ, DOCGEMS_DOCUMENT_KEYS="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
     def test_scanned_pdf(self):
         from PIL import Image
         from io import BytesIO
@@ -212,6 +237,7 @@ class LibraryTests(unittest.TestCase):
     def analyze(self, task, *names, **options):
         return self.client.post("/v1/documents/analyze", json=dict(task=task, files=names, **options))
 
+    @patch.dict(os.environ, DOCGEMS_DOCUMENT_KEYS="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
     def test_office_and_table_analysis(self):
         from io import BytesIO
         from openpyxl import Workbook
@@ -290,6 +316,7 @@ class LibraryTests(unittest.TestCase):
         self.assertEqual(data["items"][0]["citations"][0]["quote"], original)
         self.assertLessEqual(data["characters_used"], 12000)
 
+    @patch.dict(os.environ, DOCGEMS_DOCUMENT_KEYS="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
     @patch("rag_training.intelligence.ollama_json")
     def test_visual_analysis_uses_local_image(self, local):
         from io import BytesIO

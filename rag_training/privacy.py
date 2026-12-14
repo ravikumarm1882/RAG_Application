@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
+from .document_crypto import export_file
 from .accounts import audit, digest
 from .auth import COOKIE
 from .conversations import EXPIRED, expire
@@ -84,12 +85,12 @@ def archive(stream, password, data, directory):
             for name, path in sources(root).items():
                 number += 1
                 entry = f"files/{number}"
-                out.write(path, entry)
+                export_file(out, path, entry)
                 data["documents"][entry] = name
                 history = {}
                 for i, old in enumerate(versions(root, path), 1):
                     key = f"history/{number}/{i}"
-                    out.write(old, key)
+                    export_file(out, old, key)
                     history[key] = old.name.split("-")[0]
                 data["library"][entry] = dict(workspace=workspace, labels=labels(root, path), versions=history)
         out.writestr("account.json", json.dumps(data, default=str, ensure_ascii=False, indent=2).encode())

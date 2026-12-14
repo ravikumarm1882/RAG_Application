@@ -2,13 +2,14 @@
 import csv
 from zipfile import ZipFile
 
+from .document_crypto import binary, text_stream
 from .runtime import check_time
 
 IMAGES = {".png", ".jpg", ".jpeg", ".webp"}
 
 
 def check_office(path):
-    with ZipFile(path) as archive:
+    with binary(path) as stream, ZipFile(stream) as archive:
         if sum(entry.file_size for entry in archive.infolist()) > 64 * 1024**2:
             raise ValueError("Document too large.")
 
@@ -20,7 +21,7 @@ def cells(row):
 def sheets(path):
     from openpyxl import load_workbook
     check_office(path)
-    with path.open("rb") as stream:
+    with binary(path) as stream:
         book = load_workbook(stream, read_only=True, data_only=True, keep_links=False)
         try:
             available = 500000
@@ -72,7 +73,9 @@ def slide_parts(path):
             elif shape.has_text_frame and shape.text.strip():
                 yield "", shape.text.strip()
 
-    for number, slide in enumerate(Presentation(str(path)).slides, 1):
+    with binary(path) as stream:
+        slides = Presentation(stream).slides
+    for number, slide in enumerate(slides, 1):
         check_time()
         for label, content in contents(slide.shapes):
             yield f"Slide {number} {label}".strip(), content
@@ -99,16 +102,18 @@ def tables(path):
             if isinstance(part, list):
                 yield label, part
     elif suffix == ".csv":
-        with path.open(encoding="utf-8-sig", newline="") as source:
+        with text_stream(path, newline="") as source:
             yield "CSV", csv.reader(source)
     elif suffix == ".docx":
         from docx import Document
         check_office(path)
-        for i, table in enumerate(Document(path).tables, 1):
+        with binary(path) as source:
+            document = Document(source)
+        for i, table in enumerate(document.tables, 1):
             yield f"Table {i}", ([c.text for c in row.cells] for row in table.rows)
     elif suffix == ".pdf":
         import pdfplumber
-        with pdfplumber.open(path) as pdf:
+        with binary(path) as stream, pdfplumber.open(stream) as pdf:
             for i, page in enumerate(pdf.pages, 1):
                 check_time()
                 for table in page.extract_tables():

@@ -1,7 +1,6 @@
 """Document management. Source changes are rolled back on index failure."""
 
 import os
-import shutil
 from tempfile import TemporaryDirectory
 import re
 from collections import Counter
@@ -16,6 +15,7 @@ from pydantic import BaseModel, ConfigDict
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
+from .document_crypto import binary, prepare, stage_file, text_stream
 from . import catalog
 from .media import fingerprint, pdf_preview, image_preview
 from .formats import IMAGES
@@ -96,24 +96,31 @@ def upload_limits():
 
 
 def stage(root, directory, parts, limits):
+    ring = prepare(root)
+    # Bind the ciphertext to the on-disk spelling on case-insensitive filesystems.
+    originals = {path: path for path in sources(root).values()}
     updates = {}
     total = 0
     for field, part in parts:
         if field != "files" or not isinstance(part, UploadFile):
             raise HTTPException(422, "Send files only.")
         target = upload_target(root, part.filename)
+        target = originals.get(target, target)
         if not part.size or target in updates:
             raise HTTPException(422, "Empty or duplicate document.")
         total += part.size
         if part.size > limits["file"] or total > limits["batch"]:
             raise HTTPException(413, "File or batch exceeds the configured upload limit.")
-        path = Path(directory) / uuid4().hex
-        with path.open("xb") as out:
-            shutil.copyfileobj(part.file, out, length=1024**2)
-        updates[target] = path
+        updates[target] = stage_file(root, target, Path(directory), part.file, ring)
     if not updates:
         raise HTTPException(422, "Choose files first.")
     return updates
+
+
+def stage_restore(root, target, directory, old):
+    ring = prepare(root)
+    with binary(old) as source:
+        return stage_file(root, target, directory, source, ring)
 
 
 def apply_change(root, pipeline, expected, updates, progress, *, personal, restored=None):
@@ -134,7 +141,7 @@ def apply_change(root, pipeline, expected, updates, progress, *, personal, resto
             if content is not None:
                 content.replace(target)
                 if target.suffix.lower() in {".md", ".txt", ".csv"}:
-                    with target.open(encoding="utf-8-sig") as source:
+                    with text_stream(target) as source:
                         readable = False
                         while block := source.read(65536):
                             if "\x00" in block:
@@ -337,8 +344,7 @@ def register_library(app, local_root, access, job_access, execute, limits):
                         raise HTTPException(404, "Version not found.")
                     tmp = TemporaryDirectory(dir=root, prefix=".upload-")
                     try:
-                        updates[path] = Path(tmp.name) / "restore"
-                        await run_in_threadpool(shutil.copyfile, old, updates[path])
+                        updates[path] = await run_in_threadpool(stage_restore, root, path, Path(tmp.name), old)
                         await run_in_threadpool(catalog.check_batch, root, list(files.values()), updates, None, old)
                         return start(pipeline, change.revision, updates, tmp, old)
                     except BaseException:
@@ -365,14 +371,10 @@ def register_library(app, local_root, access, job_access, execute, limits):
             usage = pipeline.usage if local_root is None else None
             def validate():
                 files = list(sources(root).values())
-                # Preserve the stored spelling for case-insensitive filesystems.
-                originals = {path: path for path in files}
-                batch = {originals.get(path, path): content for path, content in updates.items()}
                 others = workspace_totals(pipeline.owner, root) if usage else None
-                catalog.check_batch(root, files, batch, usage, other=others)
-                return batch
+                catalog.check_batch(root, files, updates, usage, other=others)
 
-            updates = await run_in_threadpool(validate)
+            await run_in_threadpool(validate)
             return start(pipeline, revision, updates, temporary)
         except BaseException:
             state.writer.release()

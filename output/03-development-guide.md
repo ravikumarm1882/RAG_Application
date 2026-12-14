@@ -67,7 +67,7 @@ For an already configured Windows installation, put the trusted certificate and 
 
 ## Environment reference / access and files
 
-The CLI and API read `.env` from the working directory. Existing process variables take precedence. `.env.example` is a template, including commented alternatives. Enable one consistent configuration and keep private values out of tracked files.
+The CLI and API read `.env` from the working directory. Existing process variables take precedence. `.env.example` is a template, including commented alternatives. Keep secrets out of Git. For optional document encryption, stop the API and follow the migration and rotation steps in ACCOUNTS.md.
 
 | Variable | Default or condition |
 | --- | --- |

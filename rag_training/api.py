@@ -23,6 +23,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
+from .document_crypto import DocumentKeyError, keys as document_keys
 from . import workspaces
 from .conversations import Conversations
 from .google_login import GoogleLogin, register_accounts, token
@@ -145,6 +146,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     local = None
     if pipelines is None:
         load_dotenv(Path(".env"))
+        document_keys()
         mode = access_mode()
         if mode == "supabase":
             google = GoogleLogin()
@@ -186,6 +188,10 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     app = FastAPI(title="DocGems", version=version("rag-training"), lifespan=lifespan)
 
     limits = upload_limits() if local or google else None
+
+    @app.exception_handler(DocumentKeyError)
+    async def unavailable_documents(request, exc):
+        return JSONResponse({"detail": str(exc)}, status_code=503)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request, exc):

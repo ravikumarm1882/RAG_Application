@@ -16,7 +16,9 @@ The launcher uses the project virtual environment, local Ollama and HTTPS on the
 
 If startup fails, check the message and `.rag/launcher.log`. This launcher is for local Windows use. For manual startup see the [account guide](ACCOUNTS.md).
 
-## Google accounts, workspaces and chat (v1.17.2)
+## Google accounts, workspaces and chat (v1.17.3)
+
+**Upgrading to v1.17.3.** Reinstall your existing extras to pick up the cryptography dependency. No SQL change or reindex is required. Document encryption is opt-in. Stop the API, back up the libraries and follow the [migration and key rotation guide](ACCOUNTS.md#document-encryption-in-v1173) before enabling `DOCGEMS_DOCUMENT_KEYS`. This protects managed originals and saved versions. Indexes can still contain readable passages.
 
 **Upgrading to v1.17.2.** Stop the Supabase API worker, apply [008_account_deletion.sql](migrations/008_account_deletion.sql) after 007 as migration owner, reinstall the current extras and restart. Sign-in requires this migration. Set `SUPABASE_SECRET_KEY` on the server to enable [account deletion](ACCOUNTS.md#account-deletion-in-v1172). Keep the publishable key for login. Local mode needs no change.
 

@@ -2,6 +2,15 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.17.3 — Document encryption and key rotation
+
+- Optionally encrypt managed uploads, imported files and retained versions using AES-256-GCM. Previews and indexing decrypt sources in memory. Quotas and citation hashes use the original content.
+- Preview an offline migration, apply it or resume it after interruption. Rotate keys by putting the new key first and keeping previous keys available through verification.
+
+**Upgrade from v1.17.2**
+
+Reinstall your existing extras. No SQL migration or index rebuild is needed. Existing installations stay plaintext until configured and migrated. Protect indexes, temporary storage and backups separately. See the [operator guide](https://github.com/ravikumarm1882/RAG_Application/blob/v1.17.3/ACCOUNTS.md#document-encryption-in-v1173).
+
 ## v1.17.2 — Account deletion and Supabase Auth cleanup
 
 - Confirm deletion from Privacy and security after a recent sign-in. DocGems removes the profile, sessions, usage and chats, then cleans up account files and the dedicated Supabase Auth identity. Google accounts, audit records, invitations and backups remain.
