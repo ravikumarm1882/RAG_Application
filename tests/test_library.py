@@ -209,6 +209,111 @@ class LibraryTests(unittest.TestCase):
         claim = self.client.post("/v1/ask", json=query).json()["claims"][0]
         self.assertEqual(claim["citations"][0]["page"], 2)
 
+    def analyze(self, task, *names, **options):
+        return self.client.post("/v1/documents/analyze", json=dict(task=task, files=names, **options))
+
+    def test_office_and_table_analysis(self):
+        from io import BytesIO
+        from openpyxl import Workbook
+        from pptx import Presentation
+        from pptx.chart.data import CategoryChartData
+        from pptx.enum.chart import XL_CHART_TYPE
+        from pptx.util import Inches
+
+        book = Workbook()
+        book.active.title = "Budget"
+        book.active.append(["Team", "Cost"])
+        book.active.append(["Sales", 120])
+        book.create_sheet("Hidden").sheet_state = "hidden"
+        book["Hidden"].append(["Secret"])
+        workbook = BytesIO()
+        book.save(workbook)
+        deck = Presentation()
+        slide = deck.slides.add_slide(deck.slide_layouts[6])
+        slide.shapes.add_textbox(0, 0, Inches(4), Inches(1)).text = "Annual report"
+        chart = CategoryChartData()
+        chart.categories = ["April", "May"]
+        chart.add_series("Revenue", (100, 200))
+        slide.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, 0, Inches(1), Inches(4), Inches(3), chart)
+        slide.shapes.add_table(1, 1, 0, 0, Inches(1), Inches(1)).table.cell(0, 0).text = "Forecast"
+        slides = BytesIO()
+        deck.save(slides)
+        status, details = self.upload({"sales.xlsx": workbook.getvalue(), "report.pptx": slides.getvalue(),
+                                       "log.csv": b'item,value\n"north,east",13'})
+        self.assertEqual(status, 200, details)
+        response = self.analyze("tables", "sales.xlsx", "report.pptx", "log.csv")
+        self.assertEqual(response.status_code, 200, response.text)
+        rows = response.json()["tables"]
+        self.assertEqual(rows[0]["rows"][1], ["Sales", "120"])
+        self.assertEqual(rows[1]["rows"][0], ["Category", "Revenue"])
+        self.assertEqual(float(rows[1]["rows"][2][1]), 200)
+        self.assertEqual(rows[2]["rows"], [["Forecast"]])
+        self.assertEqual(rows[3]["rows"][1], ["north,east", "13"])
+        self.assertNotIn("Secret", response.text)
+        self.assertIn("Annual report", self.rag.retrieve("Annual", mode="bm25")[0]["text"])
+        self.assertEqual(self.upload({"bad.xlsx": b"invalid"})[0], 422)
+
+    @patch("rag_training.intelligence._groq_json")
+    def test_cited_document_tasks_and_comparison(self, generate):
+        self.assertEqual(self.upload({"a.txt": b"Sales reached 15.", "b.txt": b"Sales reached 20.",
+                                      "other.txt": b"Private unrelated material."})[0], 200)
+        self.assertTrue(self.listing()["documents"][0]["summary"])
+        def item(text, key, quote):
+            return dict(label="Sales", text=text, evidence=[dict(id=key, quote=quote)])
+        first = item("Sales reached 15.", "S1", "Sales reached 15.")
+        generate.return_value = {"items": [first, item("Sales reached 99.", "S1", "Sales reached 15."),
+                                            item("Fake", "S2", "Fake")]}
+        for task in ("summary", "facts", "faq", "quiz", "cards"):
+            result = self.analyze(task, "a.txt")
+            self.assertEqual(result.status_code, 200, result.text)
+            answer, = result.json()["items"]
+            self.assertEqual(answer["citations"][0]["file"], "a.txt")
+            self.assertNotIn("other.txt", generate.call_args.args[1])
+        self.assertEqual(self.analyze("compare", "a.txt").status_code, 422)
+        self.assertEqual(self.analyze("compare", "a.txt", "b.txt").json()["items"], [])
+        generate.return_value = {"items": [first, item("Sales reached 20.", "S2", "Sales reached 20.")]}
+        self.assertEqual(len(self.analyze("compare", "a.txt", "b.txt").json()["items"]), 2)
+        self.assertEqual(self.analyze("summary", "../a.txt").status_code, 422)
+        self.assertEqual(self.analyze("summary", "a.txt", "a.txt").status_code, 422)
+        (self.root / "a.txt").write_text("Changed outside DocGems")
+        self.assertEqual(self.analyze("summary", "a.txt").status_code, 409)
+
+    @patch("rag_training.intelligence._groq_json")
+    def test_multilingual_sampling(self, generate):
+        original = "बैठक सोमवार को है।"
+        self.assertEqual(self.upload({"memo.txt": ((original + "\n") * 900).encode()})[0], 200)
+        generate.return_value = {"items": [dict(label="Meeting", text="The meeting is on Monday.",
+                                               evidence=[dict(id="S1", quote=original)])]}
+        self.assertEqual(self.analyze("translate", "memo.txt").status_code, 422)
+        data = self.analyze("translate", "memo.txt", language="English").json()
+        self.assertTrue(data["partial"])
+        self.assertEqual(data["items"][0]["citations"][0]["quote"], original)
+        self.assertLessEqual(data["characters_used"], 12000)
+
+    @patch("rag_training.intelligence.ollama_json")
+    def test_visual_analysis_uses_local_image(self, local):
+        from io import BytesIO
+        from PIL import Image
+        image = BytesIO()
+        Image.new("RGB", (1000, 1000), "red").save(image, format="PNG")
+        with patch("rag_training.pipeline.image_text", return_value="Chart label"):
+            self.assertEqual(self.upload({"chart.png": image.getvalue()})[0], 200)
+        preview = self.client.get("/v1/documents/preview?name=chart.png").json()
+        with patch.dict(os.environ, OLLAMA_VISION_MODEL=""):
+            self.assertEqual(self.analyze("visual", "chart.png").status_code, 409)
+        local.assert_not_called()
+        with patch.dict(os.environ, OLLAMA_VISION_MODEL="fixture"):
+            local.return_value = {"description": "Red square"}
+            result = self.analyze("visual", "chart.png")
+            self.assertEqual(result.json()["description"], "Red square")
+            self.assertEqual(local.call_args.kwargs["image"], preview["image"])
+        with patch.dict(os.environ, OLLAMA_VISION_MODEL="qwen3-vl:2b"):
+            import base64
+            self.assertEqual(self.analyze("visual", "chart.png").status_code, 200)
+            for encoded, size in [(preview["image"], 1000), (local.call_args.kwargs["image"], 448)]:
+                with Image.open(BytesIO(base64.b64decode(encoded))) as decoded:
+                    self.assertEqual(decoded.size, (size, size))
+
     def test_docx(self):
         doc = Document()
         doc.add_paragraph("Heading")

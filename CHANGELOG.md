@@ -2,6 +2,15 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.17.0 — Document intelligence
+
+- See automatic local summaries in the library. Select up to six documents for cited summaries, comparisons, structured facts, FAQs, practice quizzes, flashcards and translation. Longer documents use labeled samples.
+- Index and preview Excel workbooks, PowerPoint decks and PNG, JPEG and WebP images. Extract tables and category-chart data locally. Download analysis results as JSON.
+- Interpret individual images and PDF pages with an optional local Ollama vision model. Set OLLAMA_VISION_MODEL to an installed compatible model to enable this tool.
+- Keep analysis scoped to the active workspace. AI runs use the existing shared question allowance. Local quick summaries and table extraction are free of question charges.
+
+**Upgrade** — Reinstall the current package extras and restart the API. No SQL migration is needed from v1.16. Review [supported formats, provider behavior and limitations](https://github.com/ravikumarm1882/RAG_Application/blob/v1.17.0/README.md#document-intelligence) before indexing new document types.
+
 ## v1.16.0 — Knowledge bases and workspaces
 
 - Create, rename and switch between private workspaces in a Google account. Each has its own files, index, document versions, answer instructions and chat history.

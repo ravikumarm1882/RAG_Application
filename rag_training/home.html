@@ -244,6 +244,20 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 #spaceHits p{white-space:pre-wrap;font-size:14px;margin:6px 0 14px}
 #spaceHits strong{display:block;margin-top:12px}
 #workspaceNotice{color:#075748;font-weight:600}
+#studio{border:1px solid var(--line);padding:14px 18px;margin:16px 0;background:#f4faf8;border-radius:14px;overflow-wrap:anywhere}
+#studio summary{color:#075748;font-weight:650;cursor:pointer}
+#studioForm label{flex:1 1 165px;min-width:0;font-size:14px;font-weight:600}
+#studioForm select,#studioForm input{display:block;width:100%;margin-top:6px}
+#studioOutput article{background:white;border:1px solid var(--line);border-radius:12px;padding:15px;margin:12px 0}
+#studioOutput p{margin:8px 0;white-space:pre-wrap}
+#studioOutput details{margin:10px 0;font-size:14px}
+#studioOutput blockquote{margin:8px 0;white-space:pre-wrap}
+#studioOutput .sheet{overflow:auto;max-height:340px}
+#studioOutput table{border-collapse:collapse;font-size:14px}
+#studioOutput td{border:1px solid var(--line);padding:6px 10px;min-width:85px;max-width:300px}
+#studioOutput tr:first-child{background:#e6f7f1;font-weight:600}
+#studioOutput textarea{display:block;width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit}
+#documents .overview{font-size:14px;line-height:1.5;color:#375d57}
 </style>
 </head>
 <body id="top" data-privacy="private" data-mode="development" data-session="no">
@@ -444,7 +458,7 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <strong>Drop your documents here to start mining</strong>
 <span id="uploadLimits"></span>
 <span class="browse">Choose files</span>
-<input type="file" multiple accept=".txt,.md,.pdf,.docx,.csv" id="uploads">
+<input type="file" multiple accept=".txt,.md,.pdf,.docx,.csv,.xlsx,.pptx,.jpg,.jpeg,.png,.webp" id="uploads">
 </label>
 <p id="selection" class="hint" aria-live="polite"></p>
 <div class="flex"><button id="upload" class="btn">Upload and index</button><button class="link" id="reindex">Reindex folder</button>
@@ -458,6 +472,30 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <select id="folderFilter" aria-label="Folder"></select><select id="categoryFilter" aria-label="Category"></select>
 <button class="btn">Search</button><button type="button" class="link" id="clearFilters">Clear</button></form>
 <button id="askSelected" class="btn" disabled>Chat with selected (0)</button>
+<details id="studio">
+<summary>Document intelligence</summary>
+<p class="hint" id="studioFiles">Select up to six files below, then choose a tool.</p>
+<form id="studioForm" class="flex">
+<label>Tool<select id="studioTask">
+<option value="summary">Summarize</option><option value="compare">Compare documents</option>
+<option value="facts">Extract key facts</option><option value="tables">Extract tables &amp; chart data</option>
+<option value="faq">Create FAQs</option><option value="quiz">Practice quiz</option>
+<option value="cards">Study flashcards</option><option value="translate">Translate excerpts</option>
+<option value="visual">Interpret an image or chart</option></select></label>
+<label id="studioLanguageLabel">Output language<select id="studioLanguage">
+<option>Source language</option><option>English</option><option>Hindi</option><option>Telugu</option>
+<option>Tamil</option><option>Kannada</option><option>Malayalam</option><option>Marathi</option>
+<option>Bengali</option><option>Gujarati</option><option>Punjabi</option><option>Urdu</option>
+<option>Spanish</option><option>French</option><option>German</option><option>Portuguese</option>
+<option>Arabic</option><option>Chinese</option><option>Japanese</option><option>Korean</option></select></label>
+<label id="studioPageLabel" hidden>Page<input type="number" id="studioPage" min="1" value="1"></label>
+<button class="btn" id="studioRun" disabled>Run tool</button>
+</form>
+<p class="hint" id="studioNote"></p>
+<p role="status" id="studioStatus"></p>
+<div id="studioOutput"></div>
+<button id="studioDownload" class="link" hidden>Download results as JSON</button>
+</details>
 <div id="documents"></div>
 </section>
 <section id="viewer" class="wrap" hidden aria-label="Document preview">
@@ -1025,6 +1063,8 @@ function syncScope(){
   byId('scopeNames').textContent='Searching only '+Array.from(chosen).join(', ');
   byId('askSelected').disabled=!chosen.size;
   byId('askSelected').textContent='Chat with selected ('+chosen.size+')';
+  byId('studioFiles').textContent=chosen.size?'Selected · '+Array.from(chosen).join(', '):'Select up to six files below, then choose a tool.';
+  byId('studioFiles').dispatchEvent(new Event('selectionchange'));
   for(const box of byId('documents').querySelectorAll('input[type=checkbox]'))box.checked=chosen.has(box.value);
 }
 byId('allFiles').onclick=()=>{chosen.clear();syncScope()};
@@ -1447,7 +1487,7 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
   async function refresh(){
     state=await requestLibrary();
     const limits=state.limits;
-    byId('uploadLimits').textContent='Supports PDF, DOCX, TXT, and CSV • Max '+limits.file/1048576+' MB per file';
+    byId('uploadLimits').textContent='PDF, Word, Excel, PowerPoint, CSV, text, PNG, JPEG and WebP • Max '+limits.file/1048576+' MB per file';
     byId('selection').textContent=picker.files.length?selectionText():
       'Markdown also supported • Up to '+limits.files+' files, '+limits.batch/1048576+' MB total';
     list.replaceChildren();
@@ -1494,10 +1534,22 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
       const tags=(labels.tags||'').split(',').map(t=>t.trim()).filter(Boolean);
       const meta=[labels.folder||'Unfiled',labels.category,...tags.map(t=>'#'+t)].filter(Boolean);
       append(row,'small',meta.join(' · '));
+      if(doc.summary){
+        const overview=append(row,'p','');
+        overview.className='overview';
+        append(overview,'strong','Quick summary · ');
+        append(overview,'span',doc.summary);
+      }
       const actions=append(row,'div','');actions.className='flex';
       if(doc.present&&doc.chunks){
         const ready=append(actions,'button','Ready — Ask anything about this file');
         ready.className='ready';
+        const analyze=append(actions,'button','Analyze');
+        analyze.onclick=()=>{
+          chosen.clear();chosen.add(doc.name);syncScope();
+          byId('studio').open=true;byId('studio').scrollIntoView({block:'center'});
+          byId('studioTask').focus({preventScroll:true});
+        };
         ready.onclick=()=>{chosen.clear();chosen.add(doc.name);syncScope();byId('open').click();terms.focus()};
       }
       if(!doc.present)continue;
@@ -1545,6 +1597,107 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
     if(!list.childElementCount)append(list,'p',state.documents.length?'No documents match these filters.':'Upload your first document to get started.');
     syncScope();
   }
+  const task=byId('studioTask'),language=byId('studioLanguage');
+  const output=byId('studioOutput'),download=byId('studioDownload'),report=byId('studioStatus');
+  let analysisVersion=0,analyzing=false;
+  function configureTool(){
+    analysisVersion++;
+    output.replaceChildren();download.hidden=true;download.onclick=null;report.textContent='';
+    const local=task.value==='tables',visual=task.value==='visual';
+    byId('studioLanguageLabel').hidden=local;
+    byId('studioPageLabel').hidden=!visual;
+    byId('studioPage').disabled=!visual;
+    const quota=accountId?' Each run uses one question.':'';
+    byId('studioNote').textContent=local?'Read CSV, Excel, Word, PowerPoint and ruled PDF tables locally. No AI call.':
+      visual?(state?.vision?'Select one image or PDF page. Local Ollama interprets the image. Verify visual estimates.'+quota:
+      'Visual interpretation requires a local vision model. Set OLLAMA_VISION_MODEL and restart. PowerPoint chart data is available under Extract tables.'):
+      (document.body.dataset.privacy==='private'?'Ollama processes selected excerpts locally.':'Selected excerpts and answer preferences go to Groq.')+quota+
+      ' Review the original quotes. Results stay on this page.';
+    const invalid=chosen.size>6||!chosen.size||(visual&&(!state?.vision||chosen.size!==1))||
+      (task.value==='compare'&&chosen.size<2);
+    byId('studioRun').disabled=invalid||analyzing;
+    if(chosen.size>6)report.textContent='Select no more than six documents.';
+    else if(task.value==='compare'&&chosen.size<2)report.textContent='Select at least two documents.';
+    else if(visual&&chosen.size!==1)report.textContent='Select one image or PDF.';
+  }
+  byId('studioFiles').addEventListener('selectionchange',configureTool);
+  task.onchange=()=>{
+    if(task.value==='translate'&&language.value==='Source language')language.value='English';
+    configureTool();
+  };
+  language.onchange=configureTool;
+  byId('studioPage').oninput=configureTool;
+  function showAnalysis(data,query){
+    const study=['cards','quiz','faq'].includes(query.task);
+    if(data.description){
+      const card=append(output,'article','');
+      append(card,'strong','Visual interpretation · '+data.file);
+      append(card,'p',data.description);
+      const link=append(card,'button','Check original · Page '+data.page);
+      link.className='link';link.onclick=()=>preview(data.file,data.page,data.source_hash,link);
+    }
+    for(const table of data.tables||[]){
+      const card=append(output,'article','');
+      append(card,'strong',table.file+' · '+table.label);
+      const box=append(card,'div','');box.className='sheet';box.tabIndex=0;
+      const sheet=append(box,'table','');
+      for(const row of table.rows){
+        const tr=append(sheet,'tr','');
+        for(const value of row)append(tr,'td',value);
+      }
+    }
+    for(const item of data.items||[]){
+      const card=append(output,'article','');
+      append(card,'strong',item.label);
+      if(query.task==='quiz'){
+        const draft=append(card,'textarea','');
+        draft.placeholder='Try your answer before revealing the source';
+        draft.setAttribute('aria-label','Your practice answer');
+      }
+      const answer=study?append(card,'details',''):card;
+      if(study)append(answer,'summary',query.task==='cards'?'Flip card':'Reveal answer');
+      append(answer,'p',item.text);
+      for(const ref of item.citations)cite(answer,ref);
+    }
+    if(!output.childElementCount){
+      report.textContent=data.tables?'No supported tables found.':'No answer with sufficient cited evidence. Try a smaller selection.';
+      return;
+    }
+    report.textContent=data.partial?(data.tables?'Partial table results. The display limit was reached.':
+      'Based on sampled excerpts · '+data.characters_used+' of '+data.characters_total+' indexed characters.'):'Results ready.';
+    download.hidden=false;
+    download.onclick=()=>{
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob([JSON.stringify({query,...data},null,2)],{type:'application/json'}));
+      link.download='DocGems-'+query.task+'.json';
+      link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    };
+  }
+  byId('studioForm').onsubmit=async event=>{
+    event.preventDefault();
+    if(analyzing||busy||byId('studioRun').disabled)return;
+    configureTool();
+    const version=analysisVersion;
+    const query={files:Array.from(chosen),task:task.value,language:language.value,
+      page:task.value==='visual'?byId('studioPage').valueAsNumber:1};
+    analyzing=true;byId('studioRun').disabled=true;report.textContent='Analyzing selected documents…';
+    try{
+      const response=await fetch('/v1/documents/analyze',{method:'POST',
+        headers:{'Content-Type':'application/json',...accountHeaders()},body:JSON.stringify(query)});
+      if(response.status===401){location.replace('/');return}
+      const data=await response.json();
+      if(version!==analysisVersion)return;
+      if(!response.ok)throw Error(response.status===503?'Analysis unavailable. Check the configured model and selected files.':
+        typeof data.detail==='string'?data.detail:'Check the selection and try again.');
+      showAnalysis(data,query);
+    }catch(error){if(version===analysisVersion)report.textContent=error.message}
+    finally{
+      analyzing=false;
+      if(version===analysisVersion)byId('studioRun').disabled=false;
+      else configureTool();
+      refreshUsage();
+    }
+  };
   byId('filters').onsubmit=e=>{e.preventDefault();if(state)run(filterDocs)};
   byId('folderFilter').onchange=byId('categoryFilter').onchange=()=>{if(state)run(filterDocs)};
   byId('clearFilters').onclick=()=>{byId('filters').reset();if(state)run(filterDocs)};

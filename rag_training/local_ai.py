@@ -112,19 +112,26 @@ class LocalEmbedder:
         return np.mean(vectors, axis=0).tolist()
 
 
-def ollama_json(prompt, content, schema):
+def ollama_json(prompt, content, schema, *, image=None):
     # No proxy environment, redirects or remote hosts for private inference.
     url = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
     match = re.fullmatch(r"http://(?:127\.0\.0\.1|localhost):([0-9]{1,5})", url)
     model = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+    message = {"role": "user", "content": content}
+    if image is not None:
+        model = os.getenv("OLLAMA_VISION_MODEL", "").strip()
+        message["images"] = [image]
     if not match or not 0 < int(match[1]) <= 65535:
         raise ValueError("Ollama must use a loopback HTTP endpoint.")
     if not re.fullmatch(r"[a-zA-Z0-9_.:-]+", model) or "cloud" in model.lower():
         raise ValueError("Choose a local Ollama model.")
+    # Keep chart descriptions within the CPU inference deadline on Qwen3-VL.
+    fast_vision = image is not None and model.lower().split(":")[0] == "qwen3-vl"
     body = json.dumps({"model": model, "stream": False, "format": schema,
+                       **({"think": False} if fast_vision else {}),
                        "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 2048},
                        "messages": [{"role": "system", "content": prompt},
-                                    {"role": "user", "content": content}]})
+                                    message]})
     check_time()
     conn = HTTPConnection("127.0.0.1", int(match[1]), timeout=min(120, remaining()))
     try:

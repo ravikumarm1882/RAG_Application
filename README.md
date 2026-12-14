@@ -2,11 +2,13 @@
 
 [Changelog](CHANGELOG.md) · [Release process](RELEASING.md)
 
-DocGems answers questions about Markdown, TXT, CSV, PDF and DOCX files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
+DocGems answers questions about Markdown, TXT, CSV, PDF, DOCX, XLSX, PPTX, PNG, JPEG and WebP files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
 
-## Google accounts, workspaces and chat (v1.16)
+## Google accounts, workspaces and chat (v1.17)
 
 Follow the [Google and PostgreSQL setup guide](ACCOUNTS.md) to enable invitation-only Google sign-in, profile editing and administrative APIs. Existing development, API key and password configurations remain available. After Google sign-in, select **Upload Your First Doc** or **Manage my documents**. Each private workspace has a separate document folder, Qdrant index, chat history and background job. You can delete the last personal file. Chat becomes available again after the next successful upload.
+
+**Upgrading from v1.16** — Reinstall the package with the existing extras and restart the API. In a private Windows environment run `.\.venv\Scripts\python.exe -m pip install -e ".[api,local]"`. No SQL migration is required. Existing v1.16 documents remain searchable. Index newly supported formats and reindex older files if the analysis tool reports a missing or stale fingerprint. See [Document intelligence](#document-intelligence).
 
 **Upgrading from v1.15** — For Supabase, stop the server and run [007_workspaces.sql](migrations/007_workspaces.sql) after 006. Reinstall the existing package extras and restart. Your current documents, index and conversations stay in Default. No reindexing is required for the upgrade. See the [workspace guide](ACCOUNTS.md#knowledge-bases-and-workspaces).
 
@@ -146,6 +148,28 @@ Production users sign in through **Chat with my docs**. Sessions use a Secure, H
 Use either `RAG_API_KEY` for the default index or `RAG_TENANTS` for isolated indexes. The latter is a JSON object mapping lowercase tenant names to distinct random bearer keys of 32–256 printable non-space ASCII characters. Store it in the server environment. For example, a tenant named `alpha` reads only `.rag/tenants/alpha`. Prepare that index with `rag-training index ./alpha-docs --index-path .rag/tenants/alpha`. Restart after key changes. An authenticated key can read all passages in its assigned index.
 
 Keep this service on loopback for local use. Embedded Qdrant and process-local limits require one worker. Before external deployment, provide TLS termination, shared access controls and shared throttling appropriate to the deployment. To run API tests install `python -m pip install -e ".[api,test]"` and run `python -m unittest discover -s tests`.
+
+## Document intelligence
+
+Open the active workspace’s document library. **Quick summary** selects up to two representative sentences locally from the beginning of each indexed file. Choose **Analyze** beside one file or check up to six files and expand **Document intelligence**. Pick a tool and output language, then select **Run tool**.
+
+| Tool | What to expect |
+| --- | --- |
+| Summarize, compare, extract key facts | Short labeled findings with original quotes. Compare needs at least two files and citations covering all selected files. |
+| FAQs, practice quiz, flashcards | Expand an answer or flip a card to review its sources. Quiz drafts are for self-assessment and stay in the browser. |
+| Translate excerpts | Select a target language. Quotes remain in the source language. Language quality depends on the configured model. |
+| Extract tables and chart data | Local row extraction from CSV, visible Excel sheets, Word tables, PowerPoint tables and category charts, and ruled PDF tables. |
+| Interpret an image or chart | Choose one image or one PDF page. Set `OLLAMA_VISION_MODEL` to an installed local image-capable model and restart the API. Verify the interpretation against the original. |
+
+**Coverage.** Quick summaries consider up to 200 sentence fragments and show up to 360 characters. Generated text tools share up to 12,000 indexed characters across the selection and return up to six items. Longer inputs use sampled passages and show the number of characters used. Review citations for context. Table output stops at 30 tables, 500 rows per table or 100,000 characters including cell overhead. Truncated output is marked. Download results as JSON before changing the selection.
+
+**Local visual interpretation on Windows.** With the bundled Ollama server running, run `.\.rag\ollama\ollama.exe pull qwen3-vl:2b`. Set `OLLAMA_VISION_MODEL=qwen3-vl:2b` in `.env` and restart the DocGems API. Keep your existing `OLLAMA_MODEL` for text. To check both PNG and PDF analysis with a generated chart, run `.\.venv\Scripts\python.exe scripts/check_vision.py` with the API and test dependencies installed.
+
+DocGems sends the selected image or page to local Ollama. For Qwen3-VL 2B it limits the longest side to 448 pixels to reduce CPU time. OCR and previews keep their usual resolution. Crop small labels into a separate image if needed and verify numbers against the original.
+
+**File handling.** Excel reads cached cell values from visible sheets, with a 500,000-cell budget. Save a recalculated workbook if formula results are missing. PowerPoint reads slide text, native tables and supported category-chart values. Legacy XLS and PPT files require conversion. Office archives are limited to 64 MiB expanded. PNG, JPEG and WebP images up to 25 megapixels use local OCR. Recognition varies by script and image quality. Scanned tables and embedded pictures may need a separate image or PDF page for visual interpretation.
+
+**Privacy.** Local summaries and table extraction use no generation provider. Private text tools use Ollama. Hybrid and cloud text tools send selected excerpts, filenames, language and workspace preferences to Groq. Visual interpretation uses local Ollama in every mode. The normal embedding policy applies to OCR text and extracted content. Review development folders before reindexing because they may contain images and spreadsheets that were previously ignored. See [account limits and API](ACCOUNTS.md#document-intelligence-in-v1170).
 
 ## Manage documents in the browser
 

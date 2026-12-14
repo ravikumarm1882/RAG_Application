@@ -17,7 +17,9 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from . import catalog
-from .media import fingerprint, pdf_preview
+from .media import fingerprint, pdf_preview, image_preview
+from .formats import IMAGES
+from .intelligence import Analysis, analyze, overview, validate_request
 from .pipeline import FORMATS, documents, read_document
 
 
@@ -47,6 +49,9 @@ def inventory(root, pipeline, search=""):
     files = sources(root)
     generation, points = pipeline.store.snapshot(with_vectors=False)
     counts = Counter(p.payload["file"] for p in points)
+    parts = {}
+    for point in points:
+        parts.setdefault(point.payload["file"], []).append(point.payload)
     query = search.strip().casefold()
     matches = {p.payload["file"] for p in points if query and query in p.payload["text"].casefold()}
     rows = []
@@ -54,11 +59,13 @@ def inventory(root, pipeline, search=""):
         info = catalog.describe(root, files[name]) if name in files else {}
         fields = [name, *info.get("labels", {}).values()]
         if not query or name in matches or any(query in field.casefold() for field in fields):
-            rows.append(dict(name=name, present=name in files, chunks=counts[name], **info))
+            rows.append(dict(name=name, present=name in files, chunks=counts[name],
+                             summary=overview(parts.get(name, [])), **info))
     return {
         "revision": revision(files),
         "indexed": pipeline.store.manifest.stat().st_mtime if generation else None,
         "chunks": len(points),
+        "vision": bool(os.getenv("OLLAMA_VISION_MODEL", "").strip()),
         "documents": rows,
     }
 
@@ -69,7 +76,7 @@ def upload_target(root, name):
             or re.fullmatch(r"con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9\u00b9\u00b2\u00b3]",
                             name.split(".")[0].rstrip(), re.I)
             or Path(name).suffix.lower() not in FORMATS):
-        raise HTTPException(422, "Use a simple MD, TXT, CSV, PDF or DOCX filename.")
+        raise HTTPException(422, "Use a simple filename and a supported document or image format.")
     path = root / name
     if path.is_symlink() or path.resolve().parent != root.resolve() or (path.exists() and not path.is_file()):
         raise HTTPException(422, "Invalid destination.")
@@ -263,6 +270,10 @@ def register_library(app, local_root, access, job_access, execute, limits):
                 if not path:
                     raise HTTPException(404, "The cited version is no longer available.")
             try:
+                if Path(name).suffix.lower() in IMAGES:
+                    if page != 1:
+                        raise ValueError()
+                    return image_preview(path)
                 if name.lower().endswith(".pdf"):
                     return pdf_preview(path, page)
                 text = read_document(path, suffix=Path(name).suffix.lower())
@@ -275,6 +286,22 @@ def register_library(app, local_root, access, job_access, execute, limits):
 
         try:
             return await execute(read)
+        finally:
+            state.writer.release()
+
+    @app.post("/v1/documents/analyze")
+    async def analysis(query: Analysis, pipeline=Depends(access)):
+        state = library(pipeline)
+        root = state.acquire()
+        try:
+            files = await run_in_threadpool(sources, root)
+            if len(set(query.files)) != len(query.files) or not set(query.files) <= files.keys():
+                raise HTTPException(422, "Choose distinct documents from this workspace.")
+            paths = {name: files[name] for name in query.files}
+            validate_request(query, paths)
+            if local_root is None and query.task != "tables":
+                return await execute(pipeline.usage.run, analyze, pipeline, query, paths, question=True)
+            return await execute(analyze, pipeline, query, paths)
         finally:
             state.writer.release()
 

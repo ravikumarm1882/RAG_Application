@@ -3,7 +3,8 @@ import math
 from hashlib import sha256
 from pathlib import Path
 
-from .media import fingerprint, recognize
+from .media import fingerprint, recognize, image_text
+from .formats import IMAGES, office_text, check_office
 from .local_ai import LocalEmbedder, privacy_mode
 from .chunking import CHUNK_SIZE, chunk_document
 from .corrective import correct
@@ -29,7 +30,7 @@ def document_input(chunk):
     return f'title: {title} | text: {chunk["text"]}'
 
 
-FORMATS = {".md", ".txt", ".csv", ".pdf", ".docx"}
+FORMATS = {".md", ".txt", ".csv", ".pdf", ".docx", ".xlsx", ".pptx"} | IMAGES
 
 
 def read_document(path, *, page_starts=None, suffix=None):
@@ -37,7 +38,11 @@ def read_document(path, *, page_starts=None, suffix=None):
     if suffix in {".md", ".txt", ".csv"}:
         return path.read_text(encoding="utf-8-sig")
     try:
-        if suffix == ".pdf":
+        if suffix in IMAGES:
+            text = image_text(path) or "[Image without readable text]"
+        elif suffix in {".xlsx", ".pptx"}:
+            text = office_text(path, suffix)
+        elif suffix == ".pdf":
             from pypdf import PdfReader
             with path.open("rb") as source:
                 pages = []
@@ -54,10 +59,7 @@ def read_document(path, *, page_starts=None, suffix=None):
         else:
             from docx import Document
             from docx.table import Table
-            from zipfile import ZipFile
-            with ZipFile(path) as archive:
-                if sum(i.file_size for i in archive.infolist()) > 64 * 1024**2:
-                    raise ValueError("Document too large.")
+            check_office(path)
             lines = []
             for block in Document(path).iter_inner_content():
                 if isinstance(block, Table):
@@ -211,20 +213,20 @@ class RAGPipeline:
         generation, previous = self.store.snapshot(rebuild=rebuild)
         chunks = []
         # Avoid repeating local OCR when other documents in this library change.
-        cached_pdf = {}
+        cached_ocr = {}
         for point in previous:
             payload = point.payload
-            if (payload.get("page") and payload.get("source_hash")
+            if ((payload.get("page") or Path(payload["file"]).suffix.lower() in IMAGES) and payload.get("source_hash")
                     and payload.get("chunk_size", CHUNK_SIZE) == self.chunk_size):
-                cached_pdf.setdefault((payload["file"], payload["source_hash"]), []).append(payload)
+                cached_ocr.setdefault((payload["file"], payload["source_hash"]), []).append(payload)
         paths = list(documents(directory))
         for number, path in enumerate(paths):
             if progress:
                 progress("Reading files", number, len(paths))
             file = path.relative_to(directory).as_posix()
             source_hash = fingerprint(path)
-            if (file, source_hash) in cached_pdf:
-                chunks.extend(chunk.copy() for chunk in cached_pdf[file, source_hash])
+            if (file, source_hash) in cached_ocr:
+                chunks.extend(chunk.copy() for chunk in cached_ocr[file, source_hash])
                 continue
             page_starts = []
             text = read_document(path, page_starts=page_starts)

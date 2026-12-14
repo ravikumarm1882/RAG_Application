@@ -74,6 +74,15 @@ class PrivateModeTests(unittest.TestCase):
         args = connection.return_value.request.call_args.args
         self.assertEqual(args[1], "/api/chat")
         self.assertEqual(json.loads(args[2])["format"], providers.CLAIMS_SCHEMA)
+        with patch.dict(os.environ, OLLAMA_VISION_MODEL="local-vision"):
+            ollama_json("Describe", "Chart", {}, image="fixture")
+        payload = json.loads(connection.return_value.request.call_args.args[2])
+        self.assertEqual(payload["model"], "local-vision")
+        self.assertEqual(payload["messages"][1]["images"], ["fixture"])
+        self.assertNotIn("think", payload)
+        with patch.dict(os.environ, OLLAMA_VISION_MODEL="qwen3-vl:2b"):
+            ollama_json("Describe", "Chart", {}, image="fixture")
+        self.assertIs(json.loads(connection.return_value.request.call_args.args[2])["think"], False)
 
     @patch("rag_training.providers.provider_request", side_effect=AssertionError("cloud fallback"))
     @patch("rag_training.local_ai.HTTPConnection")

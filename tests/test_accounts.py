@@ -554,6 +554,36 @@ class DatabaseTests(unittest.TestCase):
                 self.login(self.member)
             self.assertEqual(user.get("/auth/me").status_code, 401)
 
+    def test_analysis_workspace_and_usage(self):
+        from rag_training import RAGPipeline
+        self.config.update(FREE_DAILY_QUESTIONS="1")
+        with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp)):
+            user = self.login(self.member)
+            user.headers.update(POST)
+            root = Path(tmp) / str(self.member)
+            key = user.post("/v1/workspaces", json={"name": "Projects"}).json()["id"]
+            for folder, value in [(root, "General"), (root / "workspaces" / key, "Project")]:
+                docs = folder / "documents"
+                docs.mkdir(parents=True)
+                (docs / "same.csv").write_text(value)
+                RAGPipeline(folder, embedder=lambda _: [1., 0.], embedding_model="test").index(docs)
+            endpoint = "/v1/documents/analyze"
+            args = dict(files=["same.csv"], task="summary")
+            user.headers["X-DocGems-Workspace"] = key
+            with patch("rag_training.api.RAGPipeline", side_effect=lambda path, **kw:
+                       RAGPipeline(path, embedding_model="test", **kw)), patch(
+                    "rag_training.intelligence._groq_json", return_value={"items": []}) as model:
+                result = user.post(endpoint, json=args)
+                self.assertEqual(result.status_code, 200, result.text)
+                self.assertIn("Project", model.call_args.args[1])
+                self.assertNotIn("General", model.call_args.args[1])
+                del user.headers["X-DocGems-Workspace"]
+                self.assertEqual(user.post(endpoint, json=args).status_code, 429)
+                self.assertEqual(model.call_count, 1)
+                result = user.post(endpoint, json={**args, "task": "tables"})
+                self.assertEqual(result.json()["tables"][0]["rows"], [["General"]])
+                self.assertEqual(user.get("/v1/usage").json()["used"]["daily"], 1)
+
     def test_shared_question_budget(self):
         from rag_training.runtime import event
 

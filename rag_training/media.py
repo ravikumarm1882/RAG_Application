@@ -53,8 +53,35 @@ def recognize(path, number):
         return "\n".join(result.txts or ())
 
 
-def pdf_preview(path, page):
-    image, pages = render(path, page - 1)
+def encoded_preview(image, pages, max_edge):
+    if max_edge:
+        image.thumbnail((max_edge, max_edge))
     output = BytesIO()
     image.save(output, "PNG")
     return dict(image=base64.b64encode(output.getvalue()).decode(), pages=pages)
+
+
+def pdf_preview(path, page, *, max_edge=None):
+    image, pages = render(path, page - 1)
+    return encoded_preview(image, pages, max_edge)
+
+
+def picture(path):
+    from PIL import Image, ImageOps
+    with Image.open(path) as source:
+        if source.format not in {"PNG", "JPEG", "WEBP"} or source.width * source.height > 25000000:
+            raise ValueError("Use a PNG, JPEG or WebP image up to 25 megapixels.")
+        image = ImageOps.exif_transpose(source).convert("RGB")
+        image.thumbnail((2000, 2000))
+        return image
+
+
+def image_text(path):
+    image = picture(path)
+    with _ocr_lock:
+        check_time()
+        return "\n".join(engine()(image).txts or ()).strip()
+
+
+def image_preview(path, *, max_edge=None):
+    return encoded_preview(picture(path), 1, max_edge)

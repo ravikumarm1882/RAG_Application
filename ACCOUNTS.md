@@ -1,6 +1,21 @@
-# DocGems v1.16 accounts, workspaces and document management
+# DocGems v1.17 accounts, workspaces and document management
 
 Use a dedicated Supabase project with Google as the only enabled identity provider. The application creates a profile only for an invited, verified Google identity. Supabase may create its own Auth record before the application checks the invitation list. Limit Google OAuth test users or use a Supabase before-user-created hook if registration must also be restricted upstream.
+
+## Document intelligence in v1.17.0
+
+Use **Manage my documents → Document intelligence**. The current workspace determines which files are available. The [tool guide](README.md#document-intelligence) covers supported formats, sample sizes, privacy and optional local vision setup. Reinstall the existing extras and restart when upgrading from v1.16. No new database migration is required.
+
+Development and signed-in account libraries expose `POST /v1/documents/analyze`. Use the same session, origin, account and workspace headers as document management. Supply one to six distinct file names from that library. Comparison requires two or more. For example, a request to generate Spanish FAQs uses the following JSON.
+
+```json
+{"task":"faq","files":["handbook.pdf"],"language":"Spanish"}
+```
+
+- Text tasks are `summary`, `compare`, `facts`, `faq`, `quiz`, `cards` and `translate`. Choose a language for translation. Other tasks default to the source language. Returned items include label, text and citations. Empty items indicate insufficient validated evidence. The partial flag and character counts describe sampling.
+- `tables` returns file names, labels and rows. `visual` accepts one image or PDF and a one-based page number (default 1). A visual description includes its source file, page and fingerprint. It is a model interpretation and should be checked visually.
+- Account AI runs use one question from the shared allowance. Accepted attempts can count even if an operation later fails. Quick summaries and local table extraction do not use the question quota. The library lock prevents document replacement during analysis.
+- The application does not save analysis results to chat history. Downloaded JSON includes extracted data and citations in plain text. Protect these copies separately.
 
 ## Knowledge bases and workspaces
 
@@ -98,7 +113,7 @@ GET /admin/overview supplies dashboard counts. GET /admin/users accepts search a
 
 ## Personal document management
 
-1. Sign in and select **Upload Your First Doc**. Choose trusted PDF, DOCX, CSV, Markdown or TXT files. Image-only PDF pages use local OCR when enabled. Select **Upload and index**.
+1. Sign in and select **Upload Your First Doc**. Choose trusted PDF, DOCX, XLSX, PPTX, CSV, Markdown, TXT, PNG, JPEG or WebP files. Image-only PDF pages use local OCR when enabled. Select **Upload and index**.
 2. Wait for the ready badge and open **Chat with my docs**. Queries use the last published index while a replacement builds.
 3. Open **Manage my documents** to review files, replace a file by uploading the same name, or delete a file. Deleting the last file unpublishes the index and disables chat until the next successful upload. Earlier messages remain visible in the current page until reload.
 
@@ -123,7 +138,7 @@ Open **Manage my documents** in a signed-in account or the local development lib
 
 - **Organize** assigns a virtual folder, category and comma-separated tags. Reuse a folder name to group files. A slash can separate parts of a label. The underlying filenames remain unique across the library. Clear fields to unassign them.
 - **Search** matches filenames, labels and text within indexed passages, ignoring case. Folder and category filters narrow the results. Select Clear to reset the filters.
-- **Preview** renders PDF pages as images. TXT, Markdown, CSV and DOCX previews use extracted text in 8,000-character sections. DOCX formatting and images are omitted.
+- **Preview** renders PDF pages as images. PNG, JPEG and WebP previews show the image. TXT, Markdown, CSV, XLSX, PPTX and DOCX previews use extracted text in 8,000-character sections. DOCX formatting and images are omitted.
 - **Chat with selected** searches the checked documents, including selections hidden by filters. The ready button scopes chat to a single document. The selection applies to subsequent questions on this page. Select **Use all documents** to widen it. Clients may send a nonempty files array of up to 250 exact library names on /v1/retrieve, /v1/ask and /v1/chats/send. Scoped queries skip graph expansion.
 - **Open PDF** goes to the cited page. New indexes record source fingerprints. When a file changes, a recent citation can reopen the matching saved version. If that version is no longer available, preview reports it. Older citations without fingerprints refer to the current file.
 - **Previous versions** retains the five most recent copies replaced through DocGems. Restore exchanges a prior version with the current copy and reindexes. Deleting the document removes its labels and versions. Versions use storage quota without increasing document count. Encrypted exports include them and their metadata. Changes made externally are not versioned.
