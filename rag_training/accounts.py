@@ -21,11 +21,12 @@ def audit(db, actor, target, action, allowed=True):
 
 
 class Accounts:
-    def __init__(self, dsn, invited, bootstrap, retention_default=90):
+    def __init__(self, dsn, invited, bootstrap, retention_default=90, delete_identity=None):
         self.dsn = dsn
         self.invited = invited
         self.bootstrap = bootstrap
         self.retention_default = retention_default
+        self.delete_identity = delete_identity
 
     @contextmanager
     def connection(self):
@@ -41,6 +42,11 @@ class Accounts:
             raise HTTPException(403, "Invitation required.")
         token = secrets.token_urlsafe(32)
         with self.connection() as db:
+            # Serialize registration with deletion, including callbacks already in flight.
+            db.execute("SELECT pg_advisory_xact_lock(173701)")
+            if db.execute("SELECT 1 FROM docgems.account_deletions WHERE user_id=%s OR email_digest=%s",
+                          (uid, digest(email))).fetchone():
+                raise HTTPException(409, "Account deleted or cleanup pending.")
             db.execute("INSERT INTO docgems.profiles(id,email,display_name,retention_days) VALUES (%s,%s,%s,%s) "
                        "ON CONFLICT (id) DO NOTHING", (uid, email, email.split("@")[0][:80], self.retention_default))
             user = db.execute("SELECT active,role FROM docgems.profiles WHERE id=%s FOR UPDATE",

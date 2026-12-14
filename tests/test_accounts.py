@@ -41,6 +41,20 @@ def client(config):
 
 
 class GoogleTests(unittest.TestCase):
+    def test_auth_deletion_contract(self):
+        import httpx
+        uid = uuid4()
+        with patch.dict(os.environ, dict(ENV, SUPABASE_SECRET_KEY="sb_secret_fixture"), clear=True):
+            google = GoogleLogin()
+        with patch("rag_training.google_login.httpx.request", side_effect=[
+            httpx.TimeoutException("timeout"), httpx.Response(403), httpx.Response(404, text="gateway"),
+            httpx.Response(404, json={"code": "user_not_found"}), httpx.Response(204)
+        ]) as send:
+            self.assertEqual([google.delete_identity(uid) for _ in range(5)], [False, False, False, True, True])
+            send.assert_called_with("DELETE", f"{ENV['SUPABASE_URL']}/auth/v1/admin/users/{uid}",
+                                    headers={"apikey": "sb_secret_fixture"}, json={"should_soft_delete": False},
+                                    timeout=8, follow_redirects=False)
+
     def test_retention_configuration(self):
         for value in ("-1", "3651", "7.5", ""):
             with self.subTest(value=value), self.assertRaises(ValueError):
@@ -77,13 +91,14 @@ class GoogleTests(unittest.TestCase):
             if len(events) == 1:
                 raise HTTPException(503)
 
-        with patch.object(service, "purge", purge), patch("rag_training.privacy.asyncio.sleep", tick):
+        with patch.object(service, "retry_deletions") as retry, patch.object(service, "purge", purge), patch("rag_training.privacy.asyncio.sleep", tick):
             with self.assertLogs("rag_training.privacy", level="WARNING"), self.assertRaises(asyncio.CancelledError):
                 asyncio.run(service.schedule())
+        self.assertEqual(retry.call_count, 2)
         self.assertEqual(events, ["sweep", 3600, "sweep", 3600])
 
     def test_pkce_and_callback(self):
-        with patch("rag_training.privacy.Privacy.purge"), client(ENV) as c:
+        with patch("rag_training.privacy.Privacy.purge"), patch("rag_training.privacy.Privacy.retry_deletions"), client(ENV) as c:
             self.assertIn('data-mode="supabase"', c.get("/").text)
             result = c.get("/auth/google")
             self.assertIn("code_challenge_method=s256", result.headers["location"].lower())
@@ -375,6 +390,7 @@ class DatabaseTests(unittest.TestCase):
         self.db.execute(Path("migrations/005_privacy.sql").read_text())
         self.db.execute(Path("migrations/006_chat.sql").read_text())
         self.db.execute(Path("migrations/007_workspaces.sql").read_text())
+        self.db.execute(Path("migrations/008_account_deletion.sql").read_text())
         self.config = dict(ENV, DOCGEMS_BOOTSTRAP_ID=str(self.owner),
                            DOCGEMS_INVITES=",".join(f"{u}@example.org" for u in
                                                    (self.owner, self.member, self.other)),
@@ -460,11 +476,15 @@ class DatabaseTests(unittest.TestCase):
                 self.assertNotIn("digest", payload["sessions"][0])
             self.assertEqual(user.post(base+"/chats/clear", json={"confirmation": "DELETE CHATS"}).json()["removed"], 1)
             self.assertEqual(user.post(base+"/delete", json={"confirmation": "DELETE CHATS"}).status_code, 422)
-            with patch("pathlib.Path.rename", side_effect=OSError):
-                self.assertEqual(user.post(base+"/delete", json={"confirmation": "DELETE ACCOUNT"}).status_code, 503)
+            self.assertEqual(user.post(base+"/delete", json={"confirmation": "DELETE ACCOUNT"}).status_code, 503)
             self.assertEqual(user.get("/auth/me").status_code, 200)
             self.assertTrue((Path(tmp)/str(self.member)/"active.json").exists())
-            self.assertEqual(user.post(base+"/delete", json={"confirmation": "DELETE ACCOUNT"}).status_code, 200)
+            self.config["SUPABASE_SECRET_KEY"] = "sb_secret_test"
+            user = self.login(self.member)
+            user.headers.update(headers)
+            with patch("rag_training.google_login.httpx.request", return_value=SimpleNamespace(status_code=200)):
+                result = user.post(base+"/delete", json={"confirmation": "DELETE ACCOUNT"})
+            self.assertEqual(result.json(), {"cleanup_pending": False})
             self.assertFalse((Path(tmp)/str(self.member)).exists())
             self.assertTrue((Path(tmp)/str(self.other)/"active.json").exists())
             self.assertEqual(other.get("/auth/me").status_code, 200)
@@ -472,6 +492,71 @@ class DatabaseTests(unittest.TestCase):
                 self.assertFalse(self.db.execute(f"SELECT 1 FROM docgems.{table} WHERE user_id=%s",
                                                  (self.member,)).fetchone())
             self.assertFalse(self.db.execute("SELECT 1 FROM docgems.profiles WHERE id=%s", (self.member,)).fetchone())
+
+    def test_maintenance_delete_does_not_queue_auth(self):
+        user = self.login(self.member)
+        user.headers.update({**POST, "X-DocGems-Account": str(self.member)})
+        self.assertFalse(user.get("/v1/privacy").json()["deletion_enabled"])
+        self.db.execute("DELETE FROM docgems.profiles WHERE id=%s", (self.member,))
+        self.assertIsNone(self.db.execute("SELECT 1 FROM docgems.account_deletions WHERE user_id=%s",
+                                          (self.member,)).fetchone())
+
+    def test_deletion_retry_and_registration(self):
+        from rag_training.privacy import Privacy
+        from rag_training.accounts import Accounts
+        from unittest.mock import Mock
+        email = f"{self.member}@example.org"
+        secret = "sb_secret_fixture"
+        self.config["SUPABASE_SECRET_KEY"] = secret
+        with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp)):
+            user = self.login(self.member)
+            folder = Path(tmp) / str(self.member)
+            folder.mkdir(exist_ok=True)
+            (folder / "example").write_text("private")
+            with patch("rag_training.google_login.httpx.request", return_value=SimpleNamespace(status_code=503)):
+                result = user.post("/v1/privacy/delete", headers={**POST, "X-DocGems-Account": str(self.member)},
+                                   json={"confirmation": "DELETE ACCOUNT"})
+            self.assertEqual(result.json(), {"cleanup_pending": True})
+            self.assertFalse(folder.exists())
+            self.assertEqual(user.get("/auth/me").status_code, 401)
+            remove = Mock(return_value=True)
+            accounts = Accounts(self.config["DATABASE_URL"], {email}, None, delete_identity=remove)
+            worker = Privacy(accounts, {}, None)
+            worker.root = Path(tmp)
+            with self.assertRaises(HTTPException) as blocked:
+                accounts.sign_in(self.other, email, 60)
+            self.assertEqual(blocked.exception.status_code, 409)
+            with patch("shutil.rmtree", side_effect=AssertionError("already removed")):
+                worker.retry_deletions()
+                worker.retry_deletions()
+            remove.assert_called_once_with(self.member)
+            with self.assertRaises(HTTPException):
+                accounts.sign_in(self.member, email, 60)
+            fresh = accounts.profile(accounts.sign_in(self.other, email, 60))
+            self.assertEqual(fresh["role"], "user")
+            self.assertEqual(self.db.execute("SELECT attempts,email_digest FROM docgems.account_deletions "
+                                             "WHERE user_id=%s", (self.member,)).fetchone(), (2, None))
+
+    def test_disk_retry_skips_completed_auth(self):
+        from rag_training.privacy import Privacy
+        from rag_training.accounts import Accounts
+        from unittest.mock import Mock
+        self.config["SUPABASE_SECRET_KEY"] = "sb_secret_fixture"
+        with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp)):
+            user = self.login(self.member)
+            folder = Path(tmp) / str(self.member)
+            folder.mkdir(exist_ok=True)
+            with patch("shutil.rmtree", side_effect=PermissionError), patch(
+                    "rag_training.google_login.httpx.request", return_value=SimpleNamespace(status_code=204)):
+                result = user.post("/v1/privacy/delete", headers={**POST, "X-DocGems-Account": str(self.member)},
+                                   json={"confirmation": "DELETE ACCOUNT"})
+            self.assertEqual(result.json(), {"cleanup_pending": True})
+            remove = Mock()
+            worker = Privacy(Accounts(self.config["DATABASE_URL"], set(), None, delete_identity=remove), {}, None)
+            worker.root = Path(tmp)
+            self.assertTrue(worker.cleanup(self.member))
+            self.assertFalse(folder.exists())
+            remove.assert_not_called()
 
     def test_database_delete_is_scoped(self):
         from rag_training.accounts import digest

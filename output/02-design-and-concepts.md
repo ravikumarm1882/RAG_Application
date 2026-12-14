@@ -103,4 +103,4 @@ Route names below are relative to the configured origin. The API factory registe
 
 - **Coverage.** Generated analysis samples at most 12,000 indexed characters across the selection. It can return up to six items. Inspect original quotes, especially for translation and incomplete coverage.
 - **Usage.** The service reserves a question before a chargeable operation. Retrieve, ask and model-based analysis share the allowance. Local quick summaries and table extraction do not consume it.
-- **Privacy.** Account export and deletion require a session created within the last 15 minutes. The server blocks conflicting operations while it prepares the archive or erases data. Clearing saved chats affects the account across workspaces.
+- **Privacy.** Account export and deletion require a session created within the last 15 minutes. The server blocks conflicting operations while it prepares the archive or erases data. Account deletion queues file and Supabase Auth cleanup. Pending jobs block re-registration and retry on startup and hourly.

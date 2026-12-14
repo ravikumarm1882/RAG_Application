@@ -430,8 +430,9 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <section class="removal">
 <h3>Delete data</h3>
 <button class="link" id="clearChats">Delete all saved chats</button>
-<p>Deleting your DocGems account permanently removes your profile, sessions, documents, vectors, chats and usage. It leaves Google and Supabase Auth identities, invitations, audit records and separate backups intact. Signing in again while invited creates a new profile.</p>
-<button class="link" id="eraseAccount">Delete my DocGems account</button>
+<p>Deleting your DocGems account permanently removes your profile, sessions, documents, vectors, chats and usage. It also deletes your Supabase Auth identity. Your Google account, invitations, audit records and backups remain. Once cleanup finishes, invited users can sign in again with a new, empty profile.</p>
+<button class="link" id="eraseAccount" disabled>Delete my DocGems account</button>
+<p class="hint" id="deletionUnavailable" hidden>Account deletion is unavailable. Ask the operator to enable Supabase Auth cleanup.</p>
 </section>
 <p id="privacyStatus" role="status"></p>
 </details>
@@ -695,7 +696,7 @@ function personalReady(ready){
 if(mode==='supabase'){
   const google=byId('google'), openChat=byId('open'), message=byId('signinMessage');
   const reason=new URLSearchParams(location.search).get('signin');
-  const errors={access:'This account is not invited or is suspended.',failed:'Sign-in failed. Please try again.',unavailable:'Account service unavailable. Please try again later.'};
+  const errors={deleted:'Account deleted or cleanup pending. Wait for cleanup, then start a new sign-in if still invited.',access:'This account is not invited or is suspended.',failed:'Sign-in failed. Please try again.',unavailable:'Account service unavailable. Please try again later.'};
   message.hidden=false;
   message.textContent=errors[reason]||'Sign in with your invited Google account.';
   openChat.hidden=true;
@@ -745,6 +746,8 @@ if(mode==='supabase'){
   async function loadPrivacy(){
     const data=await privacyRequest();
     byId('preferences').inert=false;
+    byId('eraseAccount').disabled=!data.deletion_enabled;
+    byId('deletionUnavailable').hidden=data.deletion_enabled;
     retention=data.retention_days;
     preset.value=Array.from(preset.options).some(o=>o.value===String(retention))?String(retention):'custom';
     custom.value=retention||90;
@@ -812,7 +815,7 @@ if(mode==='supabase'){
     if(prompt('Permanent deletion for '+byId('identity').textContent+'. Type DELETE ACCOUNT to confirm.')!=='DELETE ACCOUNT')return;
     privacyAction(async()=>{
       const result=await privacyRequest('/delete',{confirmation:'DELETE ACCOUNT'});
-      if(result.cleanup_pending)alert('Your account was removed. Contact the operator to complete disk cleanup.');
+      if(result.cleanup_pending)alert('Your profile and sessions were removed. File or Supabase cleanup is pending and will retry hourly. Contact the operator if sign-in remains blocked.');
       location.replace('/');
     });
   };

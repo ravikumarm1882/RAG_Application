@@ -60,7 +60,25 @@ class GoogleLogin:
         days = os.getenv("DEFAULT_CHAT_RETENTION_DAYS", "90").strip()
         if not days.isdecimal() or not 0 <= int(days) <= 3650:
             raise ValueError("DEFAULT_CHAT_RETENTION_DAYS must be an integer from 0 to 3650.")
-        self.accounts = Accounts(dsn, invited, UUID(admin) if admin else None, int(days))
+        self.secret = os.getenv("SUPABASE_SECRET_KEY", "").strip()
+        if self.secret and (not self.secret.startswith("sb_secret_") or self.secret == self.key):
+            raise ValueError("Use a separate server-only Supabase secret key.")
+        self.accounts = Accounts(dsn, invited, UUID(admin) if admin else None, int(days),
+                                 self.delete_identity if self.secret else None)
+
+    def delete_identity(self, uid):
+        try:
+            result = httpx.request("DELETE", f"{self.url}/auth/v1/admin/users/{uid}",
+                                   headers={"apikey": self.secret}, json={"should_soft_delete": False},
+                                   timeout=8, follow_redirects=False)
+            if result.status_code in (200, 204):
+                return True
+            if result.status_code == 404:
+                data = result.json()
+                return isinstance(data, dict) and data.get("code") == "user_not_found"
+        except (httpx.HTTPError, ValueError):
+            pass
+        return False
 
     def client(self, storage):
         return SyncGoTrueClient(url=self.url + "/auth/v1", headers={"apikey": self.key},
@@ -127,7 +145,7 @@ def register_accounts(app, google):
                                 httponly=True, samesite="lax")
         except (AuthError, httpx.HTTPError, ValueError, HTTPException) as exc:
             status = getattr(exc, "status_code", None)
-            reason = {403: "access", 503: "unavailable"}.get(status, "failed")
+            reason = {403: "access", 409: "deleted", 503: "unavailable"}.get(status, "failed")
             response.headers["location"] = "/?signin=" + reason
         return response
 

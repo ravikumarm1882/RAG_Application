@@ -2,6 +2,15 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.17.2 — Account deletion and Supabase Auth cleanup
+
+- Confirm deletion from Privacy and security after a recent sign-in. DocGems removes the profile, sessions, usage and chats, then cleans up account files and the dedicated Supabase Auth identity. Google accounts, audit records, invitations and backups remain.
+- Failed cleanup retries on startup and hourly. The old UUID cannot sign back in. A still-invited email can start fresh with a new UUID after cleanup.
+
+**Upgrade from v1.17.1**
+
+Stop the API worker, apply migration 008 after 007 as migration owner, reinstall the existing extras and restart. Configure a server-only `SUPABASE_SECRET_KEY` for self-service deletion. Without it, deletion is disabled. See the [operator guide](https://github.com/ravikumarm1882/RAG_Application/blob/v1.17.2/ACCOUNTS.md#account-deletion-in-v1172).
+
 ## v1.17.1 — Chat retention and privacy preferences
 
 - Choose 7, 30, 90, 180 or 365 inactive days, set a custom period from 1 to 3650 days, or keep saved chats until manual deletion. Turning off new chat saving is a separate control.

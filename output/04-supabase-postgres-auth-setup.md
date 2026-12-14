@@ -1,6 +1,6 @@
 # Supabase, PostgreSQL and Google Auth
 
-This guide follows `APP_ENV=supabase`. Use a dedicated project and Google as the only enabled identity provider. DocGems authenticates through Supabase Auth, then connects to PostgreSQL with psycopg. No browser database client or service-role key is required.
+This guide follows `APP_ENV=supabase`. Use a dedicated project and Google as the only enabled identity provider. DocGems authenticates through Supabase Auth, then connects to PostgreSQL with psycopg. Self-service deletion requires a server-only Supabase secret key.
 
 ## 1. Map the two redirects
 
@@ -65,6 +65,7 @@ Run complete SQL files from `migrations/` in order using a migration owner in th
 | `005_privacy.sql` | Adds history, retention, privacy acknowledgement, session UUID and device. Restricts profile deletion to a live matching session. |
 | `006_chat.sql` | Adds pinned and archived flags, feedback of -1 or 1 and optional revision text. Grants updates on those fields. |
 | `007_workspaces.sql` | Assigns old conversations to `default`, adds the workspace history index and restricts conversations and turns by workspace. |
+| `008_account_deletion.sql` | Queues file and Auth cleanup for confirmed profile deletion. Retires deleted UUIDs. |
 
 ### Create a runtime login once
 
@@ -76,7 +77,7 @@ CREATE ROLE docgems_app LOGIN INHERIT
 GRANT docgems_backend TO docgems_app;
 ```
 
-Do not make the runtime login the table owner. Set its password in step 4. There are **no custom SQL functions or triggers** in these migrations. The anonymous role-creation block, built-in `gen_random_uuid()`, identity columns and cascading constraints do not synchronize profiles from `auth.users`. Python performs that synchronization at login.
+Do not make the runtime login the table owner. Set its password in step 4. Migration 008 adds a deletion trigger and function. The anonymous role-creation block, built-in `gen_random_uuid()`, identity columns and cascading constraints do not synchronize profiles from `auth.users`. Python performs that synchronization at login.
 
 ---
 
@@ -92,6 +93,8 @@ SUPABASE_PUBLISHABLE_KEY=<project-publishable-key>
 DOCGEMS_INVITES=owner@example.org,reader@example.org
 PRIVACY_MODE=private
 DEFAULT_CHAT_RETENTION_DAYS=90
+# Server only. Required to enable account deletion.
+SUPABASE_SECRET_KEY=
 ALLOW_EXTERNAL_AI=false
 ALLOW_CLOUD_FALLBACK=false
 ```

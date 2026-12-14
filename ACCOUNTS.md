@@ -2,6 +2,25 @@
 
 Use a dedicated Supabase project with Google as the only enabled identity provider. The application creates a profile only for an invited, verified Google identity. Supabase may create its own Auth record before the application checks the invitation list. Limit Google OAuth test users or use a Supabase before-user-created hook if registration must also be restricted upstream.
 
+## Account deletion in v1.17.2
+
+Apply [008_account_deletion.sql](migrations/008_account_deletion.sql) after 007 before restarting the Supabase worker. Use a dedicated Supabase project. Deleting an Auth identity impacts every app sharing that project. Configure a dedicated [Supabase secret key](https://supabase.com/docs/guides/getting-started/api-keys) (`sb_secret_…`) as `SUPABASE_SECRET_KEY` in the server secret store only. Keep the publishable key separate. Never put the secret in browser code, logs or CI fixtures. Without this setting, sign-in works and new deletion requests are disabled. An invalid or revoked key can leave Auth cleanup pending.
+
+**My profile → Privacy and security → Delete my DocGems account** requires a sign-in within 15 minutes and the exact phrase `DELETE ACCOUNT`. The last active invited super admin must appoint another first. Wait for queries and indexing jobs to finish. Export any files you need first.
+
+The profile, sessions, chats, usage and cleanup request change in one transaction. After commit, the worker removes the local account directory across all workspaces and requests permanent [Supabase Auth deletion](https://supabase.com/docs/reference/python/auth-admin-deleteuser). The API returns `cleanup_pending` when work remains. Startup and hourly runs retry unfinished steps, including after a crash. Keep the same account storage mounted on the single worker. A missing folder counts as removed. A missing Auth user counts as removed only with a confirmed `user_not_found` response.
+
+Inspect pending work as the operator with the following query.
+
+```sql
+SELECT user_id, requested_at, attempts, files_done, auth_done
+FROM docgems.account_deletions WHERE email_digest IS NOT NULL;
+```
+
+For stuck jobs check directory permissions, the project URL, secret key and Supabase Auth logs. Correct the cause and restart or wait for the next sweep. Never manually clear pending rows to allow login. Completed records keep the retired UUID, request time, attempts and completion flags. The email digest is cleared when both steps succeed. Old UUIDs remain blocked, including delayed login callbacks. An invited email may return with a new UUID and an empty user profile after cleanup. Remove invitations and bootstrap configuration separately during offboarding.
+
+Google accounts, invitations, audit logs, downloads, external provider records and backups remain. No secure overwrite is guaranteed. Review legacy `.deleting-` directories from earlier versions separately. The migration does not reconstruct old deletion requests.
+
 ## Chat retention in v1.17.1
 
 In **My profile → Privacy and security**, choose how long to keep saved chats. Select **Preview deletion count** to see the impact across all workspaces before saving. A shorter period can permanently remove entire conversations and replies immediately. The count includes pinned and archived chats. Turning off new chat saving leaves existing expiry rules in force.
@@ -9,7 +28,7 @@ In **My profile → Privacy and security**, choose how long to keep saved chats.
 - Presets cover 7, 30, 90, 180 and 365 days. Custom accepts 1 to 3650. Keeping chats until manual deletion stores zero.
 - Expiry is based on the last saved message. The chat list displays the local date and flags chats within seven days of their deadline, including archived matches in the warning count. This is an in-app notice on list refresh. There is no delivery guarantee or email notification.
 - The API starts a background cleanup when it starts and repeats it hourly. Chat and privacy access also enforce expiry. Documents, backups and exported files are outside chat retention.
-- Operators set `DEFAULT_CHAT_RETENTION_DAYS` in the server environment before restarting. The default is 90. This affects newly created Google profiles only. Existing users keep their preferences. The database schema default remains zero for direct inserts. No migration after 007 is needed.
+- Operators set `DEFAULT_CHAT_RETENTION_DAYS` in the server environment before restarting. The default is 90. This affects newly created Google profiles only. Existing users keep their preferences. The database schema default remains zero for direct inserts. Retention itself requires no new migration.
 
 **API clients.** POST `{"retention_days":30}` to `/v1/privacy/retention-preview` with the authenticated account and origin headers. It returns `count`, `current_days` and `preview_id` without deleting chats. Display the impact and include the returned ID with `history_enabled`, `acknowledge` and `retention_days` in POST `/v1/privacy`. A shortening that removes chats requires a matching preview. On 409 refresh and ask again. GET `/v1/chats` includes `expires_at` or null for indefinite retention.
 
@@ -78,7 +97,7 @@ Default keeps the original account directory. Other workspaces use `.rag/account
 1. Install the API and CPU dependencies with `python -m pip install -e ".[api,local]"`. Follow the [local AI instructions](README.md#private-setup) for model setup.
 2. Follow [Supabase's Google sign-in guide](https://supabase.com/docs/guides/auth/social-sign-in/auth-google). Register the provider callback shown by Supabase in Google Cloud, typically `https://PROJECT.supabase.co/auth/v1/callback`. Keep the Google secret in the Supabase provider configuration.
 3. In Supabase Auth, allow the exact application callback, for example `https://localhost:8000/auth/callback`. Use a trusted HTTPS certificate for the application origin. See [PKCE flow](https://supabase.com/docs/guides/auth/sessions/pkce-flow).
-4. Review and run [001_accounts.sql](migrations/001_accounts.sql), [002_conversations.sql](migrations/002_conversations.sql), [003_usage.sql](migrations/003_usage.sql), [004_admin.sql](migrations/004_admin.sql), [005_privacy.sql](migrations/005_privacy.sql), [006_chat.sql](migrations/006_chat.sql) and [007_workspaces.sql](migrations/007_workspaces.sql) in the project SQL editor with a migration owner. The SQL creates the private docgems schema and a backend group role. Create a dedicated non-owner PostgreSQL login named docgems_app with a strong password using secure provisioning, then run `GRANT docgems_backend TO docgems_app;`. Keep this schema out of the exposed Data API schemas. The backend group has cross-account privileges within the schema, so only FastAPI may hold its credentials. It cannot edit or delete audit records. Keep credentials and session cookies out of logs.
+4. Review and run [001_accounts.sql](migrations/001_accounts.sql), [002_conversations.sql](migrations/002_conversations.sql), [003_usage.sql](migrations/003_usage.sql), [004_admin.sql](migrations/004_admin.sql), [005_privacy.sql](migrations/005_privacy.sql), [006_chat.sql](migrations/006_chat.sql), [007_workspaces.sql](migrations/007_workspaces.sql) and [008_account_deletion.sql](migrations/008_account_deletion.sql) in the project SQL editor with a migration owner. The SQL creates the private docgems schema and a backend group role. Create a dedicated non-owner PostgreSQL login named docgems_app with a strong password using secure provisioning, then run `GRANT docgems_backend TO docgems_app;`. Keep this schema out of the exposed Data API schemas. The backend group has cross-account privileges within the schema, so only FastAPI may hold its credentials. It cannot edit or delete audit records. Keep credentials and session cookies out of logs.
 5. Set the following values in your ignored .env. Use a direct or session-mode PostgreSQL connection and verify the server certificate with the Supabase CA. Use a URL-encoded password. Keep static RAG_API_KEY, RAG_TENANTS and RAG_USERS unset, and remove any AUTH_ENABLED=false setting.
 
 ```dotenv
@@ -243,9 +262,7 @@ Open **My profile → Privacy and security**. The notice describes which systems
 - **Devices** lists active DocGems sessions with approximate browser labels and sign-in times. Revoke another session or use Sign out for the current one. This does not sign out the Google account.
 - **Export** requires a session less than 15 minutes old and an export password of 12 to 256 characters. Use an AES-capable ZIP reader. The encrypted account.json contains profile settings, session metadata, usage, conversations, turns and the original filename map. Numbered archive entries contain original documents. ZIP sizes and entry counts remain visible. The password cannot be recovered. Budget temporary disk and browser space for the archive. The application server receives the password over HTTPS. Do not log request bodies.
 - **Delete all saved chats** removes chats and replies, including citations. It leaves documents, usage and sessions intact.
-- **Delete account** also requires a session less than 15 minutes old. Type DELETE ACCOUNT to confirm. The last active invited super admin must appoint another first. Wait for queries and indexing jobs to finish before exporting or deleting. Deletion removes the DocGems profile, sessions, usage, conversations, originals and account index directory. It does not erase Supabase Auth, Google identities, provider records, invitations, audit records, existing downloads or backups. A still-invited identity can sign in again with an empty profile. Remove invitations and bootstrap configuration separately when offboarding.
-
-The server temporarily renames the account folder, commits profile deletion and cascading database cleanup, then removes the detached folder. A failed move rolls back the transaction. If disk cleanup fails, the browser reports pending cleanup and the server logs the detached directory name. After failures or crashes, operators must reconcile any .deleting- directories against database state and backups before removal. No secure overwrite is guaranteed. Export encryption does not encrypt live files or database fields. Use encrypted volumes and backups for storage protection.
+- **Delete account** follows the [account deletion and retry policy](#account-deletion-in-v1172). Export encryption does not encrypt live files or database fields. Use encrypted volumes and backups for storage protection.
 
 The /v1/privacy endpoints require an active session and X-DocGems-Account matching that verified profile. POSTs also require the configured Origin and JSON. The database uses a transaction-local session digest for the restrictive profile deletion policy. Never expose the database login to clients.
 

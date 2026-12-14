@@ -137,6 +137,10 @@ class Privacy:
                 await run_in_threadpool(self.purge)
             except HTTPException:
                 logging.getLogger(__name__).warning("Chat retention sweep failed. Retrying next hour.")
+            try:
+                await run_in_threadpool(self.retry_deletions)
+            except HTTPException:
+                logging.getLogger(__name__).warning("Account cleanup unavailable. Retrying next hour.")
             await asyncio.sleep(3600)
 
     def enter(self, request, uid, epoch):
@@ -219,31 +223,65 @@ class Privacy:
             raise
 
     def erase(self, request, path):
-        pending = None
+        with self.scope(request, deletion=True, recent=True) as (db, uid, user):
+            if user["role"] == "super_admin":
+                others = db.execute("SELECT email FROM docgems.profiles WHERE id<>%s AND active "
+                                    "AND role='super_admin'", (uid,)).fetchall()
+                if not any(row["email"] in self.accounts.invited for row in others):
+                    raise HTTPException(409, "Assign another active super admin before deleting this account.")
+            if not self.accounts.delete_identity:
+                raise HTTPException(503, "Account deletion is unavailable. Contact the operator to enable Auth cleanup.")
+            db.execute("SELECT set_config('docgems.delete_session',%s,true)", (digest(token(request)),))
+            audit(db, uid, uid, "delete_account")
+            if not db.execute("DELETE FROM docgems.profiles WHERE id=%s RETURNING id", (uid,)).fetchone():
+                raise HTTPException(409, "Account deletion was not authorized.")
+            if not db.execute("SELECT 1 FROM docgems.account_deletions WHERE user_id=%s AND email_digest IS NOT NULL",
+                              (uid,)).fetchone():
+                raise HTTPException(503, "Account cleanup was not scheduled.")
+        # The trigger and cascades have committed. Never restore access after this point.
+        return {"cleanup_pending": not self.cleanup(uid)}
+
+    def cleanup(self, uid):
         try:
-            with self.scope(request, deletion=True, recent=True) as (db, uid, user):
-                if user["role"] == "super_admin":
-                    others = db.execute("SELECT email FROM docgems.profiles WHERE id<>%s AND active "
-                                        "AND role='super_admin'", (uid,)).fetchall()
-                    if not any(row["email"] in self.accounts.invited for row in others):
-                        raise HTTPException(409, "Assign another active super admin before deleting this account.")
-                db.execute("SELECT set_config('docgems.delete_session',%s,true)", (digest(token(request)),))
-                audit(db, uid, uid, "delete_account")
-                if not db.execute("DELETE FROM docgems.profiles WHERE id=%s RETURNING id", (uid,)).fetchone():
-                    raise HTTPException(409, "Account deletion was not authorized.")
-                if path.exists():
-                    pending = path.rename(path.with_name(".deleting-" + uuid4().hex))
-        except BaseException:
-            if pending:
-                pending.rename(path)
-            raise
-        if pending:
-            try:
-                shutil.rmtree(pending)
-            except OSError:
-                logging.getLogger(__name__).error("Manual removal needed for %s", pending.name)
-                return {"cleanup_pending": True}
-        return {"cleanup_pending": False}
+            with self.accounts.connection() as db:
+                job = db.execute("SELECT files_done,auth_done FROM docgems.account_deletions "
+                                 "WHERE user_id=%s AND email_digest IS NOT NULL FOR UPDATE", (uid,)).fetchone()
+                if not job:
+                    return True
+                files = job["files_done"]
+                auth = job["auth_done"]
+                if not files:
+                    path = self.root / str(uid)
+                    try:
+                        if path.resolve() == self.root.resolve() / str(uid):
+                            try:
+                                shutil.rmtree(path)
+                            except FileNotFoundError:
+                                pass
+                            try:
+                                path.lstat()
+                            except FileNotFoundError:
+                                files = True
+                    except (OSError, RuntimeError):
+                        pass
+                if not auth and self.accounts.delete_identity:
+                    auth = self.accounts.delete_identity(uid)
+                db.execute("UPDATE docgems.account_deletions SET attempts=attempts+1,files_done=%s,auth_done=%s,"
+                           "email_digest=CASE WHEN %s THEN NULL ELSE email_digest END WHERE user_id=%s",
+                           (files, auth, files and auth, uid))
+                if files and auth:
+                    return True
+        except HTTPException:
+            pass
+        logging.getLogger(__name__).warning("Account cleanup pending. Retrying next hour.")
+        return False
+
+    def retry_deletions(self):
+        with self.accounts.connection() as db:
+            jobs = db.execute("SELECT user_id FROM docgems.account_deletions "
+                              "WHERE email_digest IS NOT NULL ORDER BY requested_at").fetchall()
+        for job in jobs:
+            self.cleanup(job["user_id"])
 
     def register(self, root):
         app = self.app
@@ -253,7 +291,8 @@ class Privacy:
         def details(request: Request):
             with self.scope(request) as (db, uid, user):
                 expire(db, uid, user["retention_days"])
-                return dict(history_enabled=user["history_enabled"], retention_days=user["retention_days"],
+                return dict(deletion_enabled=bool(self.accounts.delete_identity),
+                            history_enabled=user["history_enabled"], retention_days=user["retention_days"],
                             acknowledged=user["privacy_version"] == POLICY, version=POLICY,
                             sessions=sessions(db, uid, token(request)))
 
