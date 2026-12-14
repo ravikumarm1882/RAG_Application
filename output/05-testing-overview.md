@@ -1,6 +1,6 @@
 # Testing overview
 
-The repository uses Python `unittest` discovery. The inspected revision has 148 test methods across 17 modules. Fifteen database tests are conditional. The full suite passed against a temporary PostgreSQL instance during preparation of this guide. A SQLite connection ResourceWarning was also emitted. Test counts describe scenarios, not measured statement coverage.
+The repository uses Python `unittest` discovery. The inspected revision has 153 test methods across 17 modules. Seventeen database tests are conditional. The full suite passed against a temporary PostgreSQL instance during preparation of this guide. A SQLite connection ResourceWarning was also emitted. Test counts describe scenarios, not measured statement coverage.
 
 ## Run locally
 
@@ -32,11 +32,11 @@ Remove-Item Env:DOCGEMS_TEST_DSN
 
 ## Test inventory by responsibility
 
-All files below are under `tests/`. Counts are test methods at commit `be8060f`. Start with the module closest to the change and run the full suite before release.
+All files below are under `tests/`. Counts are test methods in v1.17.1. Start with the module closest to the change and run the full suite before release.
 
 | Module | Tests | Representative checks |
 | --- | ---: | --- |
-| `test_accounts.py` | 23 | Google identity, PKCE, user isolation, administration, privacy, concurrent quotas and workspace chats |
+| `test_accounts.py` | 28 | Google identity, PKCE, user isolation, administration, privacy, retention, concurrent quotas and workspace chats |
 | `test_api.py` | 10 | Tenant access, invalid requests, admission limits, recovery and redacted failures |
 | `test_auth.py` | 6 | Browser credentials, login and authentication boundaries |
 | `test_library.py` | 15 | Uploads, extraction, file handling, previews, versions and analysis |

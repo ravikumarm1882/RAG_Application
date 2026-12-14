@@ -91,6 +91,7 @@ SUPABASE_URL=https://PROJECT.supabase.co
 SUPABASE_PUBLISHABLE_KEY=<project-publishable-key>
 DOCGEMS_INVITES=owner@example.org,reader@example.org
 PRIVACY_MODE=private
+DEFAULT_CHAT_RETENTION_DAYS=90
 ALLOW_EXTERNAL_AI=false
 ALLOW_CLOUD_FALLBACK=false
 ```
@@ -122,6 +123,8 @@ PostgreSQL enables row level security on all six application tables. The backend
 | `conversations` | UUID key, user, title, workspace, flags and update time. Owner policy uses `docgems.account`. A restrictive policy checks `docgems.workspace` when set. |
 | `turns` | Identity key and composite owner/conversation reference. Stores question, retrieve or ask action, JSON response, feedback and revision. Owner policy plus a visible, matching parent are required. |
 | `daily_usage` | Composite key of user and day. Owner-scoped select and insert, with updates limited to counters. |
+
+**Chat retention.** New Google profiles default to 90 inactive days. Set `DEFAULT_CHAT_RETENTION_DAYS=0` for indefinite retention. Existing rules remain active. Startup and hourly cleanup can permanently delete overdue chats across workspaces.
 
 **Transaction scope.** The Python handlers set account and workspace values with transaction-local `set_config`. Chat reads and writes include the workspace. Account-wide privacy operations can omit it to include all workspaces. These checks rely on server-set context rather than a browser-supplied SQL identity. Profile deletion cascades to sessions, chats and usage. Conversation deletion cascades to turns.
 
