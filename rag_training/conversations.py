@@ -44,10 +44,12 @@ def require_chat(row):
     return row
 
 
+EXPIRED = "user_id=%s AND updated_at < now() - %s * interval '1 day'"
+
+
 def expire(db, uid, days):
     if days:
-        db.execute("DELETE FROM docgems.conversations WHERE user_id=%s "
-                   "AND updated_at < now() - %s * interval '1 day'", (uid, days))
+        db.execute("DELETE FROM docgems.conversations WHERE " + EXPIRED, (uid, days))
 
 
 class Conversations:
@@ -104,7 +106,10 @@ class Conversations:
         def recent(request: Request, q: str = Query("", max_length=200)):
             with self.scope(request) as (db, uid):
                 return db.execute("""
-                    SELECT id,title,updated_at,pinned,archived FROM docgems.conversations c
+                    SELECT id,title,updated_at,pinned,archived,
+                           updated_at + nullif((SELECT retention_days FROM docgems.profiles
+                                                WHERE id=%s), 0) * interval '1 day' AS expires_at
+                    FROM docgems.conversations c
                     WHERE user_id=%s AND (%s = '' OR strpos(lower(title),lower(%s)) > 0 OR EXISTS (
                         SELECT 1 FROM docgems.turns t WHERE t.user_id=c.user_id AND t.conversation_id=c.id
                         AND strpos(lower(concat_ws(' ',question,revision,
@@ -112,7 +117,7 @@ class Conversations:
                             jsonb_path_query_array(response,'$.**.quote')::text,
                             jsonb_path_query_array(response,'$.**.file')::text)),lower(%s)) > 0
                     )) ORDER BY pinned DESC,updated_at DESC,id
-                """, (uid, q, q, q)).fetchall()
+                """, (uid, uid, q, q, q)).fetchall()
 
         @app.post("/v1/chats/{chat_id}/state")
         def state(request: Request, chat_id: UUID, change: ChatState):

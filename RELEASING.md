@@ -1,6 +1,8 @@
 # Releasing DocGems
 
-For each phase, complete implementation, update README, the roadmap, release notes and affected guides, then review the diff, migrations and test results. Report the scope and limitations to the project owner. Obtain explicit approval covering the commit, push, merge, release and next branch before publishing. Approval applies to one phase only.
+For each phase or privacy patch version, complete implementation, update README, the roadmap, release notes and affected guides, then review the diff, migrations and test results. Report the scope and limitations to the project owner. Obtain explicit approval covering the commit, push, merge, release and next branch before publishing. Approval applies to one phase only.
+
+For the [privacy sequence](ROADMAP.md#privacy-and-account-lifecycle-releases), prepare the changelog, account guide, README, roadmap, affected output guides and PDFs, and workflow changes before review. Use `python scripts/build_docs_pdf.py` to regenerate guides. Stop for approval before committing, pushing or merging. After approval mark the reviewed version released, verify both workflows and published notes, then create only the next scheduled branch from updated main.
 
 1. On the feature branch, update the application version and add a section at the top of CHANGELOG.md. Copy the previous heading format, including the em dash. Describe user-visible changes, setup steps and limitations. Review commit subjects for sensitive information.
 2. Run the tests and commit the reviewed files. Create an annotated vMAJOR.MINOR.PATCH tag on the release commit. Push the feature branch and the specific tag to origin. Run `python scripts/publish_releases.py` to preview the notes.

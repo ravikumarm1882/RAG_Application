@@ -57,7 +57,10 @@ class GoogleLogin:
         if not self.key or not dsn or not invited:
             raise ValueError("Configure SUPABASE_PUBLISHABLE_KEY, DATABASE_URL and DOCGEMS_INVITES.")
         admin = os.getenv("DOCGEMS_BOOTSTRAP_ID")
-        self.accounts = Accounts(dsn, invited, UUID(admin) if admin else None)
+        days = os.getenv("DEFAULT_CHAT_RETENTION_DAYS", "90").strip()
+        if not days.isdecimal() or not 0 <= int(days) <= 3650:
+            raise ValueError("DEFAULT_CHAT_RETENTION_DAYS must be an integer from 0 to 3650.")
+        self.accounts = Accounts(dsn, invited, UUID(admin) if admin else None, int(days))
 
     def client(self, storage):
         return SyncGoTrueClient(url=self.url + "/auth/v1", headers={"apikey": self.key},

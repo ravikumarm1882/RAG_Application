@@ -403,9 +403,18 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <label><input id="acknowledged" type="checkbox"> I have read this notice</label>
 <label><input id="saveHistory" type="checkbox"> Save new chat questions, replies and source excerpts</label>
 <p class="hint">Turn saving off to keep new messages on this page only. Existing chats stay available. Removing a file leaves earlier citations in saved chats.</p>
-<label>Delete saved chats after this many inactive days
-<input id="keepDays" type="number" min="0" max="3650" required></label>
-<p class="hint">Use 0 to keep chats until you delete them. Shortening retention can delete older conversations immediately.</p>
+<label>Saved chat retention
+<select id="retentionPreset">
+<option value="0">Keep until I delete them</option>
+<option value="7">7 days</option><option value="30">30 days</option>
+<option value="90">90 days</option><option value="180">180 days</option>
+<option value="365">1 year (365 days)</option><option value="custom">Custom</option>
+</select></label>
+<label id="customRetention" hidden>Inactive days (1 to 3650)
+<input id="keepDays" type="number" min="1" max="3650" step="1" disabled required></label>
+<p class="hint">Time starts at the last saved message. This applies to all workspaces, including pinned and archived chats. Turning off saving does not pause deletion.</p>
+<button class="link" id="previewRetention" type="button">Preview deletion count</button>
+<p class="hint" id="retentionImpact" role="status"></p>
 <button class="btn primary" type="submit">Save preferences</button>
 </form>
 <h3>Signed-in devices</h3>
@@ -517,11 +526,12 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <button id="newChat" type="button">+ New chat</button>
 <input id="findChats" type="search" maxlength="200" aria-label="Search saved chats" placeholder="Search saved chats">
 <select id="chatFilter" aria-label="Show conversations"><option value="active">Active chats</option><option value="archived">Archived chats</option></select>
+<p class="hint" id="expiryWarning" role="status" hidden></p>
 <div id="chatList"></div>
 <div id="historyActions" hidden><button id="pinChat">Pin</button><button id="archiveChat">Archive</button>
 <button id="markdownChat">Markdown</button><button id="pdfChat">Print / PDF</button>
 <button id="renameChat">Rename</button><button id="deleteChat">Delete</button></div>
-<p class="hint" id="historyNote">Questions, replies and cited excerpts are saved in PostgreSQL until you delete the chat, even if you remove a file.</p>
+<p class="hint" id="historyNote">Questions, replies and cited excerpts are saved according to your retention settings, even if you remove a file.</p>
 </aside>
 <div id="chatMain">
 <div id="chatScope" hidden><span id="scopeNames"></span> <button class="link" id="allFiles">Use all documents</button></div>
@@ -713,11 +723,32 @@ if(mode==='supabase'){
     catch(error){status.textContent=error.message;status.scrollIntoView({block:'nearest'})}
     finally{privacyBusy=false;center.removeAttribute('aria-busy')}
   }
+  const preset=byId('retentionPreset'),custom=byId('keepDays'),impact=byId('retentionImpact');
+  function syncRetention(){
+    custom.disabled=byId('customRetention').hidden=preset.value!=='custom';
+    impact.textContent='';
+  }
+  preset.onchange=syncRetention;
+  custom.oninput=()=>{impact.textContent=''};
+  function selectedDays(){return Number(custom.disabled?preset.value:custom.value)}
+  async function previewRetention(days){
+    const preview=await privacyRequest('/retention-preview',{retention_days:days});
+    if(preview.current_days!==retention)throw Error('Settings changed. Reopen Privacy and security.');
+    if(days!==selectedDays())throw Error('Selection changed. Preview again.');
+    impact.textContent=days?preview.count+(preview.count===1?' saved chat':' saved chats')+' across all workspaces would be deleted now.':
+      'No automatic deletion. Saved chats will be kept until you delete them.';
+    return preview.preview_id;
+  }
+  byId('previewRetention').onclick=()=>{
+    if(custom.disabled||custom.reportValidity())privacyAction(async()=>{await previewRetention(selectedDays())});
+  };
   async function loadPrivacy(){
     const data=await privacyRequest();
     byId('preferences').inert=false;
     retention=data.retention_days;
-    byId('keepDays').value=retention;
+    preset.value=Array.from(preset.options).some(o=>o.value===String(retention))?String(retention):'custom';
+    custom.value=retention||90;
+    syncRetention();
     byId('acknowledged').checked=data.acknowledged;
     byId('saveHistory').checked=data.history_enabled;
     const devices=byId('devices');
@@ -742,11 +773,15 @@ if(mode==='supabase'){
   byId('reloadDevices').onclick=()=>privacyAction(loadPrivacy);
   byId('preferences').onsubmit=e=>{
     e.preventDefault();
-    const days=Number(byId('keepDays').value);
-    if(days&&(!retention||days<retention)&&!confirm('Delete chats inactive for more than '+days+' days now and apply this rule going forward?'))return;
+    const days=selectedDays();
     privacyAction(async()=>{
       const enabled=byId('saveHistory').checked;
-      await privacyRequest('',{acknowledge:byId('acknowledged').checked,history_enabled:enabled,retention_days:days});
+      const change={acknowledge:byId('acknowledged').checked,history_enabled:enabled,retention_days:days};
+      change.preview_id=await previewRetention(days);
+      if(days&&(!retention||days<retention)&&
+         !confirm(impact.textContent+' Apply a '+days+'-day inactivity limit? Deletion is permanent.'))return;
+      await privacyRequest('',change);
+      impact.textContent='';
       retention=days;
       setHistoryMode(enabled);
       if(!panel.hidden)byId('close').click();
@@ -769,7 +804,7 @@ if(mode==='supabase'){
     if(prompt('This permanently removes all saved chats. Type DELETE CHATS to confirm.')!=='DELETE CHATS')return;
     privacyAction(async()=>{
       const result=await privacyRequest('/chats/clear',{confirmation:'DELETE CHATS'});
-      byId('close').click();byId('chatList').replaceChildren();byId('currentTitle').textContent='';
+      byId('close').click();byId('expiryWarning').hidden=true;byId('chatList').replaceChildren();byId('currentTitle').textContent='';
       return 'Saved chats deleted: '+result.removed;
     });
   };
@@ -1189,11 +1224,21 @@ async function loadChats(restore=true,selected=null,mutation=null){
     const all=await historyRequest('?q='+encodeURIComponent(findChats.value.trim()));
     const chats=all.filter(c=>c.archived===(chatFilter.value==='archived'));
     if(version!==historyVersion)return;
+    const soon=chat=>chat.expires_at&&Date.parse(chat.expires_at)-Date.now()<=7*86400000;
+    const count=all.filter(soon).length,warning=byId('expiryWarning');
+    warning.hidden=!count;
+    warning.textContent=count+(count===1?' matching chat is':' matching chats are')+' due for deletion within 7 days. Includes archived chats. Review Privacy and security.';
     chatList.replaceChildren();
     if(!chats.length)append(chatList,'p','No matching chats.');
     for(const chat of chats){
       const button=append(chatList,'button',(chat.pinned?'★ ':'')+chat.title);
       button.title=chat.title;
+      if(chat.expires_at){
+        const date=new Date(chat.expires_at);
+        const label=(soon(chat)?'Due soon · ':'')+'Deletes after '+date.toLocaleDateString();
+        append(button,'small',label).style.display='block';
+        button.title+=' · '+date.toLocaleString();
+      }
       button.dataset.id=chat.id;
       button.onclick=()=>loadChats(true,chat.id);
     }

@@ -21,10 +21,11 @@ def audit(db, actor, target, action, allowed=True):
 
 
 class Accounts:
-    def __init__(self, dsn, invited, bootstrap):
+    def __init__(self, dsn, invited, bootstrap, retention_default=90):
         self.dsn = dsn
         self.invited = invited
         self.bootstrap = bootstrap
+        self.retention_default = retention_default
 
     @contextmanager
     def connection(self):
@@ -40,8 +41,8 @@ class Accounts:
             raise HTTPException(403, "Invitation required.")
         token = secrets.token_urlsafe(32)
         with self.connection() as db:
-            db.execute("INSERT INTO docgems.profiles(id,email,display_name) VALUES (%s,%s,%s) "
-                       "ON CONFLICT (id) DO NOTHING", (uid, email, email.split("@")[0][:80]))
+            db.execute("INSERT INTO docgems.profiles(id,email,display_name,retention_days) VALUES (%s,%s,%s,%s) "
+                       "ON CONFLICT (id) DO NOTHING", (uid, email, email.split("@")[0][:80], self.retention_default))
             user = db.execute("SELECT active,role FROM docgems.profiles WHERE id=%s FOR UPDATE",
                               (uid,)).fetchone()
             audit(db, uid, uid, "login", user["active"])

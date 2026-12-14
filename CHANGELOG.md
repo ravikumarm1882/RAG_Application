@@ -2,6 +2,17 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.17.1 — Chat retention and privacy preferences
+
+- Choose 7, 30, 90, 180 or 365 inactive days, set a custom period from 1 to 3650 days, or keep saved chats until manual deletion. Turning off new chat saving is a separate control.
+- Preview the number of chats that a rule would immediately remove across all workspaces. Shorter limits prompt for confirmation. A changed deletion set requires another preview.
+- See the expiry date in saved chat lists and an in-app warning within seven days of expiry. Pinned and archived chats follow the same rule. No email notifications are sent.
+- Run a background sweep when the API starts and then hourly. Existing retention rules still apply during chat and privacy access.
+
+**Upgrade from v1.17.0**
+
+No SQL migration or reindex is needed. Existing profiles retain their settings, including indefinite retention. New Google profiles default to 90 inactive days. Set `DEFAULT_CHAT_RETENTION_DAYS=0` before rollout to keep indefinite retention for new accounts. Reinstall with existing extras and restart one API worker. Review active rules before restarting because overdue chats may be removed immediately. See the [retention guide](https://github.com/ravikumarm1882/RAG_Application/blob/v1.17.1/ACCOUNTS.md#chat-retention-in-v1171).
+
 ## v1.17.0 — Document intelligence
 
 - See automatic local summaries in the library. Select up to six documents for cited summaries, comparisons, structured facts, FAQs, practice quizzes, flashcards and translation. Longer documents use labeled samples.

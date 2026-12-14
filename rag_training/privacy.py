@@ -1,5 +1,6 @@
 """Authenticated self-service controls for the single-worker DocGems server."""
 import asyncio
+import hashlib
 import json
 import logging
 import shutil
@@ -17,7 +18,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .accounts import audit, digest
 from .auth import COOKIE
-from .conversations import expire
+from .conversations import EXPIRED, expire
 from .google_login import token
 from .library import sources
 from .workspaces import collection, directory as workspace_dir
@@ -26,11 +27,27 @@ from .catalog import labels, versions
 POLICY = "1.12"
 
 
-class Preferences(BaseModel):
+class RetentionRule(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    history_enabled: bool
     retention_days: int = Field(ge=0, le=3650)
+
+
+class Preferences(RetentionRule):
+    history_enabled: bool
     acknowledge: bool
+    preview_id: str | None = Field(default=None, pattern="^[a-f0-9]{64}$")
+
+
+def retention_preview(db, uid, current, days):
+    # Bind confirmation to the exact account, policy and set of affected chats.
+    signature = hashlib.sha256(f"{uid}:{current}:{days}".encode())
+    count = 0
+    if days:
+        for row in db.execute("SELECT id FROM docgems.conversations WHERE " + EXPIRED +
+                              " ORDER BY id", (uid, days)):
+            signature.update(row["id"].bytes)
+            count += 1
+    return {"count": count, "preview_id": signature.hexdigest(), "current_days": current}
 
 
 class Confirm(BaseModel):
@@ -99,22 +116,28 @@ class Privacy:
         # Re-read each policy under lock so withdrawing a retention rule takes effect.
         with self.accounts.connection() as db:
             owners = db.execute("SELECT id FROM docgems.profiles WHERE retention_days>0").fetchall()
+        failures = 0
         for owner in owners:
             uid = owner["id"]
-            with self.accounts.connection() as db:
-                row = db.execute("SELECT retention_days FROM docgems.profiles WHERE id=%s FOR UPDATE",
-                                 (uid,)).fetchone()
-                if row and row["retention_days"]:
-                    db.execute("SELECT set_config('docgems.account',%s,true)", (str(uid),))
-                    expire(db, uid, row["retention_days"])
+            try:
+                with self.accounts.connection() as db:
+                    row = db.execute("SELECT retention_days FROM docgems.profiles WHERE id=%s FOR UPDATE",
+                                     (uid,)).fetchone()
+                    if row and row["retention_days"]:
+                        db.execute("SELECT set_config('docgems.account',%s,true)", (str(uid),))
+                        expire(db, uid, row["retention_days"])
+            except HTTPException:
+                failures += 1
+        if failures:
+            logging.getLogger(__name__).warning("Chat cleanup failed for %d accounts. Retrying next hour.", failures)
 
     async def schedule(self):
         while True:
-            await asyncio.sleep(3600)
             try:
                 await run_in_threadpool(self.purge)
             except HTTPException:
                 logging.getLogger(__name__).warning("Chat retention sweep failed. Retrying next hour.")
+            await asyncio.sleep(3600)
 
     def enter(self, request, uid, epoch):
         if uid in self.busy or epoch < self.removed.get(uid, 0):
@@ -234,9 +257,20 @@ class Privacy:
                             acknowledged=user["privacy_version"] == POLICY, version=POLICY,
                             sessions=sessions(db, uid, token(request)))
 
+        @app.post("/v1/privacy/retention-preview")
+        def preview(request: Request, change: RetentionRule):
+            with self.scope(request) as (db, uid, user):
+                return retention_preview(db, uid, user["retention_days"], change.retention_days)
+
         @app.post("/v1/privacy")
         def preferences(request: Request, change: Preferences):
             with self.scope(request) as (db, uid, user):
+                current = user["retention_days"]
+                days = change.retention_days
+                if change.preview_id or (days and (not current or days < current)):
+                    impact = retention_preview(db, uid, current, days)
+                    if (impact["count"] or change.preview_id) and change.preview_id != impact["preview_id"]:
+                        raise HTTPException(409, "Preview the affected chats again before saving.")
                 db.execute("UPDATE docgems.profiles SET history_enabled=%s,retention_days=%s,"
                            "privacy_version=%s,privacy_accepted_at=CASE WHEN %s THEN now() END WHERE id=%s",
                            (change.history_enabled, change.retention_days, POLICY if change.acknowledge else None,

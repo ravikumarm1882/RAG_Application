@@ -16,7 +16,11 @@ The launcher uses the project virtual environment, local Ollama and HTTPS on the
 
 If startup fails, check the message and `.rag/launcher.log`. This launcher is for local Windows use. For manual startup see the [account guide](ACCOUNTS.md).
 
-## Google accounts, workspaces and chat (v1.17)
+## Google accounts, workspaces and chat (v1.17.1)
+
+**Upgrading from v1.17.0.** Reinstall the current package extras and restart the API. No database migration or index rebuild is needed. Check existing retention rules before restart because overdue chats are eligible for startup cleanup. New Google profiles default to 90 inactive days. Existing settings are preserved. Set `DEFAULT_CHAT_RETENTION_DAYS=0` for indefinite retention on new profiles.
+
+Open **My profile → Privacy and security** to choose a preset, preview how many saved chats would be deleted across all workspaces and confirm a shorter period. The chat list shows expiry dates and seven-day reminders. See [chat retention](ACCOUNTS.md#chat-retention-in-v1171).
 
 Follow the [Google and PostgreSQL setup guide](ACCOUNTS.md) to enable invitation-only Google sign-in, profile editing and administrative APIs. Existing development, API key and password configurations remain available. After Google sign-in, select **Upload Your First Doc** or **Manage my documents**. Each private workspace has a separate document folder, Qdrant index, chat history and background job. You can delete the last personal file. Chat becomes available again after the next successful upload.
 

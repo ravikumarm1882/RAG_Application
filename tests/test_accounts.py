@@ -41,8 +41,49 @@ def client(config):
 
 
 class GoogleTests(unittest.TestCase):
+    def test_retention_configuration(self):
+        for value in ("-1", "3651", "7.5", ""):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                client(dict(ENV, DEFAULT_CHAT_RETENTION_DAYS=value))
+        with patch.dict(os.environ, dict(ENV, DEFAULT_CHAT_RETENTION_DAYS="0"), clear=True):
+            self.assertEqual(GoogleLogin().accounts.retention_default, 0)
+
+    def test_sweep_continues_after_account_failure(self):
+        from unittest.mock import MagicMock
+        from rag_training.privacy import Privacy
+        accounts = MagicMock()
+        db = accounts.connection.return_value.__enter__.return_value
+        first, second = uuid4(), uuid4()
+        db.execute.return_value.fetchall.return_value = [{"id": first}, {"id": second}]
+        db.execute.return_value.fetchone.return_value = {"retention_days": 7}
+        with patch("rag_training.privacy.expire", side_effect=[HTTPException(503), None]) as expire:
+            with self.assertLogs("rag_training.privacy", level="WARNING"):
+                Privacy(accounts, {}, None).purge()
+            expire.assert_called_with(db, second, 7)
+
+    def test_schedule_runs_immediately_and_retries(self):
+        import asyncio
+        from rag_training.privacy import Privacy
+        service = Privacy(None, {}, None)
+        events = []
+
+        async def tick(seconds):
+            events.append(seconds)
+            if len(events) == 4:
+                raise asyncio.CancelledError
+
+        def purge():
+            events.append("sweep")
+            if len(events) == 1:
+                raise HTTPException(503)
+
+        with patch.object(service, "purge", purge), patch("rag_training.privacy.asyncio.sleep", tick):
+            with self.assertLogs("rag_training.privacy", level="WARNING"), self.assertRaises(asyncio.CancelledError):
+                asyncio.run(service.schedule())
+        self.assertEqual(events, ["sweep", 3600, "sweep", 3600])
+
     def test_pkce_and_callback(self):
-        with client(ENV) as c:
+        with patch("rag_training.privacy.Privacy.purge"), client(ENV) as c:
             self.assertIn('data-mode="supabase"', c.get("/").text)
             result = c.get("/auth/google")
             self.assertIn("code_challenge_method=s256", result.headers["location"].lower())
@@ -388,7 +429,10 @@ class DatabaseTests(unittest.TestCase):
                 self.db.execute("UPDATE docgems.conversations SET updated_at=now()-interval '8 days' WHERE id=%s",
                                 (chat,))
                 change = {"acknowledge": True, "retention_days": 7, "history_enabled": False}
-                self.assertEqual(user.post(base, json=change).status_code, 200)
+                preview = user.post(base+"/retention-preview", json={"retention_days": 7}).json()
+                self.assertEqual(preview["count"], 1)
+                self.assertEqual(user.post(base, json=change).status_code, 409)
+                self.assertEqual(user.post(base, json=dict(change, preview_id=preview["preview_id"])).status_code, 200)
                 self.assertTrue(user.get(base).json()["acknowledged"])
                 self.assertIsNone(user.post(send, json={"question": "Temporary", "action": "ask"}).json()["chat_id"])
                 self.assertEqual(user.get("/v1/chats").json(), [])
@@ -437,6 +481,53 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(db.execute("DELETE FROM docgems.profiles WHERE id=%s", (self.member,)).rowcount, 0)
             db.execute("SELECT set_config('docgems.delete_session',%s,true)", (digest(first.cookies[COOKIE]),))
             self.assertEqual(db.execute("DELETE FROM docgems.profiles WHERE id=%s", (self.other,)).rowcount, 0)
+
+    def test_retention_defaults_and_expiry(self):
+        user = self.login(self.member)
+        user.headers.update({**POST, "X-DocGems-Account": str(self.member)})
+        self.assertEqual(user.get("/v1/privacy").json()["retention_days"], 90)
+        self.config["DEFAULT_CHAT_RETENTION_DAYS"] = "17"
+        self.login(self.member)
+        self.assertEqual(user.get("/v1/privacy").json()["retention_days"], 90)
+        other = self.login(self.other)
+        other.headers.update({**POST, "X-DocGems-Account": str(self.other)})
+        self.assertEqual(other.get("/v1/privacy").json()["retention_days"], 17)
+        self.db.execute("INSERT INTO docgems.conversations(id,user_id,title) VALUES (%s,%s,'sample')",
+                        (uuid4(), self.other))
+        from datetime import datetime
+        row = other.get("/v1/chats").json()[0]
+        elapsed = datetime.fromisoformat(row["expires_at"]) - datetime.fromisoformat(row["updated_at"])
+        self.assertEqual(elapsed.days, 17)
+        change = dict(acknowledge=True, history_enabled=False, retention_days=0)
+        self.assertEqual(other.post("/v1/privacy", json=change).status_code, 200)
+        self.assertIsNone(other.get("/v1/chats").json()[0]["expires_at"])
+
+    def test_retention_preview_all_workspaces(self):
+        user = self.login(self.member)
+        self.login(self.other)
+        user.headers.update({**POST, "X-DocGems-Account": str(self.member)})
+        url = "/v1/privacy/retention-preview"
+        for owner, workspace in [(self.member, "default"), (self.member, str(uuid4())), (self.other, "default")]:
+            self.db.execute("INSERT INTO docgems.conversations(id,user_id,title,workspace,updated_at,pinned,archived) "
+                            "VALUES (%s,%s,'old',%s,now()-interval '20 days',true,true)", (uuid4(), owner, workspace))
+        self.assertEqual(user.post(url, json={"retention_days": 3651}).status_code, 422)
+        self.assertEqual(user.post(url, json={"retention_days": 0}).json()["count"], 0)
+        preview = user.post(url, json={"retention_days": 7}).json()
+        self.assertEqual(preview["count"], 2)
+        self.assertEqual(len(user.get("/v1/chats").json()), 1)
+        change = dict(retention_days=7, history_enabled=True, acknowledge=False, preview_id=preview["preview_id"])
+        # A replacement chat must invalidate confirmation even when the count is unchanged.
+        self.db.execute("UPDATE docgems.conversations SET id=%s WHERE user_id=%s AND workspace='default'",
+                        (uuid4(), self.member))
+        self.assertEqual(user.post("/v1/privacy", json=change).status_code, 409)
+        self.db.execute("UPDATE docgems.conversations SET updated_at=now() WHERE user_id=%s AND workspace='default'",
+                        (self.member,))
+        self.assertEqual(user.post("/v1/privacy", json=change).status_code, 409)
+        self.assertEqual(user.get("/v1/privacy").json()["retention_days"], 90)
+        change["preview_id"] = user.post(url, json={"retention_days": 7}).json()["preview_id"]
+        self.assertEqual(user.post("/v1/privacy", json=change).status_code, 200)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM docgems.conversations WHERE user_id IN (%s,%s)",
+                                         (self.member, self.other)).fetchone()[0], 2)
 
     def test_retention_sweep(self):
         from rag_training.accounts import Accounts

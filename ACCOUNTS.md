@@ -2,6 +2,17 @@
 
 Use a dedicated Supabase project with Google as the only enabled identity provider. The application creates a profile only for an invited, verified Google identity. Supabase may create its own Auth record before the application checks the invitation list. Limit Google OAuth test users or use a Supabase before-user-created hook if registration must also be restricted upstream.
 
+## Chat retention in v1.17.1
+
+In **My profile → Privacy and security**, choose how long to keep saved chats. Select **Preview deletion count** to see the impact across all workspaces before saving. A shorter period can permanently remove entire conversations and replies immediately. The count includes pinned and archived chats. Turning off new chat saving leaves existing expiry rules in force.
+
+- Presets cover 7, 30, 90, 180 and 365 days. Custom accepts 1 to 3650. Keeping chats until manual deletion stores zero.
+- Expiry is based on the last saved message. The chat list displays the local date and flags chats within seven days of their deadline, including archived matches in the warning count. This is an in-app notice on list refresh. There is no delivery guarantee or email notification.
+- The API starts a background cleanup when it starts and repeats it hourly. Chat and privacy access also enforce expiry. Documents, backups and exported files are outside chat retention.
+- Operators set `DEFAULT_CHAT_RETENTION_DAYS` in the server environment before restarting. The default is 90. This affects newly created Google profiles only. Existing users keep their preferences. The database schema default remains zero for direct inserts. No migration after 007 is needed.
+
+**API clients.** POST `{"retention_days":30}` to `/v1/privacy/retention-preview` with the authenticated account and origin headers. It returns `count`, `current_days` and `preview_id` without deleting chats. Display the impact and include the returned ID with `history_enabled`, `acknowledge` and `retention_days` in POST `/v1/privacy`. A shortening that removes chats requires a matching preview. On 409 refresh and ask again. GET `/v1/chats` includes `expires_at` or null for indefinite retention.
+
 ## Document intelligence in v1.17.0
 
 Use **Manage my documents → Analyze → Document intelligence**. The current workspace determines which files are available. The [tool guide](README.md#document-intelligence) covers supported formats, sample sizes, privacy and optional local vision setup. Reinstall the existing extras and restart when upgrading from v1.16. No new database migration is required.
@@ -228,7 +239,7 @@ For the v1.11 upgrade run [005_privacy.sql](migrations/005_privacy.sql) as migra
 
 Open **My profile → Privacy and security**. The notice describes which systems process your data. You can record or withdraw acknowledgement of the current version and separately choose whether to save new messages. Saving is on by default. Disabling it keeps earlier chats and prevents new chat turns from being written to PostgreSQL. Usage counters and configured AI processing still apply.
 
-- **Retention** applies to entire chats based on their last saved message. Zero keeps chats until deletion. Values from 1 to 3650 days take effect immediately, during chat and privacy access, and hourly while the server runs. Changing a title does not extend retention. Document files have no automatic expiry.
+- **Retention** applies to entire chats based on their last saved message. Zero keeps chats until deletion. Values from 1 to 3650 days take effect immediately, at startup, during chat and privacy access, and hourly while the server runs. Changing a title does not extend retention. Document files have no automatic expiry.
 - **Devices** lists active DocGems sessions with approximate browser labels and sign-in times. Revoke another session or use Sign out for the current one. This does not sign out the Google account.
 - **Export** requires a session less than 15 minutes old and an export password of 12 to 256 characters. Use an AES-capable ZIP reader. The encrypted account.json contains profile settings, session metadata, usage, conversations, turns and the original filename map. Numbered archive entries contain original documents. ZIP sizes and entry counts remain visible. The password cannot be recovered. Budget temporary disk and browser space for the archive. The application server receives the password over HTTPS. Do not log request bodies.
 - **Delete all saved chats** removes chats and replies, including citations. It leaves documents, usage and sessions intact.
