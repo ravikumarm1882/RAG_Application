@@ -75,13 +75,22 @@ class LocalModels:
         """Reference-free sentence selection for the offline baseline only."""
         if passages and all(p.get("_chain") for p in passages):
             # Preserve every bridge in short linked records, quoting the raw Markdown.
+            from .graph import visible_text
+            from .grounding import terms
+
             claims = []
+            missing = terms(question)
             for p in passages:
                 lines = [line.strip() for line in p["text"].splitlines()
                          if line.strip() and not line.lstrip().startswith("#")]
+                if p.get("_bridge"):
+                    lines = [line for line in lines if p["_bridge"] in line]
+                else:
+                    lines = [line for line in lines if missing & terms(visible_text(line))]
                 if len(lines) != 1:
                     return {"claims": []}
                 quote = lines[0]
+                missing -= terms(visible_text(quote))
                 claims.append({"text": quote, "evidence": [{"id": p["id"], "quote": quote}]})
             return {"claims": claims}
         query = self.embed(question)

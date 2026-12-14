@@ -1,0 +1,4 @@
+{"question":"North shipments","file":"north.md","lines":[2],"also":[{"file":"dispatch.md","lines":[2]}],"reference":"Standard shipments arrive in three days."}
+{"question":"North invoices","file":"north.md","lines":[2],"also":[{"file":"dispatch.md","lines":[3]}],"reference":"Invoices are sent by email."}
+{"question":"Paid leave for contractors?","file":"staff.md","lines":[],"reference":""}
+{"question":"Staff refund","file":"staff.md","lines":[],"reference":""}

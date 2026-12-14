@@ -11,11 +11,28 @@ Review each phase after its tests pass. Keep the default CLI behavior stable whi
 7. **Reliability (v0.7.0).** Add privacy-aware tracing, bounded retries, deadlines and circuit breakers. Test simulated failures.
 8. **Corrective retrieval (v0.8.0).** Decompose complex queries and retry weak evidence within a fixed budget. Evaluate abstention.
 9. **Service layer (v0.9.0).** Add an API, concurrency controls and access checks. Test isolation and load.
-10. **Graph and agent experiments (v1.0.0, reviewed in Phase 15).** Compare bounded multi-hop retrieval with the simpler baseline on linked documents.
+10. **Graph and agent experiments (v1.0.0, reviewed in Phase 15).** Use automatic traversal for a single unambiguous path. Keep the planner opt-in. See the [review and evidence](EVALUATION.md#graph-and-agent-review).
 
 ## DocGems application
 
 [Release history](CHANGELOG.md) covers the product features delivered through v1.17.0.
+
+| Release | Delivered capability |
+| --- | --- |
+| v1.0.0 | Linked-document retrieval with graph and agent options |
+| v1.1.0 | Evaluation reports for ranking, grounding, robustness and cost |
+| v1.2.0 | Evaluation dashboard, historical comparisons and CI regression checks |
+| v1.3.0 | Authenticated document search in the browser |
+| v1.4.0 | Browser sessions over HTTPS and loopback development access |
+| v1.5.0 / v1.5.1 | Chat, uploads, background indexing, DocGems branding and PDF page citations |
+| v1.6.0 | Private local embeddings and Ollama generation by default |
+| v1.7.0 | Google sign-in, invitations and account roles |
+| v1.8.0 | Per-account document libraries and indexes |
+| v1.9.0 | Private chat history |
+| v1.10.0 | Per-user quotas and usage reporting |
+| v1.11.0 | Admin portal and account controls |
+| v1.12.0 | Session management, retention, encrypted export and account deletion |
+| v1.13.0 | Organization, previews, OCR, version restoration and file-scoped chat |
 
 14. **Advanced chat (v1.14.0).** Branch, edit and regenerate saved messages, search and organize chats, suggest follow-ups, stop requests, export transcripts and collect feedback. See the [upgrade guide](ACCOUNTS.md#advanced-chat-in-v1140).
 15. **RAG intelligence and accuracy (v1.15.0).** Added automatic link traversal, evidence checks, confidence labels, precise citation locations and new labeled evaluations. See the [graph and agent review](EVALUATION.md#graph-and-agent-review).

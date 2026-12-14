@@ -10,7 +10,7 @@ from .chunking import CHUNK_SIZE, chunk_document
 from .corrective import correct
 from .grounding import (conflicting_amounts, fit_context, grounded_claim, intact_quote,
                         quantities_supported, relevant)
-from .graph import PassageGraph, run_agent, named_seed
+from .graph import PassageGraph, run_agent, named_seed, visible_text
 from .providers import (
     EMBEDDING_MODEL, gemini_embed, groq_assess, groq_generate, groq_plan, groq_rewrite, groq_verify,
 )
@@ -370,7 +370,7 @@ class RAGPipeline:
             passages = fitted
         if not passages:
             return []
-        if self.strategy == "auto" and not relevant(question, " ".join(p["text"] for p in passages)):
+        if self.strategy == "auto" and not relevant(question, " ".join(visible_text(p["text"]) for p in passages)):
             event("abstain", reason="question_coverage")
             return []
         with stage("generation"):
@@ -381,9 +381,11 @@ class RAGPipeline:
             output = self.generator(prompt, [passage.copy() for passage in passages])
         claims = validate_claims(output, passages)
         if self.strategy == "auto":
-            sources = {p["id"]: p["text"] for p in passages}
+            sources = {p["id"]: visible_text(p["text"]) for p in passages}
             claims = [c for c in claims if grounded_claim(c) and all(
-                intact_quote(ref["quote"], sources[ref["id"]]) for ref in c["citations"])]
+                visible_text(ref["quote"]).strip() and
+                intact_quote(visible_text(ref["quote"]), sources[ref["id"]])
+                for ref in c["citations"])]
         elif self.verify != "quotes":
             claims = [c for c in claims if quantities_supported(c)]
         if claims and self.verify == "semantic":
@@ -395,10 +397,13 @@ class RAGPipeline:
             if citations and conflicting_amounts(citations, passages):
                 event("abstain", reason="conflicting_amounts")
                 return []
-            if chain and {c["id"] for c in citations} != {p["id"] for p in passages}:
+            if chain and any(not any(
+                ref["id"] == p["id"] and p.get("_bridge", "") in ref["quote"]
+                for ref in citations
+            ) for p in passages):
                 event("abstain", reason="incomplete_chain")
                 return []
-            if not relevant(question, " ".join(c["quote"] for c in citations)):
+            if not relevant(question, " ".join(visible_text(c["quote"]) for c in citations)):
                 event("abstain", reason="citation_coverage")
                 return []
         raw = output.get("claims") if isinstance(output, dict) else None

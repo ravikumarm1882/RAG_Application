@@ -6,7 +6,8 @@ from unittest.mock import Mock, patch
 
 from rag_training import RAGPipeline
 from rag_training.evaluation import evaluate, load_cases
-from rag_training.graph import PassageGraph
+from rag_training.graph import PassageGraph, visible_text
+from rag_training.local_eval import LocalModels
 
 
 FIXTURE = Path(__file__).resolve().parents[1] / "datasets" / "linked"
@@ -61,6 +62,40 @@ class GraphTests(unittest.TestCase):
         self.assertEqual(self.rag.answer_passages("Atlas incident SLA", passages), [])
         self.rag.generator.return_value = {"claims": claims}
         self.assertEqual(len(self.rag.answer_passages("Atlas incident SLA", passages)), 3)
+
+    def test_auto_requires_evidence_for_requested_group(self):
+        self.rag.strategy = "auto"
+        passage = dict(id="S1", file="policy.md", text="Paid leave is ten days.", start=1, end=1)
+        self.assertEqual(self.rag.answer_passages("Paid leave for contractors?", [passage]), [])
+        self.rag.generator.assert_not_called()
+        passage["text"] += " Contractors have separate terms."
+        self.rag.generator.return_value = {"claims": [dict(text="Paid leave is ten days.",
+            evidence=[dict(id="S1", quote="Paid leave is ten days.")])]}
+        self.assertEqual(self.rag.answer_passages("Paid leave for contractors?", [passage]), [])
+
+    def test_auto_ignores_hidden_destinations(self):
+        self.rag.strategy = "auto"
+        for link in ("[Benefits](refund.md)", "[[Refund|Benefits]]"):
+            passage = dict(id="S1", file="staff.md", text="Staff " + link, start=1, end=1)
+            self.assertEqual(visible_text(passage["text"]), "Staff Benefits")
+            self.assertEqual(self.rag.answer_passages("Staff refund", [passage]), [])
+        self.rag.generator.assert_not_called()
+
+    def test_multiline_chain_requires_actual_link_and_unique_answer(self):
+        self.rag.strategy = "auto"
+        a = dict(file="north.md", text="North staff.\nNorth uses [Team](team.md).", start=1, end=2)
+        b = dict(file="team.md", text="Office hours vary.\nDelivery takes three days.", start=1, end=2)
+        query = "North delivery"
+        path = PassageGraph([a, b]).chain(query, a, 2)
+        extract = LocalModels.__new__(LocalModels).extract
+        answer = extract(query, path)
+        self.rag.generator.return_value = answer
+        claims = self.rag.answer_passages(query, path)
+        self.assertEqual([c["text"] for c in claims], [a["text"].splitlines()[1], b["text"].splitlines()[1]])
+        answer["claims"][0] = dict(text="North staff.", evidence=[dict(id="S1", quote="North staff.")])
+        self.assertEqual(self.rag.answer_passages(query, path), [])
+        path[-1]["text"] += "\nExpress delivery takes one day."
+        self.assertEqual(extract(query, path), {"claims": []})
 
     def test_auto_rejects_ambiguous_edges_and_cycles(self):
         a = dict(file="a.md", text="A [[B]] [[C]]", start=1, end=1)

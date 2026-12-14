@@ -1,4 +1,4 @@
-"""Run the four offline auto benchmarks without indexing private files in docs/."""
+"""Run the offline auto benchmarks without indexing private files in docs/."""
 
 import shutil
 import subprocess
@@ -15,10 +15,10 @@ def main():
         shutil.copyfile(root / "docs/observatory.md", policy / "observatory.md")
         results = Path(temp) / "results"
         command = [sys.executable, "-m", "rag_training"]
-        for dataset in ("golden", "robustness", "accuracy", "linked/questions"):
-            linked = dataset.startswith("linked/")
+        for dataset in ("golden", "robustness", "accuracy", "linked/questions", "coverage/coverage"):
+            linked = "/" in dataset
             subprocess.run(command + [
-                "evaluate", "--offline-docs", "datasets/linked/docs" if linked else str(policy),
+                "evaluate", "--offline-docs", str(Path("datasets") / Path(dataset).parent / "docs") if linked else str(policy),
                 "--dataset", f"datasets/{dataset}.jsonl", "--k", "3" if linked else "2",
                 "--answers", "--mode", "hybrid", "--strategy", "auto", "--results-dir", str(results)
             ], cwd=root, stdout=subprocess.DEVNULL, check=True)

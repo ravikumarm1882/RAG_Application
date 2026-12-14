@@ -13,6 +13,16 @@ from .runtime import check_time, event, stage
 LINK = re.compile(r"\[\[([^\]\n|]+)(?:\|[^\]\n]*)?\]\]|\[[^\]\n]*\]\(([^)\n]+)\)")
 
 
+def visible_text(text):
+    """Keep link labels in relevance checks without exposing destinations as evidence."""
+    def label(match):
+        raw = match.group()
+        if match[1]:
+            return raw[2:-2].split("|")[-1]
+        return raw[1:raw.index("](")]
+    return LINK.sub(label, text)
+
+
 def identity(passage):
     return passage.get("chunk_id") or (
         passage["file"], passage["start"], passage["end"], passage["text"]
@@ -54,12 +64,16 @@ class PassageGraph:
 
     def neighbors(self, source):
         """Resolve indexed targets only. Skip ambiguous names and external URLs."""
+        for _, target in self._edges(source):
+            yield target
+
+    def _edges(self, source):
         for link in LINK.finditer(source["text"]):
             if link[1]:
                 name = slug(link[1])
                 matches = self.sections.get(name) or self.entities.get(name, {})
                 if len(matches) == 1:
-                    yield next(iter(matches.values()))
+                    yield link.group(), next(iter(matches.values()))
                 continue
             path, _, anchor = unquote(link[2].strip()).partition("#")
             if ":" in path or path.startswith("/") or "\\" in path:
@@ -72,24 +86,26 @@ class PassageGraph:
                 if len(candidates) != 1:
                     continue
             if candidates:
-                yield candidates[0]
+                yield link.group(), candidates[0]
 
     def chain(self, question, root, limit):
         """Return a unique path only if a linked passage adds requested evidence."""
-        missing = terms(question) - terms(root["text"])
+        missing = terms(question) - terms(visible_text(root["text"]))
         path = [root]
         for _ in range(min(2, limit - 1)):
             if not missing:
                 break
             check_time()
-            targets = {identity(p): p for p in self.neighbors(path[-1])}
-            if len(targets) != 1:
+            edges = {(link, identity(p)): p for link, p in self._edges(path[-1])}
+            if len(edges) != 1:
                 break
-            key, target = next(iter(targets.items()))
+            (link, key), target = next(iter(edges.items()))
             if any(identity(p) == key for p in path):
                 break
+            # A citation from the right document must also establish the link.
+            path[-1] = dict(path[-1], _bridge=link)
             path.append(target)
-            if missing & terms(target["text"]):
+            if missing & terms(visible_text(target["text"])):
                 return numbered(dict(p, _chain=True) for p in path)
         return []
 

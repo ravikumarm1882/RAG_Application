@@ -18,7 +18,7 @@ Without an explicit baseline, relative checks use the immediately preceding matc
 
 The [GitHub Actions workflow](.github/workflows/rag-quality.yml) runs on pull requests, pushes to main and manual dispatch. It installs test dependencies, runs the suite, downloads or restores pinned public ONNX weights and evaluates only the bundled sample data. It needs no Gemini or Groq credentials. The workflow retains its reports and HTML in the rag-quality artifact for 14 days, including on failed checks when files are available.
 
-The dashboard shows aspirational targets. CI enforces [regression limits](quality/ci.json) against [frozen v1.1.0 aggregate measurements](quality/baseline.json). The reference runs answered one of two unsupported questions on each policy and robustness set. The linked-document extractor had zero reference entailment. CI prevents further measured deterioration while these known issues remain visible in the dashboard. Passing CI does not imply meeting every target. Review changes to the baseline separately when datasets or model versions change.
+The dashboard shows aspirational targets. CI enforces [regression limits](quality/ci.json) against [frozen v1.1.0 aggregate measurements](quality/baseline.json). The reference runs answered one of two unsupported questions on each policy and robustness set. The linked-document extractor had zero reference entailment. These historical results describe the frozen comparison. The application uses automatic retrieval, evaluated separately in the [current checks](#automatic-retrieval-follow-up). Passing CI does not imply meeting every target. Review changes to the baseline separately when datasets or model versions change.
 
 To reproduce CI, download the offline weights as described in the README and use a fresh results directory.
 
@@ -64,9 +64,9 @@ For a local reranking comparison install the rerank extra and cache FlashRank's 
 
 ## Phase 15 automatic retrieval
 
-Install the evaluation extra and cache the local models as described above. Run `python scripts/check_auto.py` from the repository root. The script isolates the tracked observatory guide from other documents, uses temporary indexes, runs four datasets and writes aggregate checks to `.rag/auto/quality.json`. The workflow runs these checks with [separate thresholds](quality/auto.json), preserving the original regression baseline.
+Install the evaluation extra and cache the local models as described above. Run `python scripts/check_auto.py` from the repository root. The script isolates the tracked observatory guide from other documents, uses temporary indexes, runs five datasets and writes aggregate checks to `.rag/auto/quality.json`. The workflow runs these checks with [separate thresholds](quality/auto.json), preserving the original regression baseline.
 
-The offline comparison used hybrid MiniLM retrieval, extractive generation, and a local NLI judge. Policy, robustness and [additional accuracy cases](datasets/accuracy.jsonl) use k=2. Linked documents use k=3. The auto extractor quotes each step of a linked path when each passage contains one body line. It abstains on more complex linked records. Production uses the selected answer model.
+The offline comparison used hybrid MiniLM retrieval, extractive generation, and a local NLI judge. Policy, robustness and [additional accuracy cases](datasets/accuracy.jsonl) use k=2. Linked documents use k=3. The original Phase 15 auto extractor quoted each step of a linked path when each passage contains one body line. It abstained on more complex linked records. Production uses the selected answer model.
 
 | Dataset | Rows | Unsupported answers, standard → auto | Citation line recall, standard → auto | Reference entailment, standard → auto |
 | --- | ---: | ---: | ---: | ---: |
@@ -82,3 +82,20 @@ All 27 answerable rows received a response. An answer can still miss the referen
 On the linked hybrid fixture, standard retrieval covered 76.7% of required lines, graph and auto covered 100%. Graph alone left citation line recall at 53.3%. The automatic path check and linked extractor together raised it to 100%. The answer comparison includes both retrieval and extraction changes.
 
 A separate BM25 exercise used a scripted planner following the first visible link and stopping on a plan request, no further links or the step limit. Standard, graph, scripted agent and auto retrieved 53.3%, 100%, 73.3% and 100% of required lines respectively. The script used 12 planning decisions over six questions. A live planner may behave differently. Agent mode remains opt-in because it can add up to three planner calls and select incomplete evidence. Auto follows only unambiguous paths without a planner.
+
+### Automatic retrieval follow-up
+
+Run `python scripts/check_auto.py` with the evaluation models cached. The same command runs in CI. It keeps the original labels, frozen baseline and thresholds intact. The [additional cases](datasets/coverage/coverage.jsonl) use hybrid retrieval at k=3 and the offline extractor. The comparison used the same documents and models on both revisions.
+
+| Four new development cases | Main at a80803b | Feature branch |
+| --- | ---: | ---: |
+| Unsupported questions answered | 2/2 | 0/2 |
+| Answerable questions declined | 2/2 | 0/2 |
+| Required citation lines covered | 0% | 100% |
+| Answers entailing the reference | 0/2 | 2/2 |
+
+Automatic retrieval checks visible link labels and ignores hidden Markdown destinations when matching a question. A trailing English “for …” qualifier with distinct keywords must have a matching term in the evidence and the final quotes. This can reject valid paraphrases. Each intermediate citation must include the actual link to the next document. A quote from another line of the same file is insufficient.
+
+For multi-line records the offline extractor requires a unique bridge line at each step and a unique final line containing a remaining question term. It abstains on ambiguity. Production answers still use the configured generator. The four cases are regression examples, not estimates of accuracy on unseen documents.
+
+On the original four datasets the auto checks still pass. The original linked set retains 100% citation line recall and 80% reference entailment. The judge rejects the verbatim Markdown answer to “Atlas plan” despite its correct plan name. Removing link markup raised entailment but reduced measured faithfulness, so the extractor retains the original wording. The historical standard strategy remains available for comparison.

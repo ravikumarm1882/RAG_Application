@@ -97,8 +97,16 @@ def transposed(word, available):
 
 def relevant(question, evidence, *, query=True):
     """Require concrete anchors, allowing minor typos and common paraphrases."""
-    requested = terms(question.partition("?")[0])
+    subject = question.partition("?")[0]
+    requested = terms(subject)
     available = terms(evidence)
+    # A general policy does not establish eligibility for a named group.
+    if query:
+        qualifier = re.search(r"\bfor\s+(.+)$", subject, re.I)
+        if qualifier:
+            scope = terms(qualifier[1]) - terms(subject[:qualifier.start()])
+            if scope and not scope & available and not any(transposed(w, available) for w in scope):
+                return False
     hits = len(requested & available)
     minimum = 2 if query and len(requested) == 2 else (len(requested) + 1) // 2
     if hits and hits < minimum:
