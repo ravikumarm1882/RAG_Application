@@ -1,0 +1,73 @@
+# Overview and architecture
+
+DocGems lets people search their own documents, ask questions and check the passages behind each answer. A user can retrieve text without a generation model, or request an answer composed of claims with citations. When evidence fails validation, the answer can be empty.
+
+## From upload to evidence
+
+1. **Choose the library.** Local development uses a directory on the machine. Invited Google users have private workspaces. Static bearer clients query a prepared index.
+2. **Add sources.** In Manage my documents, select files, confirm the destination and review replacements. Check the indexing job before querying new material. Choosing an upload destination need not switch the active chat.
+3. **Ask or retrieve.** Select files to narrow the question, or search the current workspace. Open cited pages to verify figures and context. A separate keyword search groups matches across the account's workspaces.
+4. **Reuse the result.** Signed-in Google users can organize saved chats, branch a discussion, give feedback or export a transcript. History settings determine what is saved.
+
+## Choose a tool
+
+| Goal | Tool and constraints |
+| --- | --- |
+| Find exact wording | Retrieve matching passages. BM25 works without a query embedding on an existing index. |
+| Explain a policy | Ask for a cited answer. Compare each claim to its quoted source. |
+| Compare contracts | Select two to six files for comparison. Other text tools accept one to six. |
+| Study a document | Generate a summary, facts, FAQs, quizzes, flashcards or translated excerpts. Results can be saved as JSON. |
+| Inspect a chart | Try table extraction for native data. Visual interpretation requires one image or one PDF page and a local vision model. |
+
+> **Reading the guides.** This suite describes package 1.17.0 at repository revision `be8060f`, including the later graph improvements and Windows launcher. Guide 02 explains the data model, 03 covers installation, 04 covers Google accounts and 05 covers verification.
+
+---
+
+## Request and storage paths
+
+```text
+Browser: home.html or admin.html         rag-training CLI
+           | HTTPS / JSON or upload             |
+           v                                    |
+   FastAPI factory + middleware                 |
+       |              |                         |
+       |              +--> RAGPipeline <--------+
+       |                    |        |
+       |                    |        +--> Provider policy
+       |                    |             Local ONNX / Ollama
+       |                    |             Optional Gemini / Groq
+       |                    v
+       |              Files + embedded Qdrant
+       |
+       +--> Supabase Auth --> Google identity
+       +--> psycopg -------> PostgreSQL schema docgems
+```
+
+**Read the branches by access mode.** Development can use the application without Supabase. The CLI calls Python services directly. In Google mode, the browser presents a DocGems cookie to FastAPI. The server validates the session and resolves a workspace before opening its index. PostgreSQL holds account and chat records. File bytes and vectors live on the application host.
+
+### Inside an answer request
+
+- `POST /v1/retrieve` returns ranked source passages. `POST /v1/ask` also invokes the generator. `POST /v1/chats/send` coordinates a Google user's saved conversation.
+- The pipeline applies source restrictions, retrieves candidates, optionally follows indexed links and validates generated claims. The browser renders the returned evidence. It does not call the vector store directly.
+- Private mode uses BGE or E5 on CPU and local Ollama. Hybrid keeps embeddings local but sends generation inputs to Groq. Cloud uses Gemini embeddings and Groq generation. Image interpretation uses local Ollama in all three modes.
+
+> **Deployment boundary.** One worker owns the in-process coordination and local Qdrant store. Keeping only PostgreSQL backups will omit documents, workspace metadata and indexes. The Windows launcher manages local processes and does not provision hosting.
+
+---
+
+## Code and dependency map
+
+Paths in this suite are relative to the repository root. Python module names in the table refer to `rag_training/`.
+
+| Layer | Implementation and role |
+| --- | --- |
+| Web UI | `home.html` and `admin.html` combine HTML, CSS variables, responsive styles and JavaScript. DOM state, tab storage and browser requests replace a separate frontend build. `dashboard.html` is a report template. |
+| HTTP | `api.py` creates FastAPI routes. Uvicorn serves ASGI. Pydantic constrains request fields, Starlette handles uploads and worker dispatch, and python-multipart parses forms. |
+| Identity | `google_login.py`, `auth.py` and `accounts.py` separate Supabase Auth PKCE, local password sessions and PostgreSQL operations. `admin.py`, `privacy.py` and `usage.py` enforce account controls. |
+| Library | `library.py`, `catalog.py` and `workspaces.py` coordinate jobs, versions and directories. pypdf reads text, PDFium renders pages, pdfplumber reads ruled tables, Pillow and RapidOCR handle images. |
+| Office files | `formats.py` and `pipeline.py` use openpyxl, python-pptx and python-docx. defusedxml supports safer XML processing. `intelligence.py` handles analysis tasks. |
+| Search | `chunking.py`, `store.py`, `ranking.py`, `graph.py` and `grounding.py` connect embedded qdrant-client, lexical ranking and evidence checks. portalocker coordinates index access. |
+| Inference | `local_ai.py` uses tokenizers and ONNX Runtime for local vectors. `providers.py` builds cloud HTTPS requests. `runtime.py` manages deadlines and trace events. |
+| Operations | `scripts/` holds setup, launcher, evaluation and release helpers. `migrations/` contains ordered SQL. `tests/`, `datasets/`, `quality/` and `.github/workflows/` implement checks. |
+
+**Repository conventions.** `docs/` is sample input. `output/` contains documentation. `.rag/` holds local state and models. `pyproject.toml` declares extras, the console entry point and packaged HTML. `requirements.txt` pins the base dependencies.

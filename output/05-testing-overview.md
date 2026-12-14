@@ -1,0 +1,90 @@
+# Testing overview
+
+The repository uses Python `unittest` discovery. The inspected revision has 148 test methods across 17 modules. Fifteen database tests are conditional. The full suite passed against a temporary PostgreSQL instance during preparation of this guide. A SQLite connection ResourceWarning was also emitted. Test counts describe scenarios, not measured statement coverage.
+
+## Run locally
+
+Use the project root and an activated environment. No live Google, Gemini or Groq credentials are needed for these tests.
+
+```powershell
+python -m pip install -e ".[api,test,evaluation]"
+python -m unittest discover -s tests -v
+python -m unittest discover -s tests -p "test_graph.py" -v
+python -m unittest discover -s tests -p "test_launcher.py" -v
+```
+
+### Enable the database cases
+
+1. Start a **disposable, isolated PostgreSQL 17** instance as in CI. Create an empty database. The test owner must be able to create the schema and group role and assume the backend role. Do not use the application database or a shared Supabase project.
+2. Set `DOCGEMS_TEST_DSN` in the test process environment before discovery. Substitute the temporary port and credentials. Keep real values out of source control and shell history.
+3. Run the account module first. Remove the variable when done and discard the test instance. The tests execute migrations and can leave database objects and fixtures.
+
+```powershell
+$env:DOCGEMS_TEST_DSN = "postgresql://<user>:<password>@127.0.0.1:<port>/<db>"
+python -m unittest discover -s tests -p "test_accounts.py" -v
+python -m unittest discover -s tests -v
+Remove-Item Env:DOCGEMS_TEST_DSN
+```
+
+**How isolation works.** `DatabaseTests.setUp` executes migrations 001 through 007 in order with an owner connection. Application connections assume `docgems_backend` via PostgreSQL connection options. Random UUIDs distinguish accounts. The OAuth code exchange is patched. Without the DSN these tests report skips, even when the rest of the suite passes.
+
+---
+
+## Test inventory by responsibility
+
+All files below are under `tests/`. Counts are test methods at commit `be8060f`. Start with the module closest to the change and run the full suite before release.
+
+| Module | Tests | Representative checks |
+| --- | ---: | --- |
+| `test_accounts.py` | 23 | Google identity, PKCE, user isolation, administration, privacy, concurrent quotas and workspace chats |
+| `test_api.py` | 10 | Tenant access, invalid requests, admission limits, recovery and redacted failures |
+| `test_auth.py` | 6 | Browser credentials, login and authentication boundaries |
+| `test_library.py` | 15 | Uploads, extraction, file handling, previews, versions and analysis |
+| `test_launcher.py` | 6 | Local URLs, reuse, startup rollback, readiness and shutdown |
+| `test_chunking.py` | 4 | Passage splitting and source locations |
+| `test_incremental.py` | 7 | Reuse of indexed content and safe updates |
+| `test_retrieval.py` | 6 | Retrieval and answer evidence |
+| `test_hybrid.py` | 3 | Lexical and dense result fusion |
+| `test_ranking.py` | 6 | Candidate ranking, reranking and diversity |
+| `test_graph.py` | 14 | Links, scope, cycles, planner behavior, required bridge citations and unsupported groups |
+| `test_corrective.py` | 9 | Evidence review and corrective search decisions |
+| `test_grounding.py` | 11 | Context, numeric evidence, claim and citation checks |
+| `test_local_ai.py` | 7 | Private model policy and local Ollama request formatting |
+| `test_runtime.py` | 8 | Retry timing, circuit recovery, deadlines, cancellation, caches and trace privacy |
+| `test_evaluation.py` | 7 | Dataset handling, answer and retrieval metrics |
+| `test_quality.py` | 6 | Report aggregation, dashboard and threshold gates |
+
+Tests combine direct Python calls, temporary files, mock providers and FastAPI's in-process TestClient. Mocking the provider keeps assertions focused on application behavior. Database integration tests additionally exercise actual grants and row policies.
+
+---
+
+## Evaluation and end-to-end checks
+
+### Reproduce the automatic quality gate
+
+```powershell
+python -m rag_training.local_eval
+python scripts/check_auto.py
+```
+
+The first command caches pinned MiniLM and NLI assets in `.rag/models`. The second uses temporary indexes and extractive answers. It isolates the tracked observatory sample and evaluates policy, robustness, accuracy, linked questions and multi-line coverage. See `quality/auto.json` for limits and `.rag/auto/quality.json` for results.
+
+**Interpret scores separately.** Retrieval line recall measures whether required lines were retrieved. Citation line recall measures whether accepted answers cited them. Reference entailment uses an automated judge. False answers and false refusals measure opposite errors. The historical standard benchmark and the application's automatic strategy are separate comparisons. See `EVALUATION.md` for known limits.
+
+### Inspect an individual run
+
+```powershell
+rag-training evaluate --offline-docs datasets/linked/docs --answers `
+  --mode hybrid --strategy auto --k 3 --dataset datasets/linked/questions.jsonl
+rag-training dashboard
+rag-training quality
+```
+
+Review `results.json`, `summary.csv` and `dashboard.html` under `.rag/evaluations`. The default quality command uses `rag_training/thresholds.json`. CI separately compares three configurations with `quality/baseline.json` using `quality/ci.json`. A single configuration cannot substitute for that complete baseline.
+
+### Live verification
+
+- With Ollama running and a vision model configured, run `python scripts/check_vision.py`. It sends a generated PNG and PDF page 2 through TestClient with a temporary library, fixture embeddings and real local image inference. Verify March 100 and April 200, the file, page and source fingerprint.
+- The checked-in tests do not automate a real browser's Google consent flow. In a test project, sign in as two users, upload an innocuous file to one workspace, check the citation, switch accounts and confirm that the file and chats are absent. Verify logout and the launcher's stop controls separately.
+
+**Automation.** `.github/workflows/rag-quality.yml` runs Python 3.13 with a PostgreSQL service. It runs tests, offline benchmarks, dashboard and gates, and retains the `rag-quality` artifact for 14 days. Reports can include source text. Keep private corpora out of shared artifacts.
