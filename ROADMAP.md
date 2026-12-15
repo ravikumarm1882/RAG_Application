@@ -50,7 +50,7 @@ Each version has its own branch and review. Only the current branch is created b
 | 1.17.2 | `feature/v1.17.2-account-deletion` | Account deletion, Supabase Auth cleanup, retries and re-registration policy | Released |
 | 1.17.3 | `feature/v1.17.3-document-encryption` | Document encryption, migration and key management | Released |
 | 1.17.4 | `feature/v1.17.4-chat-encryption` | Chat and sensitive database field encryption | Released |
-| 1.17.5 | `feature/v1.17.5-privacy-administration` | Privacy administration, audit pseudonymization and cleanup monitoring | Planned |
+| 1.17.5 | `feature/v1.17.5-privacy-administration` | Privacy administration, audit pseudonymization and cleanup monitoring | Released |
 
 Production readiness also covers encrypted infrastructure, managed keys and the backup lifecycle. Review the hosting environment separately.
 

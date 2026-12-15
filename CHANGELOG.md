@@ -2,6 +2,16 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.17.5 — Privacy administration and audit aliases
+
+- Super admins can inspect aggregate chat preferences, database encryption status, scheduled sweeps and outstanding account cleanup in the Privacy tab.
+- Retry unfinished file or Supabase Auth cleanup for an existing job after a recent sign-in. Monitor attempts and jobs pending longer than 24 hours.
+- Replace account UUIDs in historical and new audit events with random aliases. Existing events keep their timestamps, actions and outcomes.
+
+**Upgrade from v1.17.4**
+
+Stop API workers and back up PostgreSQL before applying migration 010 after 009. The historical audit identifier rewrite is permanent. Keep row-level security enabled. No key rotation, document migration or reindex is required. See the [operator guide](https://github.com/ravikumarm1882/RAG_Application/blob/v1.17.5/ACCOUNTS.md#privacy-administration-in-v1175).
+
 ## v1.17.4 — Chat and database field encryption
 
 - Optionally encrypt saved titles, questions, complete responses and citations, answer revisions, profile emails, display names and session device labels.

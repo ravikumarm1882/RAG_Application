@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import shutil
+from datetime import datetime, timezone
 from collections import Counter
 from contextlib import contextmanager
 from tempfile import TemporaryFile
@@ -113,6 +114,7 @@ class Privacy:
         self.busy = set()
         self.epoch = 0
         self.removed = {}
+        self.last_sweep = None
 
     def purge(self):
         # Re-read each policy under lock so withdrawing a retention rule takes effect.
@@ -132,17 +134,22 @@ class Privacy:
                 failures += 1
         if failures:
             logging.getLogger(__name__).warning("Chat cleanup failed for %d accounts. Retrying next hour.", failures)
+        return failures
 
     async def schedule(self):
         while True:
+            result = {"started": datetime.now(timezone.utc), "finished": None,
+                      "retention_failures": None, "deletions_pending": None}
+            self.last_sweep = result
             try:
-                await run_in_threadpool(self.purge)
+                result["retention_failures"] = await run_in_threadpool(self.purge)
             except HTTPException:
                 logging.getLogger(__name__).warning("Chat retention sweep failed. Retrying next hour.")
             try:
-                await run_in_threadpool(self.retry_deletions)
+                result["deletions_pending"] = await run_in_threadpool(self.retry_deletions)
             except HTTPException:
                 logging.getLogger(__name__).warning("Account cleanup unavailable. Retrying next hour.")
+            result["finished"] = datetime.now(timezone.utc)
             await asyncio.sleep(3600)
 
     def enter(self, request, uid, epoch):
@@ -272,7 +279,8 @@ class Privacy:
                         pass
                 if not auth and self.accounts.delete_identity:
                     auth = self.accounts.delete_identity(uid)
-                db.execute("UPDATE docgems.account_deletions SET attempts=attempts+1,files_done=%s,auth_done=%s,"
+                db.execute("UPDATE docgems.account_deletions SET attempts=attempts+1,last_attempt_at=clock_timestamp(),"
+                           "files_done=%s,auth_done=%s,"
                            "email_digest=CASE WHEN %s THEN NULL ELSE email_digest END WHERE user_id=%s",
                            (files, auth, files and auth, uid))
                 if files and auth:
@@ -286,8 +294,7 @@ class Privacy:
         with self.accounts.connection() as db:
             jobs = db.execute("SELECT user_id FROM docgems.account_deletions "
                               "WHERE email_digest IS NOT NULL ORDER BY requested_at").fetchall()
-        for job in jobs:
-            self.cleanup(job["user_id"])
+        return sum(not self.cleanup(job["user_id"]) for job in jobs)
 
     def register(self, root):
         app = self.app

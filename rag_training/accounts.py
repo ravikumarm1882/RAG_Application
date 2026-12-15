@@ -138,7 +138,8 @@ class Accounts:
             if actor["role"] == "user":
                 raise HTTPException(403, "Administrator required.")
             if log:
-                sql = "SELECT id,occurred_at,actor,target,action,outcome FROM docgems.audit_logs ORDER BY id DESC"
+                sql = ("SELECT id,occurred_at,actor,target,action,outcome FROM docgems.audit_logs "
+                       "WHERE pseudonymized ORDER BY id DESC")
                 return db.execute(sql + " LIMIT 50 OFFSET %s", (offset,)).fetchall()
             if self.crypto.ring:
                 results = []

@@ -420,7 +420,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
 
     if google:
         privacy.register(ACCOUNT_ROOT)
-        register_admin(app, google.accounts, plan, ACCOUNT_ROOT)
+        register_admin(app, google.accounts, plan, ACCOUNT_ROOT, privacy)
         workspaces.register(app, access, job_access, execute, limits,
                             lambda path, **opts: RAGPipeline(path, **opts))
         chats = Conversations(google.accounts, ACCOUNT_ROOT)

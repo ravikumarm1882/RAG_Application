@@ -19,7 +19,7 @@ DocGems lets people search their own documents, ask questions and check the pass
 | Study a document | Generate a summary, facts, FAQs, quizzes, flashcards or translated excerpts. Results can be saved as JSON. |
 | Inspect a chart | Try table extraction for native data. Visual interpretation requires one image or one PDF page and a local vision model. |
 
-> **Reading the guides.** This suite describes package 1.17.4, including optional document, chat and profile encryption. Guide 02 explains the data model, 03 covers installation, 04 covers Google accounts and 05 covers verification.
+> **Reading the guides.** This suite describes package 1.17.5, including privacy administration, audit aliases and cleanup monitoring. Guide 02 explains the data model, 03 covers installation, 04 covers Google accounts and 05 covers verification.
 
 ---
 

@@ -4,11 +4,12 @@ from shutil import disk_usage
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import HTTPException, Request
+from fastapi import HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from .google_login import token
+from .accounts import audit
 from .workspaces import collection, directory as workspace_dir, totals
 from .usage import Usage
 
@@ -24,7 +25,7 @@ class Settings(BaseModel):
     monthly: Limit | None = None
 
 
-def register_admin(app, accounts, plan, root):
+def register_admin(app, accounts, plan, root, privacy):
     page = Path(__file__).with_name("admin.html").read_text(encoding="utf-8")
 
     def authorize(db, request):
@@ -32,6 +33,48 @@ def register_admin(app, accounts, plan, root):
         if actor["role"] not in ("admin", "super_admin"):
             raise HTTPException(403, "Administrator required.")
         return actor
+
+    @app.get("/admin/privacy")
+    def privacy_overview(request: Request, offset: int = Query(0, ge=0)):
+        with accounts.connection() as db:
+            if authorize(db, request)["role"] != "super_admin":
+                raise HTTPException(403, "Super admin required.")
+            preferences = db.execute("""
+                SELECT count(*) FILTER (WHERE history_enabled) AS saving,
+                       count(*) FILTER (WHERE retention_days>0) AS automatic,
+                       count(*) FILTER (WHERE retention_days=0) AS indefinite
+                FROM docgems.profiles
+            """).fetchone()
+            counts = db.execute("""
+                SELECT count(*) FILTER (WHERE email_digest IS NOT NULL) AS pending,
+                       count(*) FILTER (WHERE email_digest IS NULL) AS completed,
+                       count(*) FILTER (WHERE NOT files_done) AS files_pending,
+                       count(*) FILTER (WHERE NOT auth_done) AS auth_pending,
+                       count(*) FILTER (WHERE email_digest IS NOT NULL AND
+                                        requested_at < now()-interval '24 hours') AS overdue
+                FROM docgems.account_deletions
+            """).fetchone()
+            jobs = db.execute("""
+                SELECT job_id, requested_at, last_attempt_at, attempts, files_done, auth_done
+                FROM docgems.account_deletions WHERE email_digest IS NOT NULL
+                ORDER BY requested_at, job_id LIMIT 50 OFFSET %s
+            """, (offset,)).fetchall()
+        return dict(**preferences, **counts, jobs=jobs, sweep=privacy.last_sweep,
+                    auth_configured=bool(accounts.delete_identity), database_encrypted=bool(accounts.crypto.ring))
+
+    @app.post("/admin/privacy/cleanup/{job_id}/retry")
+    def retry_cleanup(request: Request, job_id: UUID):
+        # The worker only accepts an existing committed deletion. Never take a user ID from this route.
+        with privacy.scope(request, recent=True) as (db, uid, actor):
+            if actor["role"] != "super_admin":
+                raise HTTPException(403, "Super admin required.")
+            job = db.execute("SELECT user_id FROM docgems.account_deletions "
+                             "WHERE job_id=%s AND email_digest IS NOT NULL", (job_id,)).fetchone()
+            if not job:
+                raise HTTPException(404, "No pending deletion for this job.")
+            audit(db, uid, uid, "retry_account_cleanup")
+        # Release the caller's session lock before network and filesystem operations.
+        return {"cleanup_pending": not privacy.cleanup(job["user_id"])}
 
     @app.get("/admin", response_class=HTMLResponse, include_in_schema=False)
     def portal(request: Request):

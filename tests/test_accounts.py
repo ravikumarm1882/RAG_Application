@@ -419,6 +419,7 @@ class DatabaseTests(unittest.TestCase):
         self.db.execute(Path("migrations/007_workspaces.sql").read_text())
         self.db.execute(Path("migrations/008_account_deletion.sql").read_text())
         self.db.execute(Path("migrations/009_database_encryption.sql").read_text())
+        self.db.execute(Path("migrations/010_privacy_administration.sql").read_text())
         self.config = dict(ENV, DOCGEMS_BOOTSTRAP_ID=str(self.owner),
                            DOCGEMS_INVITES=",".join(f"{u}@example.org" for u in
                                                    (self.owner, self.member, self.other)),
@@ -676,6 +677,79 @@ class DatabaseTests(unittest.TestCase):
                         (self.member,))
         self.assertEqual(first.post(base+"/delete", json={"confirmation": "DELETE ACCOUNT"}).status_code, 403)
         self.assertEqual(first.get("/auth/me").status_code, 200)
+
+    def test_audit_alias_migration(self):
+        owner = self.login(self.owner)
+        retired = uuid4()
+        # Simulate a record predating migration 010 with an already-deleted target.
+        event = self.db.execute("INSERT INTO docgems.audit_logs(actor,target,action,outcome) "
+                                "VALUES (%s,%s,'legacy','allowed') RETURNING id",
+                                (self.owner, retired)).fetchone()[0]
+        self.db.execute("UPDATE docgems.audit_logs SET actor=%s,target=%s,pseudonymized=false WHERE id=%s",
+                        (self.owner, retired, event))
+        self.assertNotIn(event, [r["id"] for r in owner.get("/admin/audit").json()])
+        migration = Path("migrations/010_privacy_administration.sql").read_text()
+        self.db.execute(migration)
+        row = owner.get("/admin/audit").json()[0]
+        self.assertEqual(row["id"], event)
+        self.assertNotIn(str(self.owner), str(row))
+        self.assertNotIn(str(retired), str(row))
+        self.assertNotEqual(row["actor"], row["target"])
+        self.db.execute(migration)
+        self.assertEqual(owner.get("/admin/audit").json()[0], row)
+        self.login(self.owner)
+        recent = owner.get("/admin/audit").json()[0]
+        self.assertEqual(recent["actor"], row["actor"])
+        self.assertEqual(recent["target"], row["actor"])
+        self.assertNotIn(row["actor"], owner.get("/admin/users").text)
+        with psycopg.connect(self.config["DATABASE_URL"]) as db:
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                db.execute("DELETE FROM docgems.audit_logs WHERE id=%s", (event,))
+
+    def test_privacy_dashboard_and_retry(self):
+        from rag_training.accounts import digest
+        with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp)):
+            self.config["SUPABASE_SECRET_KEY"] = "sb_secret_test"
+            owner, user = self.login(self.owner), self.login(self.member)
+            self.login(self.other)
+            self.db.execute("UPDATE docgems.profiles SET role='admin' WHERE id=%s", (self.other,))
+            admin = self.login(self.other)
+            base = "/admin/privacy"
+            for client in (user, admin):
+                self.assertEqual(client.get(base).status_code, 403)
+            self.assertIn('id="privacy"', owner.get("/admin").text)
+            headers = {**POST, "X-DocGems-Account": str(self.member)}
+            with patch("rag_training.google_login.httpx.request", return_value=SimpleNamespace(status_code=503)):
+                result = user.post("/v1/privacy/delete", headers=headers, json={"confirmation": "DELETE ACCOUNT"})
+            self.assertEqual(result.json(), {"cleanup_pending": True})
+            self.db.execute("UPDATE docgems.account_deletions SET requested_at=now()-interval '2 days' "
+                            "WHERE user_id=%s", (self.member,))
+            dashboard = owner.get(base).json()
+            self.assertGreaterEqual(dashboard["overdue"], 1)
+            self.assertGreaterEqual(dashboard["auth_pending"], 1)
+            self.assertNotIn(str(self.member), str(dashboard))
+            self.assertNotIn("email_digest", str(dashboard))
+            self.assertNotIn("sb_secret", str(dashboard))
+            job_id = self.db.execute("SELECT job_id FROM docgems.account_deletions WHERE user_id=%s",
+                                     (self.member,)).fetchone()[0]
+            job = next(j for j in dashboard["jobs"] if j["job_id"] == str(job_id))
+            self.assertTrue(job["files_done"])
+            self.assertFalse(job["auth_done"])
+            self.assertTrue(job["last_attempt_at"])
+            retry = f"{base}/cleanup/{job_id}/retry"
+            self.assertEqual(admin.post(retry, json={}, headers={**POST, "X-DocGems-Account": str(self.other)}).status_code, 403)
+            self.assertEqual(owner.post(retry, json={}, headers=headers).status_code, 401)
+            headers["X-DocGems-Account"] = str(self.owner)
+            self.db.execute("UPDATE docgems.sessions SET created_at=now()-interval '16 minutes' WHERE digest=%s",
+                            (digest(owner.cookies[COOKIE]),))
+            self.assertEqual(owner.post(retry, json={}, headers=headers).status_code, 403)
+            owner = self.login(self.owner)
+            with patch("rag_training.google_login.httpx.request", return_value=SimpleNamespace(status_code=204)) as send:
+                self.assertEqual(owner.post(retry, json={}, headers=headers).json(), {"cleanup_pending": False})
+                self.assertEqual(owner.post(retry, json={}, headers=headers).status_code, 404)
+                send.assert_called_once()
+            self.assertNotIn(str(job_id), owner.get(base).text)
+            self.assertEqual(owner.get("/admin/audit").json()[0]["action"], "retry_account_cleanup")
 
     def test_admin_portal(self):
         owner, member, other = map(self.login, (self.owner, self.member, self.other))

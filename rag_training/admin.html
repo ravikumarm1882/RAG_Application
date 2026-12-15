@@ -47,10 +47,11 @@ label{font-size:14px;font-weight:600;min-width:0}
 <div class="row between"><h1>Admin portal</h1><button id="refresh">Refresh dashboard</button></div>
 <p class="muted" id="health">Checking services…</p>
 <div class="cards" id="cards"></div>
-<nav aria-label="Admin sections"><button id="people" aria-pressed="true">Users</button><button id="audit" aria-pressed="false">Audit log</button></nav>
+<nav aria-label="Admin sections" class="row"><button id="people" aria-pressed="true">Users</button><button id="audit" aria-pressed="false">Audit log</button><button id="privacy" hidden aria-pressed="false">Privacy</button></nav>
 <div id="error" role="alert"></div><div id="notice" role="status"></div>
 <div id="workspace">
 <section class="box"><form id="search" class="row"><input type="search" id="term" aria-label="Search users" placeholder="Name, email or user ID" maxlength="254"><button class="primary">Search</button></form>
+<div id="summary"></div>
 <div id="directory"></div>
 <div class="row between"><button id="prev">Previous</button><small id="page"></small><button id="next">Next</button></div>
 </section>
@@ -82,11 +83,11 @@ function add(parent,tag,text,cls=''){
   const node=document.createElement(tag);
   node.textContent=text;node.className=cls;parent.append(node);return node;
 }
-let overview,log=false,offset=0,query='',selected=null,busy=false;
+let overview,section='people',offset=0,query='',selected=null,busy=false;
 async function api(path,body){
-  const res=await fetch('/admin/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+  const res=await fetch('/admin/'+path,body?{method:'POST',headers:{'Content-Type':'application/json','X-DocGems-Account':overview.actor},body:JSON.stringify(body)}:{});
   if(res.status===401){location.replace('/');throw Error('Sign in again.')}
-  if(res.status===403)throw Error('Access denied. Check your permissions.');
+  if(res.status===403)throw Error(path.startsWith('privacy/')?'Super admin access and a sign-in within 15 minutes are required.':'Access denied. Check your permissions.');
   if(!res.ok)throw Error(res.status===422?'Check the form values.':'Request failed. Refresh and try again.');
   return res.json();
 }
@@ -142,14 +143,50 @@ async function show(user){
   };
   el('reset').onclick=()=>change('limits',{},'Remove plan and quota overrides');
 }
+async function showPrivacy(){
+  const data=await api('privacy?offset='+offset);
+  const summary=el('summary'),sweep=data.sweep;
+  add(summary,'h2','Privacy and retention');
+  add(summary,'p',data.saving+' accounts save new chats · '+data.automatic+' use automatic deletion · '+data.indefinite+' keep chats until deleted');
+  add(summary,'p','Database field encryption '+(data.database_encrypted?'active':'off')+' · Auth cleanup '+(data.auth_configured?'configured':'unavailable'));
+  add(summary,'h3','Scheduled cleanup');
+  const report=!sweep?'No sweep recorded since restart.':!sweep.finished?'Running since '+date(sweep.started):
+    'Last finished '+date(sweep.finished)+' · Retention failures '+(sweep.retention_failures??'unknown')+' · Jobs still pending after sweep '+(sweep.deletions_pending??'unknown');
+  add(summary,'p',report);
+  add(summary,'h3','Account deletion');
+  add(summary,'p',data.completed+' completed · '+data.pending+' pending · '+data.overdue+' older than 24 hours');
+  add(summary,'p',data.files_pending+' awaiting file removal · '+data.auth_pending+' awaiting Auth removal');
+  add(summary,'small','Retries run at startup and hourly. Manual retry requires a sign-in within 15 minutes.');
+  for(const job of data.jobs){
+    const item=add(el('directory'),'article','');
+    add(item,'strong','Job '+job.job_id);
+    add(item,'small','Requested '+date(job.requested_at)+' · Attempts '+job.attempts+' · Last attempt '+(job.last_attempt_at?date(job.last_attempt_at):job.attempts?'Unknown':'Never'));
+    add(item,'p','Files '+(job.files_done?'removed':'pending')+' · Supabase Auth '+(job.auth_done?'removed':'pending'));
+    const retry=add(item,'button','Retry cleanup');
+    retry.disabled=job.files_done&&!data.auth_configured;
+    retry.onclick=()=>run(async()=>{
+      if(!confirm('Retry permanent removal of the remaining data for job '+job.job_id+'?'))return;
+      const result=await api('privacy/cleanup/'+job.job_id+'/retry',{});
+      if(!result.cleanup_pending&&data.jobs.length===1)offset=Math.max(0,offset-50);
+      await load();
+      add(el('summary'),'p',result.cleanup_pending?'Cleanup still pending. Check the storage and Auth configuration.':'Cleanup completed.').setAttribute('role','status');
+    });
+  }
+  if(!data.jobs.length)add(el('directory'),'p',offset?'No more jobs.':'No pending jobs.');
+  el('prev').disabled=!offset;el('next').disabled=offset+data.jobs.length>=data.pending;
+  el('page').textContent='Page '+(1+offset/50);
+}
 async function load(){
+  const log=section==='audit',directory=section==='people';
+  el('summary').replaceChildren();
   el('detail').replaceChildren();el('directory').replaceChildren();
-  el('workspace').classList.toggle('audit',log);
-  el('search').hidden=el('detail').hidden=log;
-  el('people').setAttribute('aria-pressed',String(!log));
-  el('audit').setAttribute('aria-pressed',String(log));
+  el('workspace').classList.toggle('audit',!directory);
+  el('search').hidden=el('detail').hidden=!directory;
+  for(const id of ['people','audit','privacy'])el(id).setAttribute('aria-pressed',String(section===id));
   el('health').textContent='Checking services…';
   overview=await api('overview');
+  el('privacy').hidden=overview.role!=='super_admin';
+  if(section==='privacy'&&el('privacy').hidden){section='people';offset=0;return load()}
   el('role').textContent=roleName(overview.role);
   el('health').textContent='API and PostgreSQL connected · '+(overview.free_bytes/1073741824).toFixed(1)+' GiB available · Job counts since restart (latest per user) · Updated '+new Date().toLocaleTimeString();
   el('cards').replaceChildren();
@@ -158,6 +195,8 @@ async function load(){
     add(card,'strong',value);
     if(label==='Indexing')add(card,'small',overview.failed+' failed');
   }
+  if(section==='privacy')return showPrivacy();
+  if(log)add(el('summary'),'p','Actor and target are audit aliases. They cannot be used as user IDs.','muted');
   const rows=await api((log?'audit?':'users?search='+encodeURIComponent(query)+'&')+'offset='+offset);
   el('prev').disabled=!offset;el('next').disabled=rows.length<50;
   el('page').textContent='Page '+(1+offset/50);
@@ -179,11 +218,10 @@ async function load(){
   }
   if(!log&&rows.length)await show(rows.find(r=>r.id===selected)||rows[0]);
 }
-function start(audit){log=audit;offset=0;selected=null;run(load)}
-el('search').onsubmit=e=>{e.preventDefault();query=el('term').value.trim();start(false)};
+function start(name){section=name;offset=0;selected=null;run(load)}
+el('search').onsubmit=e=>{e.preventDefault();query=el('term').value.trim();start('people')};
 el('refresh').onclick=()=>run(load);
-el('people').onclick=()=>start(false);
-el('audit').onclick=()=>start(true);
+for(const id of ['people','audit','privacy'])el(id).onclick=()=>start(id);
 el('prev').onclick=()=>{offset=Math.max(0,offset-50);run(load)};
 el('next').onclick=()=>{offset+=50;run(load)};
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
