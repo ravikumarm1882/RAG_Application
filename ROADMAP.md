@@ -56,6 +56,6 @@ Production readiness also covers encrypted infrastructure, managed keys and the 
 
 ## Retrieval performance
 
-**v1.17.6 · Prepared for release** on `feat/retrieval-latency`. Cached hybrid search, MiniLM score reuse, optional HNSW and local inference timings are implemented. [Benchmark results](LATENCY.md) include the remaining comparison error. Validate recall on larger representative collections before enabling approximate search by default.
+**v1.17.6 · [Released](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.17.6)** on `feat/retrieval-latency`. Cached hybrid search, MiniLM score reuse, optional HNSW and local inference timings are implemented. [Benchmark results](LATENCY.md) include the remaining comparison error. Validate recall on larger representative collections before enabling approximate search by default.
 
 Follow the [release and approval process](RELEASING.md) for every phase.
