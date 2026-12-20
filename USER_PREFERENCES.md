@@ -11,8 +11,11 @@ Sign in to DocGems and open **My profile → Private AI preferences**. Expand **
 
 ## Choose your defaults
 
+Choose a [default answer mode](ANSWER_MODES.md) or override it for the next question in chat. This control appears for **Answer with citations**. Selecting **Matching passages** leaves your saved choice intact.
+
 | Setting | How to choose |
 |---|---|
+| Default answer mode | Quick for focused lookups, Balanced for everyday questions, Deep Research for a broader review with stricter verification. Defaults to Balanced. |
 | Search method | Automatic in chat uses hybrid search for private answers and starter questions, and keyword search for ordinary passage lookups. Hybrid combines keyword and semantic results. Semantic favors similar meaning. Keyword uses word matches. |
 | Answer length | Automatic keeps the usual prompt. Short requests a brief answer. Detailed asks for more context where evidence supports it. |
 | Tone | Choose Automatic, Professional, Simple or Technical for the intended reader. |

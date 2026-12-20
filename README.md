@@ -4,6 +4,12 @@
 
 DocGems answers questions about Markdown, TXT, CSV, PDF, DOCX, XLSX, PPTX, PNG, JPEG and WebP files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
 
+## Private AI answer modes (v1.18.1)
+
+Choose **Answer with citations** in chat and select **Quick**, **Balanced** or **Deep Research** for the next question. Save a default under **My profile → Private AI preferences**. Balanced is the starting choice. Deep Research compares indexed evidence locally and can abstain if a claim fails validation. See the [answer mode guide](ANSWER_MODES.md) and [local measurements](LATENCY.md).
+
+Restart after upgrading from v1.18.0. Existing preferences and indexes remain compatible. No new migration, model download, API key or environment change is required.
+
 ## Personalize Private AI (v1.18.0)
 
 In a signed-in Private AI account, open **My profile → Private AI preferences**. Choose how to search, request a writing style and language, adjust the chat reader or use temporary replies. Each setting has inline help. Open **User guide** in the panel or read the [full preferences guide](USER_PREFERENCES.md).

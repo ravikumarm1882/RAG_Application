@@ -2,7 +2,7 @@
 
 ## First run on Windows
 
-For signed-in preferences, use Supabase with migration 011 and Private AI. See USER_PREFERENCES.md for supported controls and ACCOUNTS.md for API examples. The local development session has no account preferences.
+For signed-in preferences, use Supabase with migration 011 and Private AI. See USER_PREFERENCES.md for supported controls and ACCOUNTS.md for API examples. Development sessions can choose a mode for one answer. See ANSWER_MODES.md for request examples and budget limits.
 
 Use a fresh clone for this walkthrough. Run commands from the repository root. The package declares Python 3.10 or later. CI uses Python 3.13. Use Git, pip, PowerShell, a browser and network access for dependencies and model downloads. The desktop launcher also needs Tk, pythonw and trusted localhost certificates. A development-only HTTP session does not require these certificates or a Google account.
 

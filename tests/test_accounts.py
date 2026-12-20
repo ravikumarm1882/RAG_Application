@@ -461,7 +461,8 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(user.get(base).json()["version"], 0)
         for bad in ({"instructions": "private"}, {"provider": "cloud"}, {"search": "cloud"}):
             self.assertEqual(user.post(base, json={"version": 0, "preferences": bad}).status_code, 422)
-        change = {"version": 0, "preferences": {"temporary": True, "tone": "simple", "search": "dense"}}
+        change = {"version": 0, "preferences": {"temporary": True, "tone": "simple", "search": "dense",
+                                                "answer_mode": "deep"}}
         saved = user.post(base, json=change)
         self.assertEqual(saved.status_code, 200, saved.text)
         self.assertEqual(user.post(base, json=change).status_code, 409)
@@ -473,11 +474,17 @@ class DatabaseTests(unittest.TestCase):
             response = user.post("/v1/chats/send", json={"action": "ask", "question": "test"})
             self.assertTrue(response.json()["temporary"])
             self.assertIn("simple", ask.call_args.args[0].instructions)
+            self.assertEqual(ask.call_args.args[0].answer_mode, "deep")
             self.assertEqual(ask.call_args.kwargs["mode"], "dense")
+            user.post("/v1/ask", json={"question": "test", "answer_mode": "quick", "mode": "bm25"})
+            self.assertEqual(ask.call_args.args[0].top_k, 3)
+            self.assertEqual(ask.call_args.kwargs["mode"], "bm25")
+            self.assertEqual(user.get(base).json()["preferences"]["answer_mode"], "deep")
             self.assertEqual(user.get("/v1/chats").json(), [])
             self.assertEqual(user.post(base + "/reset", json={"version": 1}).json()["version"], 2)
             user.post("/v1/ask", json={"question": "test"})
             self.assertEqual(ask.call_args.args[0].instructions, "")
+            self.assertEqual(ask.call_args.args[0].answer_mode, "balanced")
 
     def test_preferences_rls_and_deletion(self):
         user = self.login(self.member)

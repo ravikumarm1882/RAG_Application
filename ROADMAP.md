@@ -56,7 +56,9 @@ Production readiness also covers encrypted infrastructure, managed keys and the 
 
 ## Personalized Private AI
 
-**v1.18.0 · [Released](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.18.0)** on `feature/v1.18.0-user-preferences`. Account preferences, request-specific writing and search settings, temporary replies, reader appearance, inline help and the [user guide](USER_PREFERENCES.md). Workspace limits and privacy policy remain separate. Performance presets, model routing and user-selectable external AI are future work.
+**v1.18.1 · [Released](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.18.1)** on `feature/v1.18.1-answer-modes`. [Quick, Balanced and Deep Research](ANSWER_MODES.md) add per-request depth, selective ranking, evidence budgets and a chat override. Model routing and user-selectable external AI remain future work.
+
+**v1.18.0 · [Released](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.18.0)** on `feature/v1.18.0-user-preferences`. Account preferences, request-specific writing and search settings, temporary replies, reader appearance, inline help and the [user guide](USER_PREFERENCES.md).
 
 ## Retrieval performance
 

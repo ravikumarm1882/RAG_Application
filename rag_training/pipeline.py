@@ -4,6 +4,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from .document_crypto import binary, text_stream
+from .answer_modes import fit_evidence
 from .media import fingerprint, recognize, image_text
 from .formats import IMAGES, office_text, check_office
 from .local_ai import LocalEmbedder, privacy_mode
@@ -159,6 +160,7 @@ class RAGPipeline:
         self.top_k = top_k
         self.chunk_size = CHUNK_SIZE
         self.instructions = ""
+        self.answer_mode = None
         self.runtime = Runtime(trace, deadline)
         self.runtime.privacy = self.privacy
         if strategy not in ("standard", "graph", "agent", "auto"):
@@ -368,6 +370,12 @@ class RAGPipeline:
     def answer_passages(self, question, passages):
         """Generate and validate against an already retrieved ranking."""
         chain = any(p.get("_chain") for p in passages)
+        prompt = question
+        if self.instructions:
+            prompt = json.dumps({"question": question, "workspace_preferences": self.instructions},
+                                ensure_ascii=False)
+        if self.answer_mode:
+            passages = fit_evidence(prompt, passages, self.answer_mode, question=question)
         if passages and self.context_tokens is not None:
             fitted = fit_context(question, passages, self.context_tokens)
             if (chain or self.corrective or self.strategy == "agent") and len(fitted) != len(passages):
@@ -380,10 +388,6 @@ class RAGPipeline:
             event("abstain", reason="question_coverage")
             return []
         with stage("generation"):
-            prompt = question
-            if self.instructions:
-                prompt = json.dumps({"question": question, "workspace_preferences": self.instructions},
-                                    ensure_ascii=False)
             output = self.generator(prompt, [passage.copy() for passage in passages])
         claims = validate_claims(output, passages)
         if self.strategy == "auto":
@@ -413,5 +417,8 @@ class RAGPipeline:
                 event("abstain", reason="citation_coverage")
                 return []
         raw = output.get("claims") if isinstance(output, dict) else None
+        if self.answer_mode == "deep" and isinstance(raw, list) and len(raw) != len(claims):
+            event("abstain", reason="partial_support")
+            return []
         event("claims", generated=len(raw) if isinstance(raw, list) else 0, accepted=len(claims))
         return claims

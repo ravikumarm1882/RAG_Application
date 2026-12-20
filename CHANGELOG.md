@@ -2,6 +2,16 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.18.1 — Quick, Balanced and Deep Research
+
+- Save a Private AI answer mode or select one for the next question. Existing accounts start with Balanced.
+- Quick narrows simple lookups. Balanced selectively reranks comparison questions. Deep Research reviews more indexed passages and withholds answers when a generated claim fails validation.
+- Explicit search methods and selected files still apply. Deep Research uses local documents only. It can miss evidence or abstain even when the documents contain the answer.
+
+**Upgrade from v1.18.0**
+
+Restart workers after upgrading. No new migration, model, provider key or reindex is required. See the [answer mode guide](https://github.com/ravikumarm1882/RAG_Application/blob/v1.18.1/ANSWER_MODES.md).
+
 ## v1.18.0 — Personal preferences for Private AI
 
 - Save account-wide search, tone, length, format and language preferences. Language and writing choices are best-effort requests to the installed local model.

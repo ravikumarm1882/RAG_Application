@@ -1,5 +1,30 @@
 # Local latency measurements
 
+## v1.18.1 answer modes · December 21, 2026
+
+Run from the repository root with local BGE and Ollama Qwen 2.5 3B available. Use the default generative path with `DOCGEMS_EXTRACTIVE=0`. The following commands use an isolated copy of observatory.md.
+
+```powershell
+foreach ($profile in 'quick','balanced','deep') {
+    python -m scripts.latency --answer-mode $profile --answers 3
+}
+python -m scripts.latency --answer-mode deep --answer-start 9 --answers 5
+```
+
+Each profile retrieved all required lines on all 12 answerable questions in the 14-question set. The fixture has only four chunks. The first three questions test simple facts and use the actual local model. All times are means. Retrieval includes ranking. Request TTFT estimates the time to the first nonempty model content, before final citation validation.
+
+| Mode | Retrieval | Ranking | Request TTFT | Total | Reference token F1 | All expected citation starts |
+|---|---:|---:|---:|---:|---:|---:|
+| Quick | 15.2 ms | 0.01 ms | 4.06 s | 11.76 s | 0.397 | 3/3 |
+| Balanced | 18.5 ms | 0.09 ms | 9.30 s | 16.17 s | 0.514 | 3/3 |
+| Deep Research | 16.0 ms | 0.60 ms | 5.82 s | 10.70 s | 0.440 | 2/3 |
+
+These runs used a shared CPU and sequential model requests. Warmup, prompt reuse and abstentions affect latency. Deep Research abstained on the remote-work approval question. Do not infer a speed ranking from this sample.
+
+In the additional five-case Deep Research run, the support comparison cited both expected lines. The pricing comparison did not match every expected citation start, and the model abstained on incident reporting. Both unsupported questions were correctly declined. Token F1 measures word overlap. Exact citation starts can miss quotes spanning multiple lines. Neither metric alone guarantees answer correctness.
+
+## Earlier retrieval benchmark
+
 Run from the repository root with the local embedding and FlashRank models installed. The answer run also needs a running local Ollama server and qwen2.5:3b. Set OLLAMA_BASE_URL for a custom loopback port. The scripts use process environment variables and a temporary index of docs/observatory.md only.
 
 ```powershell

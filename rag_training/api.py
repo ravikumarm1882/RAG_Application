@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from .document_crypto import DocumentKeyError, keys as document_keys
-from . import preferences, workspaces
+from . import answer_modes, preferences, workspaces
 from .conversations import Conversations
 from .google_login import GoogleLogin, register_accounts, token
 from .auth import COOKIE, LIFETIME, Sessions
@@ -77,7 +77,11 @@ class Query(BaseModel):
     mode: Literal["fallback", "dense", "hybrid", "bm25"] = "fallback"
 
 
-class ChatQuery(Query):
+class AnswerQuery(Query):
+    answer_mode: answer_modes.AnswerMode | None = None
+
+
+class ChatQuery(AnswerQuery):
     temporary: bool = Field(default=False, strict=True)
     chat_id: UUID | None = None
     action: Literal["ask", "retrieve"]
@@ -389,8 +393,11 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
 
     async def query_user(request, pipeline, fn, query):
         settings = getattr(request.state, "preferences", None)
-        if settings and settings.search != "auto" and "mode" not in query.model_fields_set:
-            query = query.model_copy(update={"mode": settings.search})
+        if "mode" not in query.model_fields_set:
+            if settings and settings.search != "auto":
+                query = query.model_copy(update={"mode": settings.search})
+            elif ai_mode == "private" and isinstance(query, AnswerQuery) and getattr(query, "action", "ask") == "ask":
+                query = query.model_copy(update={"mode": "hybrid"})
         async def watch_disconnect(flag):
             while True:
                 await asyncio.sleep(0.15)
@@ -423,7 +430,14 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         return await query_user(request, pipeline, pipeline.retrieve, query)
 
     @app.post("/v1/ask", response_model=Answer, response_model_exclude_none=True)
-    async def ask(request: Request, query: Query, pipeline=Depends(access)):
+    async def ask(request: Request, query: AnswerQuery, pipeline=Depends(access)):
+        if ai_mode == "private":
+            saved = getattr(request.state, "preferences", None)
+            profile = query.answer_mode or (saved.answer_mode if saved else "balanced")
+            pipeline = answer_modes.configure(pipeline, profile, query.question,
+                                              automatic_length=not saved or saved.length == "auto")
+        elif query.answer_mode is not None:
+            raise HTTPException(422, "Answer modes require Private AI.")
         claims = await query_user(request, pipeline, pipeline.ask, query)
         if not claims:
             return {"status": "insufficient_evidence", "claims": []}
@@ -441,6 +455,8 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
 
         @app.post("/v1/chats/send")
         async def send(request: Request, query: ChatQuery, pipeline=Depends(access)):
+            if query.answer_mode is not None and query.action != "ask":
+                raise HTTPException(422, "Answer modes apply only to answers.")
             if query.chat_id:
                 await run_in_threadpool(chats.check, request, query.chat_id)
             if query.action == "ask":

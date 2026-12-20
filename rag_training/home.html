@@ -279,6 +279,16 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 #results.darkReader .reply{background:#122f36;color:#f1fcfa;--sea:#8be9cb;--muted:#c4dbd6;--line:#456269}
 #results.darkReader .reply :is(p,blockquote,summary,small,.link){color:inherit}
 #results.darkReader .reply blockquote{background:#21434b}
+#answerModes{border:0;margin:16px 0 0;padding:0;min-width:0}
+#answerModes legend{font-size:14px;font-weight:600;padding:0}
+#answerModes .modeChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
+#answerModes label{margin:0;cursor:pointer;position:relative}
+#answerModes input{position:absolute;opacity:0;width:1px;height:1px}
+#answerModes span{display:flex;align-items:center;justify-content:center;height:100%;min-height:44px;
+  border-radius:10px;border:1px solid #b7cfca;font-weight:600;text-align:center;padding:7px;line-height:1.25}
+#answerModes input:checked+span{background:#e1f7ee;color:#045448;border-color:#056d60;box-shadow:inset 0 0 0 1px #056d60}
+#answerModes input:focus-visible+span{outline:3px solid #458bff;outline-offset:2px}
+#answerModes small{display:block;color:var(--muted);margin-top:8px}
 </style>
 </head>
 <body id="top" data-privacy="private" data-mode="development" data-session="no">
@@ -420,6 +430,7 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <p class="hint">Your defaults apply across your workspaces. Only your account can change them.</p>
 <details id="personalGuide">
 <summary>User guide · Personalize your answers</summary>
+<p><b>Answer modes.</b> Choose Quick for a single fact, Balanced for everyday questions, or Deep Research to compare evidence across more passages. Deep Research uses your indexed documents only and may take longer. If any generated claim fails verification, it withholds the whole answer. Choose a mode in chat to override your saved default for one question.</p>
 <p><b>1. Choose how to search.</b> Try Hybrid for questions in your own words. Use Keyword for names or product codes. Select files in chat to narrow any search.</p>
 <p><b>2. Set a writing style.</b> For a quick briefing, choose Short and Bullets. For technical reviews, try Detailed and Technical. Save, then ask a new question. Your local model may vary in how closely it follows the style or language.</p>
 <p><b>3. Check the evidence.</b> Open a source under an answer to read the exact passage. Quotes stay in their original language. A writing preference cannot add facts to your documents.</p>
@@ -595,6 +606,15 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <label>Search terms or question<input id="terms" required maxlength="2000" placeholder="Ask a specific question about your uploaded files..."></label>
 <label id="keyLabel" hidden>DocGems API key<input id="key" type="password" autocomplete="off" disabled maxlength="256" placeholder="Enter your server key"></label>
 <label>Show<select id="kind"><option value="retrieve">Matching passages</option><option value="ask">Answer with citations</option></select></label>
+<fieldset id="answerModes" hidden aria-describedby="modeHelp">
+<legend>Answer mode</legend>
+<div class="modeChoices">
+<label><input type="radio" name="answerMode" value="quick"><span>Quick</span></label>
+<label><input type="radio" name="answerMode" value="balanced" checked><span>Balanced</span></label>
+<label><input type="radio" name="answerMode" value="deep"><span>Deep Research</span></label>
+</div>
+<small id="modeHelp" aria-live="polite"></small>
+</fieldset>
 <p class="hint" id="notice">Keyword search uses the local index. No AI provider is needed for the default server.</p>
 <button type="submit" class="btn" id="submit">Send <svg class="icon"><use href="#arrow"/></svg></button>
 <button type="button" class="btn" hidden id="stopChat">Stop</button>
@@ -688,6 +708,17 @@ function updateAccess(signedIn){
 updateAccess(document.body.dataset.session==='yes');
 let accountId,workspaceId='default',workspaceName='Default';
 let personalSettings={},personalVersion=null;
+const answerLabels={quick:'Quick',balanced:'Balanced',deep:'Deep Research'};
+const modeHelp={
+  quick:'For one fact. Checks up to three passages.',
+  balanced:'For everyday questions. Uses your workspace depth and reranks comparisons.',
+  deep:'For complex questions. Reviews up to 12 passages from your files with stricter checks. May take longer.'
+};
+function resetAnswerMode(){
+  form.elements.answerMode.value=personalSettings.answer_mode||'balanced';
+  notice();
+}
+byId('answerModes').onchange=notice;
 const readerScheme=window.matchMedia('(prefers-color-scheme: dark)');
 function applyReading(){
   const {reading,text_size,sources,temporary}=personalSettings;
@@ -709,6 +740,8 @@ function setupPersonal(){
     for(const [value,text] of Object.entries(options))select.add(new Option(text,value));
     append(label,'small',help);
   }
+  choice('writing','answer_mode','Default answer mode',answerLabels,
+    'Quick checks fewer passages. Balanced uses workspace depth. Deep Research doubles depth up to 12 and checks every claim.');
   choice('writing','search','Search method',{...automatic,hybrid:'Hybrid',dense:'Semantic',bm25:'Keyword'},
     'Automatic combines keywords and meaning for answers and uses keywords for regular passage searches.');
   choice('writing','length','Answer length',{...automatic,short:'Short',detailed:'Detailed'},
@@ -747,6 +780,7 @@ function setupPersonal(){
       if(!response.ok)throw Error('Preferences unavailable. Retry or contact your administrator.');
       const data=await response.json();
       personalSettings=data.preferences;personalVersion=data.version;
+      resetAnswerMode();
       for(const [key,value] of Object.entries(personalSettings)){
         const field=form.elements.namedItem(key);
         if(field.type==='checkbox')field.checked=value;else field.value=value;
@@ -1172,7 +1206,10 @@ function starterQuery(){
 terms.oninput=()=>{selectedStarter='';notice()};
 function notice(){
   const privacy=document.body.dataset.privacy;
+  byId('answerModes').hidden=privacy!=='private'||kind.value!=='ask';
   if(privacy==='private'&&kind.value==='ask'){
+    const current=form.elements.answerMode.value,preferred=personalSettings.answer_mode||'balanced';
+    byId('modeHelp').textContent=modeHelp[current]+(current===preferred?'':' Next answer only. Then '+answerLabels[preferred]+'.');
     byId('notice').textContent='Private mode · Ollama answers locally. No external AI requests.';
     return;
   }
@@ -1214,7 +1251,7 @@ byId('close').onclick=()=>{
   byId('open').setAttribute('aria-expanded','false');
   byId('open').focus();
   stopChat.hidden=true;findChats.value="";chatFilter.value="active";
-  active?.abort();active=null;key.readOnly=false;form.reset();login.reset();notice();
+  active?.abort();active=null;key.readOnly=false;form.reset();login.reset();resetAnswerMode();
   logout.disabled=byId('signIn').disabled=submit.disabled=false;
   results.replaceChildren();statusLine.textContent='';
 };
@@ -1556,6 +1593,7 @@ form.onsubmit=async e=>{
   if(!question){statusLine.textContent='Enter a search term or question.';return}
   if(mode==='api'&&!token){statusLine.textContent='Enter your DocGems API key.';return}
   const localAnswer=document.body.dataset.privacy==='private'&&action==='ask';
+  const answerMode=localAnswer?form.elements.answerMode.value:undefined;
   const searchMode=personalSettings.search&&personalSettings.search!=='auto'?
     personalSettings.search:(localAnswer||starterQuery()?'hybrid':'bm25');
   const request=new AbortController();
@@ -1564,8 +1602,8 @@ form.onsubmit=async e=>{
   stopChat.hidden=false;
   stopChat.onclick=()=>request.abort();
   const {message,reply}=addQuestion(question);
-  const summary=append(reply,'strong','Searching your documents…');
-  selectedStarter=terms.value='';notice();
+  const summary=append(reply,'strong',(answerMode?answerLabels[answerMode]+' · ':'')+'Searching your documents…');
+  selectedStarter=terms.value='';resetAnswerMode();
   terms.focus({preventScroll:true});
   results.scrollTop=results.scrollHeight;
   reply.scrollIntoView({block:'nearest'});
@@ -1573,7 +1611,7 @@ form.onsubmit=async e=>{
     const headers={'Content-Type':'application/json',...accountHeaders()};
     if(mode==='api')headers.Authorization='Bearer '+token;
     const response=await fetch(accountId?'/v1/chats/send':'/v1/'+action,{method:'POST',signal:request.signal,redirect:'error',headers,
-      body:JSON.stringify({question,mode:searchMode,...(chosen.size?{files:Array.from(chosen)}:{}),...(accountId?{action,chat_id:chatId,temporary:Boolean(personalSettings.temporary)}:{})})});
+      body:JSON.stringify({question,mode:searchMode,answer_mode:answerMode,...(chosen.size?{files:Array.from(chosen)}:{}),...(accountId?{action,chat_id:chatId,temporary:Boolean(personalSettings.temporary)}:{})})});
     if(active!==request)return;
     if(response.status===401&&mode==='supabase'){location.replace('/');return}
     if(response.status===401&&mode==='production'){

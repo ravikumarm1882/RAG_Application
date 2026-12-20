@@ -5,9 +5,12 @@ from typing import Literal
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 
+from .answer_modes import AnswerMode
+
 
 class Preferences(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    answer_mode: AnswerMode = "balanced"
     search: Literal["auto", "hybrid", "dense", "bm25"] = "auto"
     length: Literal["auto", "short", "detailed"] = "auto"
     tone: Literal["auto", "professional", "simple", "technical"] = "auto"

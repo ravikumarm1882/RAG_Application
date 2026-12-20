@@ -44,6 +44,8 @@ Supabase identity  -- verified UUID -->  profiles
 3. Indexing reuses unchanged vectors where compatible. `store.py` writes a new generation of the embedded `passages` collection and publishes it through `active.json` under an index lock. Changed generations invalidate cached results. A concurrent change can require retrying the operation.
 4. A pipeline defaults to a cache size of 128. The store caches query embeddings and candidate results in memory and copies cached values. The graph is tied to the current generation. Saved chat responses are separate from these caches.
 
+**Private answer modes.** Quick selects up to three passages. Balanced keeps workspace depth and reranks comparisons. Deep Research doubles depth up to 12 and uses diversity ranking on up to 24 candidates. Each request keeps its own settings. All modes preserve file selection and citation validation.
+
 ### Retrieval mode versus strategy
 
 | Selection | Effect |

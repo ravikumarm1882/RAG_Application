@@ -95,6 +95,15 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(answer["evidence_confidence"], "direct")
         self.assertEqual(answer["claims"][0]["citations"][0]["file"], "policy.txt")
 
+    def test_answer_modes_are_validated_and_do_not_persist(self):
+        for mode in ("quick", "deep", "balanced"):
+            response = self.client.post("/v1/ask", headers=headers(), json=dict(BODY, answer_mode=mode))
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertIsNone(self.rag.answer_mode)
+        for route, value in (("/v1/ask", "invalid"), ("/v1/retrieve", "deep")):
+            response = self.client.post(route, headers=headers(), json=dict(BODY, answer_mode=value))
+            self.assertEqual(response.status_code, 422)
+
     def test_independent_rate_limits(self):
         with TestClient(create_app(self.pipelines, per_minute=1)) as client:
             self.assertEqual(client.get("/ready", headers=headers()).status_code, 200)

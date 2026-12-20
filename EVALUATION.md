@@ -1,5 +1,7 @@
 # RAG evaluation
 
+Use `python -m scripts.latency --answer-mode balanced --answers 3` to benchmark a private chat profile on the isolated golden fixture. Substitute `quick` or `deep`. Use `--answer-start 9 --answers 5` for comparisons, incident reporting and unsupported questions. The generation range is zero-based. Retrieval metrics always cover the full set. Profile runs use the automatic graph strategy, workspace depth six and each mode's own context and ranking policy. See [latency measurements](LATENCY.md).
+
 The CLI benchmarks use pipeline defaults and do not load signed-in account preferences. For personalized Private AI, test explicit search modes and compare the same questions with default and custom writing guidance. Check that source quotes remain verbatim and inspect language quality separately. Run the account integration tests with an isolated PostgreSQL database to verify temporary replies and account isolation.
 
 For [local latency benchmarks](LATENCY.md), compare first and repeated queries separately. CI stores synthetic exact and HNSW timings in `vector-latency.txt` in the `rag-quality` artifact. It requires recall@10 of at least 0.90 on the synthetic fixture. Timing is informational because runner speed varies. Test Ollama TTFT, citation coverage and answer relevance locally with the same model and context settings.
