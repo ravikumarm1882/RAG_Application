@@ -54,4 +54,8 @@ Each version has its own branch and review. Only the current branch is created b
 
 Production readiness also covers encrypted infrastructure, managed keys and the backup lifecycle. Review the hosting environment separately.
 
+## Retrieval performance
+
+**v1.17.6 · Prepared for release** on `feat/retrieval-latency`. Cached hybrid search, MiniLM score reuse, optional HNSW and local inference timings are implemented. [Benchmark results](LATENCY.md) include the remaining comparison error. Validate recall on larger representative collections before enabling approximate search by default.
+
 Follow the [release and approval process](RELEASING.md) for every phase.

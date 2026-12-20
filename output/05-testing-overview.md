@@ -1,6 +1,6 @@
 # Testing overview
 
-The repository uses Python `unittest` discovery. The inspected revision has 168 test methods across 18 modules. Twenty-three database tests are conditional. The full suite passed against a temporary PostgreSQL instance during preparation of this guide. A SQLite connection ResourceWarning was also emitted. Test counts describe scenarios, not measured statement coverage.
+Python unittest discovery found 173 tests in v1.17.6. The local run passed 150 and skipped 23 PostgreSQL cases. A SQLite connection warning appeared. Run the database cases in isolation before release.
 
 ## Run locally
 
@@ -32,7 +32,7 @@ Remove-Item Env:DOCGEMS_TEST_DSN
 
 ## Test inventory by responsibility
 
-All files below are under `tests/`. Counts are test methods in v1.17.5. Start with the module closest to the change and run the full suite before release.
+All files below are under `tests/`. Counts are test methods in v1.17.6. Start with the module closest to the change and run the full suite before release.
 
 | Module | Tests | Representative checks |
 | --- | ---: | --- |
@@ -45,12 +45,12 @@ All files below are under `tests/`. Counts are test methods in v1.17.5. Start wi
 | `test_chunking.py` | 4 | Passage splitting and source locations |
 | `test_incremental.py` | 7 | Reuse of indexed content and safe updates |
 | `test_retrieval.py` | 6 | Retrieval and answer evidence |
-| `test_hybrid.py` | 3 | Lexical and dense result fusion |
-| `test_ranking.py` | 6 | Candidate ranking, reranking and diversity |
+| `test_hybrid.py` | 4 | Lexical and dense result fusion |
+| `test_ranking.py` | 7 | Candidate ranking, reranking and diversity |
 | `test_graph.py` | 14 | Links, scope, cycles, planner behavior, required bridge citations and unsupported groups |
 | `test_corrective.py` | 9 | Evidence review and corrective search decisions |
 | `test_grounding.py` | 11 | Context, numeric evidence, claim and citation checks |
-| `test_local_ai.py` | 7 | Private model policy and local Ollama request formatting |
+| `test_local_ai.py` | 10 | Private model policy and local Ollama request formatting |
 | `test_runtime.py` | 8 | Retry timing, circuit recovery, deadlines, cancellation, caches and trace privacy |
 | `test_evaluation.py` | 7 | Dataset handling, answer and retrieval metrics |
 | `test_quality.py` | 6 | Report aggregation, dashboard and threshold gates |
@@ -88,4 +88,4 @@ Review `results.json`, `summary.csv` and `dashboard.html` under `.rag/evaluation
 - With Ollama running and a vision model configured, run `python scripts/check_vision.py`. It sends a generated PNG and PDF page 2 through TestClient with a temporary library, fixture embeddings and real local image inference. Verify March 100 and April 200, the file, page and source fingerprint.
 - The checked-in tests do not automate a real browser's Google consent flow. In a test project, sign in as two users, upload an innocuous file to one workspace, check the citation, switch accounts and confirm that the file and chats are absent. Verify logout and the launcher's stop controls separately.
 
-**Automation.** `.github/workflows/rag-quality.yml` runs Python 3.13 with a PostgreSQL service. It runs tests, offline benchmarks, dashboard and gates, and retains the `rag-quality` artifact for 14 days. Reports can include source text. Keep private corpora out of shared artifacts.
+**Automation.** `.github/workflows/rag-quality.yml` runs Python 3.13 with a PostgreSQL service. It checks release metadata, synthetic HNSW recall, tests, offline benchmarks and quality limits, and retains the `rag-quality` artifact for 14 days. Reports can include source text. Keep private corpora out of shared artifacts.

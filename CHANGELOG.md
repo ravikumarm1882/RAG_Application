@@ -2,6 +2,16 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.17.6 — Retrieval latency and local inference
+
+- Reuse local vector and BM25 indexes, apply file filters before scoring and cache repeated MiniLM rankings.
+- Measure search, ranking, model generation and time to first content. Ollama streams internally and answers still pass citation validation before display.
+- Opt into FAISS HNSW with the `hnsw` extra and `DOCGEMS_HNSW=1`. Approximate search can miss matches. The experimental private `DOCGEMS_EXTRACTIVE=1` mode can omit evidence on comparisons. Both options default to off.
+
+**Upgrade from v1.17.5**
+
+Restart workers after upgrading. No SQL, required environment changes or document uploads are needed. Republish older indexes to enable automatic in-memory search for small collections. See the [benchmark results and limitations](https://github.com/ravikumarm1882/RAG_Application/blob/v1.17.6/LATENCY.md).
+
 ## v1.17.5 — Privacy administration and audit aliases
 
 - Super admins can inspect aggregate chat preferences, database encryption status, scheduled sweeps and outstanding account cleanup in the Privacy tab.

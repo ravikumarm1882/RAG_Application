@@ -1,5 +1,9 @@
 # Releasing DocGems
 
+Before tagging, run `python scripts/check_release.py` with Python 3.11 or newer. Both workflows check that the package version matches the first changelog entry. Only the publishing job has write access. A version bump alone does not publish a release.
+
+For retrieval changes, review [the latency report](LATENCY.md), run `python -m scripts.vector_latency --min-recall 0.90` with the HNSW extra installed, and check the RAG quality artifact. Review quality before pushing a release tag. Publishing and quality run independently on main.
+
 For each phase or privacy patch version, complete implementation, update README, the roadmap, release notes and affected guides, then review the diff, migrations and test results. Report the scope and limitations to the project owner. Obtain explicit approval covering the commit, push, merge, release and next branch before publishing. Approval applies to one phase only.
 
 For the [privacy sequence](ROADMAP.md#privacy-and-account-lifecycle-releases), prepare the changelog, account guide, README, roadmap, affected output guides and PDFs, and workflow changes before review. Use `python scripts/build_docs_pdf.py` to regenerate guides. Stop for approval before committing, pushing or merging. After approval mark the reviewed version released, verify both workflows and published notes, then create only the next scheduled branch from updated main.

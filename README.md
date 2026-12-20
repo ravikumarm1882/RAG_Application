@@ -4,6 +4,12 @@
 
 DocGems answers questions about Markdown, TXT, CSV, PDF, DOCX, XLSX, PPTX, PNG, JPEG and WebP files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
 
+## Retrieval performance (v1.17.6)
+
+Restart the application after upgrading. No database migration or new credentials are required. Existing indexes remain readable. Rebuilding an older index enables automatic vector and keyword caching for up to 5,000 chunks. File filters remain exact. Local Ollama responses are validated before display.
+
+See [latency measurements and setup](LATENCY.md) for the optional FAISS index and experimental extractive answers. Both are off by default because they can affect accuracy.
+
 ## Windows launcher
 
 After the [initial setup](ACCOUNTS.md), double-click **Start DocGems.cmd** in the project folder. Keep the launcher minimized while working. No separate PowerShell terminals are needed.

@@ -2,6 +2,8 @@
 
 ## Two linked stores
 
+Embedded Qdrant persists passages. A per-generation memory index can reuse normalized vectors, file membership and BM25 postings. File-scoped searches score only selected vectors. Optional HNSW applies to unfiltered searches from 1,000 chunks.
+
 A Google profile owns database rows and a filesystem tree. The identity that joins them is the verified Supabase UUID. A static tenant name and a Google user ID are different namespaces.
 
 ```text

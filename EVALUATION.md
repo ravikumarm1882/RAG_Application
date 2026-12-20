@@ -1,5 +1,7 @@
 # RAG evaluation
 
+For [local latency benchmarks](LATENCY.md), compare first and repeated queries separately. CI stores synthetic exact and HNSW timings in `vector-latency.txt` in the `rag-quality` artifact. It requires recall@10 of at least 0.90 on the synthetic fixture. Timing is informational because runner speed varies. Test Ollama TTFT, citation coverage and answer relevance locally with the same model and context settings.
+
 The CLI saves one JSON array and one aggregate CSV per invocation. It updates both files after each completed mode. JSON contains per-question rankings, evidence misses, scores, usage, timings, references, generated claims and citations when applicable. CSV has one row per configuration. The run folder includes UTC time and a unique suffix. Git ignores the default location.
 
 ## Dashboard and history

@@ -31,7 +31,9 @@ jobs:
           cache-dependency-path: |
             pyproject.toml
             requirements.txt
-      - run: python -m pip install -e ".[api,test,evaluation]"
+      - run: python -m pip install -e ".[api,test,evaluation,hnsw]"
+      - name: Check release metadata
+        run: python scripts/check_release.py
       - run: python -m unittest discover -s tests -v
         env:
           DOCGEMS_TEST_DSN: postgresql://postgres:test-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres
@@ -40,6 +42,13 @@ jobs:
           path: .rag/models
           key: local-onnx-${{ runner.os }}-${{ hashFiles('rag_training/local_eval.py') }}
       - run: python -m rag_training.local_eval
+      - name: Compare synthetic HNSW recall with exact search
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          mkdir -p .rag/ci
+          python -m scripts.vector_latency --min-recall 0.90 > .rag/ci/vector-latency.txt
+          cat .rag/ci/vector-latency.txt
       - name: Run local benchmarks
         run: |
           rag-training evaluate --offline-docs docs --answers --mode hybrid --k 2 --results-dir .rag/ci > /dev/null
