@@ -113,6 +113,13 @@ class Conversations:
     def save(self, request, query, response):
         # Recheck the session after inference. A deleted chat cannot be recreated.
         with self.scope(request, saving=True) as (db, uid):
+            from .preferences import read
+            initial = getattr(request.state, "preferences", None)
+            # Respect a switch to temporary replies even if made during inference.
+            if query.temporary or (initial and (initial.temporary or
+                                                (uid and read(db, uid, self.crypto)[0].temporary))):
+                request.state.temporary = True
+                return None, None
             if uid is None:
                 return None, None
             chat_id = query.chat_id

@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from .document_crypto import DocumentKeyError, keys as document_keys
-from . import workspaces
+from . import preferences, workspaces
 from .conversations import Conversations
 from .google_login import GoogleLogin, register_accounts, token
 from .auth import COOKIE, LIFETIME, Sessions
@@ -78,6 +78,7 @@ class Query(BaseModel):
 
 
 class ChatQuery(Query):
+    temporary: bool = Field(default=False, strict=True)
     chat_id: UUID | None = None
     action: Literal["ask", "retrieve"]
 
@@ -256,7 +257,12 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
 
     async def personal_entry(request):
         epoch = privacy.epoch
-        account = await run_in_threadpool(google.accounts.profile, token(request))
+        personalized = ai_mode == "private" and request.scope["route"].path in {
+            "/v1/ask", "/v1/retrieve", "/v1/chats/send"}
+        account = await run_in_threadpool(google.accounts.profile, token(request),
+                                          include_preferences=personalized)
+        if personalized:
+            request.state.preferences = account["preferences"]
         uid = str(UUID(str(account["id"])))
         if request.headers.get("x-docgems-account", uid) != uid:
             raise HTTPException(401, "Account changed. Reload this page.")
@@ -277,6 +283,8 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             workspaces.configure(pipeline, config)
             spaces[key] = pipeline
         pipeline = spaces[key]
+        if personalized:
+            pipeline = preferences.resolve(pipeline, request.state.preferences)
         pipeline.usage = Usage(google.accounts, uid, plan(uid, account.get("quota_settings", {})))
         return pipeline, history
 
@@ -380,6 +388,9 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         return {"status": "ready"}
 
     async def query_user(request, pipeline, fn, query):
+        settings = getattr(request.state, "preferences", None)
+        if settings and settings.search != "auto" and "mode" not in query.model_fields_set:
+            query = query.model_copy(update={"mode": settings.search})
         async def watch_disconnect(flag):
             while True:
                 await asyncio.sleep(0.15)
@@ -420,6 +431,8 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
 
     if google:
         privacy.register(ACCOUNT_ROOT)
+        if ai_mode == "private":
+            preferences.register(privacy)
         register_admin(app, google.accounts, plan, ACCOUNT_ROOT, privacy)
         workspaces.register(app, access, job_access, execute, limits,
                             lambda path, **opts: RAGPipeline(path, **opts))
@@ -438,6 +451,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             if await request.is_disconnected():
                 raise HTTPException(499, "Stopped.")
             chat_id, turn_id = await run_in_threadpool(chats.save, request, query, result)
-            return {"chat_id": chat_id, "turn_id": turn_id, "response": result}
+            return {"chat_id": chat_id, "turn_id": turn_id, "response": result,
+                    **({"temporary": True} if getattr(request.state, "temporary", False) else {})}
 
     return app

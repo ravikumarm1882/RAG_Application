@@ -6,6 +6,7 @@ from .document_crypto import DocumentKeyError, MAGIC, keys, seal, unlock
 
 CHECK = b"docgems/database/v1"
 FIELDS = {
+    "user_preferences": ("settings",),
     "profiles": ("email", "display_name"),
     "sessions": ("device",),
     "conversations": ("title",),

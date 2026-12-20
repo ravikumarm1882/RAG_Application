@@ -41,6 +41,21 @@ def client(config):
 
 
 class GoogleTests(unittest.TestCase):
+    def test_preference_request_isolation(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from rag_training.preferences import Preferences, resolve
+        pipeline = SimpleNamespace(privacy="private", instructions="Workspace")
+        def configure(tone):
+            return resolve(pipeline, Preferences(tone=tone)).instructions
+        with ThreadPoolExecutor(2) as pool:
+            simple, technical = pool.map(configure, ["simple", "technical"])
+        self.assertIn("simple", simple)
+        self.assertNotIn("simple", technical)
+        self.assertIn("technical", technical)
+        self.assertEqual(pipeline.instructions, "Workspace")
+        pipeline.privacy = "cloud"
+        self.assertEqual(configure("technical"), "Workspace")
+
     def test_database_cipher_binding(self):
         import base64
         from rag_training.database_crypto import DatabaseCrypto, DocumentKeyError
@@ -162,10 +177,11 @@ class PersonalLibraryTests(unittest.TestCase):
         self.ids = {"a": uuid4(), "b": uuid4()}
         self.started, self.release = Event(), Event()
 
-        def profile(session):
+        def profile(session, *, include_preferences=False):
+            from rag_training.preferences import Preferences
             if session not in self.ids:
                 raise HTTPException(401, "Sign in first.")
-            return {"id": self.ids[session]}
+            return {"id": self.ids[session], "preferences": Preferences()}
 
         def embed(text):
             if "paused" in text:
@@ -420,6 +436,7 @@ class DatabaseTests(unittest.TestCase):
         self.db.execute(Path("migrations/008_account_deletion.sql").read_text())
         self.db.execute(Path("migrations/009_database_encryption.sql").read_text())
         self.db.execute(Path("migrations/010_privacy_administration.sql").read_text())
+        self.db.execute(Path("migrations/011_user_preferences.sql").read_text())
         self.config = dict(ENV, DOCGEMS_BOOTSTRAP_ID=str(self.owner),
                            DOCGEMS_INVITES=",".join(f"{u}@example.org" for u in
                                                    (self.owner, self.member, self.other)),
@@ -435,6 +452,48 @@ class DatabaseTests(unittest.TestCase):
             result = c.get("/auth/callback?code=fixture")
             self.assertEqual(result.headers["location"], "/")
         return c
+
+    def test_personal_preferences(self):
+        user, other = self.login(self.member), self.login(self.other)
+        user.headers.update({**POST, "X-DocGems-Account": str(self.member)})
+        base = "/v1/preferences"
+        self.assertEqual(other.get(base, headers=user.headers).status_code, 401)
+        self.assertEqual(user.get(base).json()["version"], 0)
+        for bad in ({"instructions": "private"}, {"provider": "cloud"}, {"search": "cloud"}):
+            self.assertEqual(user.post(base, json={"version": 0, "preferences": bad}).status_code, 422)
+        change = {"version": 0, "preferences": {"temporary": True, "tone": "simple", "search": "dense"}}
+        saved = user.post(base, json=change)
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual(user.post(base, json=change).status_code, 409)
+        self.assertEqual(user.get(base).json(), saved.json())
+        other.headers.update({"X-DocGems-Account": str(self.other)})
+        self.assertEqual(other.get(base).json()["version"], 0)
+        with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp)), patch(
+                "rag_training.api.RAGPipeline.ask", autospec=True, return_value=[]) as ask:
+            response = user.post("/v1/chats/send", json={"action": "ask", "question": "test"})
+            self.assertTrue(response.json()["temporary"])
+            self.assertIn("simple", ask.call_args.args[0].instructions)
+            self.assertEqual(ask.call_args.kwargs["mode"], "dense")
+            self.assertEqual(user.get("/v1/chats").json(), [])
+            self.assertEqual(user.post(base + "/reset", json={"version": 1}).json()["version"], 2)
+            user.post("/v1/ask", json={"question": "test"})
+            self.assertEqual(ask.call_args.args[0].instructions, "")
+
+    def test_preferences_rls_and_deletion(self):
+        user = self.login(self.member)
+        self.login(self.other)
+        headers = {**POST, "X-DocGems-Account": str(self.member)}
+        saved = user.post("/v1/preferences", headers=headers, json={"version": 0, "preferences": {}})
+        self.assertEqual(saved.status_code, 200)
+        with psycopg.connect(self.config["DATABASE_URL"]) as db:
+            db.execute("SELECT set_config('docgems.account',%s,true)", (str(self.other),))
+            self.assertIsNone(db.execute("SELECT user_id FROM docgems.user_preferences "
+                                         "WHERE user_id=%s", (self.member,)).fetchone())
+            self.assertEqual(db.execute("UPDATE docgems.user_preferences SET version=3 "
+                                        "WHERE user_id=%s", (self.member,)).rowcount, 0)
+        self.db.execute("DELETE FROM docgems.profiles WHERE id=%s", (self.member,))
+        self.assertIsNone(self.db.execute("SELECT user_id FROM docgems.user_preferences "
+                                         "WHERE user_id=%s", (self.member,)).fetchone())
 
     def test_admin_storage_metadata_only(self):
         with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp)):
@@ -973,6 +1032,10 @@ class DatabaseTests(unittest.TestCase):
                 self.test_saved_chats()
                 user = self.login(self.member)
                 self.assertEqual(user.post("/auth/me", headers=POST, json={"display_name": "Secret Name"}).status_code, 200)
+                headers = {**POST, "X-DocGems-Account": str(self.member)}
+                saved = user.post("/v1/preferences", headers=headers, json={
+                    "version": 0, "preferences": {"instructions": "Use plain English."}})
+                self.assertEqual(saved.status_code, 200, saved.text)
                 admin = self.login(self.owner)
                 self.assertEqual(admin.get("/admin/users?search=secret%20name").json()[0]["display_name"], "Secret Name")
                 uid = self.member
@@ -981,6 +1044,10 @@ class DatabaseTests(unittest.TestCase):
                 self.assertEqual(profile["email"], digest(f"{uid}@example.org"))
                 self.assertEqual(profile["display_name"], "-")
                 self.assertIsNotNone(profile["protected"])
+                row = db.execute("SELECT settings,protected FROM docgems.user_preferences WHERE user_id=%s",
+                                 (uid,)).fetchone()
+                self.assertEqual(row["settings"], "-")
+                self.assertIsNotNone(row["protected"])
                 for table, column in [("conversations", "title"), ("turns", "question"), ("sessions", "device")]:
                     rows = db.execute(f"SELECT {column},protected FROM docgems.{table} WHERE user_id=%s", (uid,)).fetchall()
                     self.assertTrue(rows)
@@ -994,6 +1061,8 @@ class DatabaseTests(unittest.TestCase):
                     self.assertEqual(convert(db, DatabaseCrypto(), verify=True)[1], 0)
                 self.config["DOCGEMS_DATABASE_KEYS"] = new
                 rotated = self.login(self.member)
+                self.assertEqual(rotated.get("/v1/preferences", headers=headers).json()["preferences"]
+                                 ["instructions"], "Use plain English.")
                 self.assertEqual(rotated.get("/v1/chats?q=monday").json()[0]["title"], "Second chat")
                 import io
                 import json
@@ -1005,6 +1074,7 @@ class DatabaseTests(unittest.TestCase):
                 with pyzipper.AESZipFile(io.BytesIO(archive.content)) as data:
                     data.setpassword(password.encode())
                     payload = json.loads(data.read("account.json"))
+                    self.assertEqual(payload["preferences"]["instructions"], "Use plain English.")
                 self.assertEqual(payload["profile"]["display_name"], "Secret Name")
                 self.assertEqual(payload["turns"][0]["response"]["claims"][0]["text"], "Monday")
                 self.assertNotIn("protected", payload["sessions"][0])

@@ -1,5 +1,7 @@
 # Releasing DocGems
 
+For new user-facing settings, update inline help, the in-app guide, [user documentation](USER_PREFERENCES.md) and relevant technical guides. Check the profile panel on mobile and desktop. For v1.18.0, verify migration 011, account isolation, encrypted preference rotation, export and deletion on a disposable PostgreSQL instance before release.
+
 Before tagging, run `python scripts/check_release.py` with Python 3.11 or newer. Both workflows check that the package version matches the first changelog entry. Only the publishing job has write access. A version bump alone does not publish a release.
 
 For retrieval changes, review [the latency report](LATENCY.md), run `python -m scripts.vector_latency --min-recall 0.90` with the HNSW extra installed, and check the RAG quality artifact. Review quality before pushing a release tag. Publishing and quality run independently on main.

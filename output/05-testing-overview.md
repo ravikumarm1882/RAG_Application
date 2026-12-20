@@ -1,6 +1,6 @@
 # Testing overview
 
-Python unittest discovery found 173 tests in v1.17.6. The local run passed 150 and skipped 23 PostgreSQL cases. A SQLite connection warning appeared. Run the database cases in isolation before release.
+Python unittest discovery includes 176 tests in v1.18.0. Of these, 25 require an isolated PostgreSQL instance. Verify preference persistence, account isolation, export and key rotation before release.
 
 ## Run locally
 
@@ -26,17 +26,17 @@ python -m unittest discover -s tests -v
 Remove-Item Env:DOCGEMS_TEST_DSN
 ```
 
-**How isolation works.** `DatabaseTests.setUp` executes migrations 001 through 010 in order with an owner connection. Application connections assume `docgems_backend` via PostgreSQL connection options. Random UUIDs distinguish accounts. The OAuth code exchange is patched. Without the DSN these tests report skips, even when the rest of the suite passes.
+**How isolation works.** `DatabaseTests.setUp` executes migrations 001 through 011 in order with an owner connection. Application connections assume `docgems_backend` via PostgreSQL connection options. Random UUIDs distinguish accounts. The OAuth code exchange is patched. Without the DSN these tests report skips, even when the rest of the suite passes.
 
 ---
 
 ## Test inventory by responsibility
 
-All files below are under `tests/`. Counts are test methods in v1.17.6. Start with the module closest to the change and run the full suite before release.
+All files below are under `tests/`. Counts are test methods in v1.18.0. Start with the module closest to the change and run the full suite before release.
 
 | Module | Tests | Representative checks |
 | --- | ---: | --- |
-| `test_accounts.py` | 37 | Google identity, PKCE, user isolation, administration, privacy, audit aliases, cleanup, encryption and workspace chats |
+| `test_accounts.py` | 40 | Google identity, PKCE, user isolation, administration, privacy, preferences, cleanup, encryption and workspace chats |
 | `test_api.py` | 10 | Tenant access, invalid requests, admission limits, recovery and redacted failures |
 | `test_auth.py` | 6 | Browser credentials, login and authentication boundaries |
 | `test_document_crypto.py` | 4 | Rotation, tampering, migration recovery and workspace isolation |

@@ -68,6 +68,7 @@ Run complete SQL files from `migrations/` in order using a migration owner in th
 | `008_account_deletion.sql` | Queues file and Auth cleanup for confirmed profile deletion. Retires deleted UUIDs. |
 | `009_database_encryption.sql` | Adds protected payloads, a key verifier and deletion support for email digests. |
 | `010_privacy_administration.sql` | Replaces historical audit IDs with aliases and adds cleanup job tracking. Back up first. |
+| `011_user_preferences.sql` | Creates account preferences with row-level security, version checks and cascading deletion. |
 
 ### Create a runtime login once
 
@@ -129,7 +130,7 @@ PostgreSQL enables row level security on all six application tables. The backend
 | `turns` | Identity key and composite owner/conversation reference. Stores question, retrieve or ask action, JSON response, feedback and revision. Owner policy plus a visible, matching parent are required. |
 | `daily_usage` | Composite key of user and day. Owner-scoped select and insert, with updates limited to counters. |
 
-**Database encryption.** Migration 009 is required. To encrypt, back up, stop workers, set a separate `DOCGEMS_DATABASE_KEYS` secret and follow the offline conversion in ACCOUNTS.md.
+**Database encryption.** Use 009 through 011 and the current converter to include personal preferences. To encrypt, back up, stop workers, set a separate `DOCGEMS_DATABASE_KEYS` secret and follow the offline conversion in ACCOUNTS.md.
 
 **Document encryption.** For encrypted storage, keep `DOCGEMS_DOCUMENT_KEYS` in server secrets. Back up libraries and run `python -m rag_training.migrate_documents --accounts .rag/accounts` offline before applying with `--apply`. See ACCOUNTS.md.
 

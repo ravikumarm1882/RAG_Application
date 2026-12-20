@@ -88,11 +88,15 @@ class Accounts:
             raise HTTPException(401, "Sign in with an invited Google account.")
         return user
 
-    def profile(self, token, name=None):
+    def profile(self, token, name=None, *, include_preferences=False):
         if not token:
             raise HTTPException(401, "Sign in first.")
         with self.connection() as db:
             user = self.current(db, token, lock=name is not None)
+            if include_preferences:
+                from .preferences import read
+                db.execute("SELECT set_config('docgems.account',%s,true)", (str(user["id"]),))
+                user["preferences"] = read(db, user["id"], self.crypto)[0]
             if name is not None:
                 user["display_name"] = name
                 fields = self.crypto.protect("profiles", user["id"], user["id"], user)

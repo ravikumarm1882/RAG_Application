@@ -2,6 +2,16 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.18.0 — Personal preferences for Private AI
+
+- Save account-wide search, tone, length, format and language preferences. Language and writing choices are best-effort requests to the installed local model.
+- Change answer backgrounds, chat text size and citation expansion. Use temporary replies without changing existing history or retention.
+- Find inline help and a user guide in My profile. Personal instructions require database encryption. The password-protected account export includes preferences.
+
+**Upgrade from v1.17.6**
+
+Supabase operators must back up PostgreSQL, stop workers and run migration 011 after 010 before restarting. No document migration, reindex or new provider credentials are required. See the [user guide](https://github.com/ravikumarm1882/RAG_Application/blob/v1.18.0/USER_PREFERENCES.md) and [operator instructions](https://github.com/ravikumarm1882/RAG_Application/blob/v1.18.0/ACCOUNTS.md#private-ai-preferences).
+
 ## v1.17.6 — Retrieval latency and local inference
 
 - Reuse local vector and BM25 indexes, apply file filters before scoring and cache repeated MiniLM rankings.

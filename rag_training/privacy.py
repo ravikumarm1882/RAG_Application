@@ -20,6 +20,7 @@ from starlette.concurrency import run_in_threadpool
 from .document_crypto import export_file
 from .accounts import audit, digest
 from .auth import COOKIE
+from . import preferences
 from .conversations import EXPIRED, expire
 from .google_login import token
 from .library import sources
@@ -213,6 +214,7 @@ class Privacy:
         with self.scope(request, recent=True) as (db, uid, user):
             expire(db, uid, user["retention_days"])
             data = dict(profile=user, sessions=sessions(db, uid, token(request), self.accounts.crypto))
+            data["preferences"] = preferences.read(db, uid, self.accounts.crypto)[0].model_dump()
             for table, columns in [("conversations", "protected,id,title,updated_at,pinned,archived,workspace"),
                                    ("turns", "protected,id,conversation_id,question,action,response,created_at,feedback,revision"),
                                    ("daily_usage", "usage_day,questions,tokens")]:

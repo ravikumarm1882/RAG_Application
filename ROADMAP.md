@@ -54,6 +54,10 @@ Each version has its own branch and review. Only the current branch is created b
 
 Production readiness also covers encrypted infrastructure, managed keys and the backup lifecycle. Review the hosting environment separately.
 
+## Personalized Private AI
+
+**v1.18.0 · [Released](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.18.0)** on `feature/v1.18.0-user-preferences`. Account preferences, request-specific writing and search settings, temporary replies, reader appearance, inline help and the [user guide](USER_PREFERENCES.md). Workspace limits and privacy policy remain separate. Performance presets, model routing and user-selectable external AI are future work.
+
 ## Retrieval performance
 
 **v1.17.6 · [Released](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.17.6)** on `feat/retrieval-latency`. Cached hybrid search, MiniLM score reuse, optional HNSW and local inference timings are implemented. [Benchmark results](LATENCY.md) include the remaining comparison error. Validate recall on larger representative collections before enabling approximate search by default.

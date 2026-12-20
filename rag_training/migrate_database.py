@@ -21,12 +21,15 @@ def convert(db, crypto, *, apply=False, verify=False):
     encrypted = crypto.check(db, migrating=not verify)
     db.execute("SELECT set_config('docgems.workspace','',true)")
     checked = changed = 0
+    has_preferences = db.execute("SELECT to_regclass('docgems.user_preferences') AS prefs").fetchone()["prefs"]
     with db.cursor(name="migration_owners") as owners:
         owners.execute("SELECT id FROM docgems.profiles ORDER BY id")
         for owner in owners:
             uid = owner["id"]
             db.execute("SELECT set_config('docgems.account',%s,true)", (str(uid),))
             for table, pk, query in [
+                *([("user_preferences", "user_id", "SELECT user_id,settings,protected "
+                    "FROM docgems.user_preferences WHERE user_id=%s")] if has_preferences else []),
                 ("profiles", "id", "SELECT id,email,display_name,protected FROM docgems.profiles WHERE id=%s"),
                 ("sessions", "session_id", "SELECT session_id,device,protected FROM docgems.sessions WHERE user_id=%s"),
                 ("conversations", "id", "SELECT id,title,protected FROM docgems.conversations WHERE user_id=%s"),

@@ -258,6 +258,27 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 #studioOutput tr:first-child{background:#e6f7f1;font-weight:600}
 #studioOutput textarea{display:block;width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit}
 #documents .overview{font-size:14px;line-height:1.5;color:#375d57}
+#personalPanel{margin-top:20px;border-top:1px solid var(--line);padding:16px 0}
+#personalPanel summary{cursor:pointer;font-weight:700;color:var(--sea)}
+#personalPanel>summary{font-size:19px}
+#personalPanel h3{font-size:17px;margin:20px 0 10px}
+#personalPanel fieldset{border:0;padding:0;margin:0;min-width:0}
+.prefGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:16px}
+#personalPanel label{display:block;font-weight:600;min-width:0}
+#personalPanel small{display:block;color:var(--muted);font-weight:400;font-size:14px;line-height:1.45}
+#personalPanel select,#personalPanel textarea{display:block;background:white;border:1px solid #acc5bf;border-radius:9px;
+  width:100%;max-width:100%;font-size:16px;font-weight:400;padding:10px;margin:6px 0;color:var(--ink)}
+#personalPanel textarea{resize:vertical;font:inherit;font-weight:400}
+#personalPanel input[type=checkbox]{width:auto;accent-color:var(--sea)}
+#personalGuide{padding:16px;background:#eef8f5;border-radius:12px;margin:14px 0;line-height:1.6}
+#personalGuide p{margin-top:10px}
+#personalPanel .flex{margin-top:16px;flex-wrap:wrap}
+#results[data-size=large] article,#results[data-size=large] .question{font-size:19px}
+#results[data-size=extra-large] article,#results[data-size=extra-large] .question{font-size:22px}
+#results[data-size] article p,#results[data-size] blockquote{font-size:inherit}
+#results.darkReader .reply{background:#122f36;color:#f1fcfa;--sea:#8be9cb;--muted:#c4dbd6;--line:#456269}
+#results.darkReader .reply :is(p,blockquote,summary,small,.link){color:inherit}
+#results.darkReader .reply blockquote{background:#21434b}
 </style>
 </head>
 <body id="top" data-privacy="private" data-mode="development" data-session="no">
@@ -394,6 +415,32 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 </form>
 <p class="hint" role="status" id="profileStatus"></p>
 <p class="hint" id="personalIndex">Checking your personal index...</p>
+<details id="personalPanel" hidden>
+<summary>Private AI preferences</summary>
+<p class="hint">Your defaults apply across your workspaces. Only your account can change them.</p>
+<details id="personalGuide">
+<summary>User guide · Personalize your answers</summary>
+<p><b>1. Choose how to search.</b> Try Hybrid for questions in your own words. Use Keyword for names or product codes. Select files in chat to narrow any search.</p>
+<p><b>2. Set a writing style.</b> For a quick briefing, choose Short and Bullets. For technical reviews, try Detailed and Technical. Save, then ask a new question. Your local model may vary in how closely it follows the style or language.</p>
+<p><b>3. Check the evidence.</b> Open a source under an answer to read the exact passage. Quotes stay in their original language. A writing preference cannot add facts to your documents.</p>
+<p><b>4. Control history.</b> Temporary replies stay on screen until you leave or reload. Usage still counts. Use Privacy and security below to manage older chats, retention and exports.</p>
+<p><b>5. Manage defaults.</b> Workspace instructions and passage limits still apply. Reset clears these personal choices and instructions only. Reload discards unsaved edits and fetches the latest saved choices.</p>
+</details>
+<form id="personalForm">
+<fieldset id="personalFields" disabled>
+<h3>Search and answers</h3><div class="prefGrid" id="writingFields"></div>
+<label>Personal instructions<textarea name="instructions" maxlength="1000" rows="3" placeholder="For example, explain abbreviations on first use."></textarea>
+<small id="instructionHelp"></small></label>
+<h3>Reading and history</h3><div class="prefGrid" id="readingFields"></div>
+<label><input type="checkbox" name="temporary"> Temporary replies
+<small>Skip saving new chat messages across your workspaces. Existing chats and retention settings stay unchanged.</small></label>
+<div class="flex"><button type="submit" class="btn primary">Save preferences</button>
+<button class="btn outline" type="button" id="personalReset">Reset defaults</button></div>
+</fieldset>
+</form>
+<div class="flex"><button type="button" class="link" id="personalReload">Reload preferences</button>
+<span id="personalStatus" role="status"></span></div>
+</details>
 <details id="privacyCenter">
 <summary>Privacy and security</summary>
 <h3>Privacy notice · v1.12</h3>
@@ -535,6 +582,7 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <p class="hint" id="historyNote">Questions, replies and cited excerpts are saved according to your retention settings, even if you remove a file.</p>
 </aside>
 <div id="chatMain">
+<p class="hint" hidden id="temporaryNote">Temporary replies are on. New messages will not be saved.</p>
 <div id="chatScope" hidden><span id="scopeNames"></span> <button class="link" id="allFiles">Use all documents</button></div>
 <h3 id="currentTitle" hidden></h3>
 <div id="results" role="log" aria-label="Chat history" tabindex="0"></div>
@@ -639,6 +687,84 @@ function updateAccess(signedIn){
 }
 updateAccess(document.body.dataset.session==='yes');
 let accountId,workspaceId='default',workspaceName='Default';
+let personalSettings={},personalVersion=null;
+const readerScheme=window.matchMedia('(prefers-color-scheme: dark)');
+function applyReading(){
+  const {reading,text_size,sources,temporary}=personalSettings;
+  results.classList.toggle('darkReader',reading==='dark'||(reading==='system'&&readerScheme.matches));
+  results.dataset.size=text_size;
+  results.querySelectorAll('details[data-quote]').forEach(d=>d.open=sources!=='collapsed');
+  byId('temporaryNote').hidden=!temporary;
+}
+readerScheme.addEventListener('change',()=>{if(personalVersion!==null)applyReading()});
+function setupPersonal(){
+  if(document.body.dataset.privacy!=='private')return;
+  const panel=byId('personalPanel'),form=byId('personalForm'),status=byId('personalStatus');
+  const fields=byId('personalFields'),reload=byId('personalReload');
+  panel.hidden=false;
+  const automatic={auto:'Automatic'};
+  function choice(group,key,title,options,help){
+    const label=append(byId(group+'Fields'),'label',title);
+    const select=append(label,'select','');select.name=key;
+    for(const [value,text] of Object.entries(options))select.add(new Option(text,value));
+    append(label,'small',help);
+  }
+  choice('writing','search','Search method',{...automatic,hybrid:'Hybrid',dense:'Semantic',bm25:'Keyword'},
+    'Automatic combines keywords and meaning for answers and uses keywords for regular passage searches.');
+  choice('writing','length','Answer length',{...automatic,short:'Short',detailed:'Detailed'},
+    'Request a brief summary or more detail when the evidence allows.');
+  choice('writing','tone','Tone',{...automatic,professional:'Professional',simple:'Simple',technical:'Technical'},
+    'Choose vocabulary that suits your audience.');
+  choice('writing','format','Answer format',{...automatic,bullets:'Bullets',paragraphs:'Paragraphs'},
+    'Ask for a list or prose. Citations remain attached to each claim.');
+  choice('writing','language','Answer language',{...automatic,English:'English',Hindi:'Hindi',Telugu:'Telugu'},
+    'A request to the local model. Search and quotes use the original text.');
+  choice('reading','text_size','Chat text size',{standard:'Standard',large:'Large','extra-large':'Extra large'},
+    'Adjust question and answer text in the chat reader.');
+  choice('reading','reading','Answer background',{light:'Light',dark:'Dark',system:'Use device setting'},
+    'Change the background of answer cards only.');
+  choice('reading','sources','Source excerpts',{expanded:'Expanded',collapsed:'Collapsed'},
+    'Open quotes automatically or expand them when needed.');
+  async function sync(action=''){
+    if(reload.disabled)return;
+    let body;
+    if(action){
+      body={version:personalVersion};
+      if(action==='save'){
+        const preferences=Object.fromEntries(new FormData(form));
+        preferences.temporary=form.elements.temporary.checked;
+        body.preferences=preferences;
+      }
+    }
+    fields.disabled=reload.disabled=true;
+    status.textContent=action?'Saving…':'Loading…';
+    try{
+      const response=await fetch('/v1/preferences'+(action==='reset'?'/reset':''),{
+        method:body?'POST':'GET',headers:{...accountHeaders(),'Content-Type':'application/json'},
+        cache:'no-store',redirect:'error',body:body?JSON.stringify(body):undefined});
+      if(response.status===401){location.replace('/');return}
+      if(response.status===409)throw Error('Another session saved changes. Reload before saving.');
+      if(!response.ok)throw Error('Preferences unavailable. Retry or contact your administrator.');
+      const data=await response.json();
+      personalSettings=data.preferences;personalVersion=data.version;
+      for(const [key,value] of Object.entries(personalSettings)){
+        const field=form.elements.namedItem(key);
+        if(field.type==='checkbox')field.checked=value;else field.value=value;
+      }
+      form.elements.instructions.disabled=!data.instructions_enabled;
+      byId('instructionHelp').textContent=data.instructions_enabled?
+        'Up to 1,000 characters. Saved encrypted and included in your personal export. Avoid secrets.':
+        'Unavailable until your administrator enables database encryption.';
+      applyReading();
+      status.textContent=action==='reset'?'Defaults restored.':action?'Preferences saved.':'Preferences loaded.';
+    }catch(error){status.textContent=error.message}
+    finally{reload.disabled=false;fields.disabled=personalVersion===null}
+  }
+  form.onsubmit=event=>{event.preventDefault();sync('save')};
+  byId('personalReset').onclick=()=>{if(confirm('Reset all personal AI and reading preferences, including instructions?'))sync('reset')};
+  reload.onclick=()=>sync();
+  return sync();
+}
 const destination=byId('uploadDestination');
 const destinationKey=()=>'docgems.upload.'+accountId+'.'+workspaceId;
 function showDestination(){
@@ -982,6 +1108,7 @@ if(mode==='supabase'){
       message.textContent='Welcome, '+me.display_name;
       byId('accessHint').textContent='Search your personal document index.';
       accountId=me.id;
+      await setupPersonal();
       await initializeSpaces();
       setHistoryMode(me.history_enabled);
       byId('adminLink').hidden=!['admin','super_admin'].includes(me.role);
@@ -1149,7 +1276,8 @@ function cite(article,source){
   const detail=append(article,'details','');
   append(detail,'summary','Found in: '+source.file+' • '+where);
   append(detail,'blockquote',source.quote||('Indexed lines '+source.start+'–'+source.end+' in '+source.file));
-  detail.open=Boolean(source.quote);
+  if(source.quote)detail.dataset.quote='yes';
+  detail.open=Boolean(source.quote)&&personalSettings.sources!=='collapsed';
   if(source.page&&(accountId||mode==='development')){
     const link=append(article,'button','Open PDF · Page '+source.page);
     link.className='link';
@@ -1428,14 +1556,15 @@ form.onsubmit=async e=>{
   if(!question){statusLine.textContent='Enter a search term or question.';return}
   if(mode==='api'&&!token){statusLine.textContent='Enter your DocGems API key.';return}
   const localAnswer=document.body.dataset.privacy==='private'&&action==='ask';
-  const searchMode=localAnswer||starterQuery()?'hybrid':'bm25';
+  const searchMode=personalSettings.search&&personalSettings.search!=='auto'?
+    personalSettings.search:(localAnswer||starterQuery()?'hybrid':'bm25');
   const request=new AbortController();
   historyPanel.inert=true;
   active=request;submit.disabled=true;key.readOnly=true;
   stopChat.hidden=false;
   stopChat.onclick=()=>request.abort();
   const {message,reply}=addQuestion(question);
-  const summary=append(reply,'strong','Searching your docs for exact matches...');
+  const summary=append(reply,'strong','Searching your documents…');
   selectedStarter=terms.value='';notice();
   terms.focus({preventScroll:true});
   results.scrollTop=results.scrollHeight;
@@ -1444,7 +1573,7 @@ form.onsubmit=async e=>{
     const headers={'Content-Type':'application/json',...accountHeaders()};
     if(mode==='api')headers.Authorization='Bearer '+token;
     const response=await fetch(accountId?'/v1/chats/send':'/v1/'+action,{method:'POST',signal:request.signal,redirect:'error',headers,
-      body:JSON.stringify({question,mode:searchMode,...(chosen.size?{files:Array.from(chosen)}:{}),...(accountId?{action,chat_id:chatId}:{})})});
+      body:JSON.stringify({question,mode:searchMode,...(chosen.size?{files:Array.from(chosen)}:{}),...(accountId?{action,chat_id:chatId,temporary:Boolean(personalSettings.temporary)}:{})})});
     if(active!==request)return;
     if(response.status===401&&mode==='supabase'){location.replace('/');return}
     if(response.status===401&&mode==='production'){
@@ -1466,7 +1595,7 @@ form.onsubmit=async e=>{
     if(accountId){
       stopChat.hidden=true;
       displayTurn(reply,{question,action,response:data.response,id:data.turn_id,chat_id:data.chat_id});
-      setHistoryMode(Boolean(data.chat_id));
+      if(!data.temporary)setHistoryMode(Boolean(data.chat_id));
       if(data.chat_id){
         if(!chatId)activeList();
         chatId=data.chat_id;

@@ -4,6 +4,12 @@
 
 DocGems answers questions about Markdown, TXT, CSV, PDF, DOCX, XLSX, PPTX, PNG, JPEG and WebP files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
 
+## Personalize Private AI (v1.18.0)
+
+In a signed-in Private AI account, open **My profile → Private AI preferences**. Choose how to search, request a writing style and language, adjust the chat reader or use temporary replies. Each setting has inline help. Open **User guide** in the panel or read the [full preferences guide](USER_PREFERENCES.md).
+
+**Supabase upgrade required.** Back up PostgreSQL, stop API workers and apply [011_user_preferences.sql](migrations/011_user_preferences.sql) after 010 as the migration owner. Restart with the new code. See [account configuration](ACCOUNTS.md#private-ai-preferences) for encryption, defaults and verification. No new environment variables or reindex are required.
+
 ## Retrieval performance (v1.17.6)
 
 Restart the application after upgrading. No database migration or new credentials are required. Existing indexes remain readable. Rebuilding an older index enables automatic vector and keyword caching for up to 5,000 chunks. File filters remain exact. Local Ollama responses are validated before display.
