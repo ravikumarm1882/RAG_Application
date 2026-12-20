@@ -42,9 +42,13 @@ class RetrievalTests(unittest.TestCase):
         self.rag.generator.assert_not_called()
 
     def test_empty_vector_results(self):
+        with patch("rag_training.store.SearchIndex.dense", return_value=[]):
+            self.assertEqual(self.rag.retrieve("beta")[0]["file"], "b.txt")
+        self.rag.store.cache_size = 0
         with patch("rag_training.store.QdrantClient.query_points") as query:
             query.return_value.points = []
             self.assertEqual(self.rag.retrieve("beta")[0]["file"], "b.txt")
+            query.assert_called_once()
 
     def test_dimension_mismatch(self):
         self.embed.side_effect = [[1.]]

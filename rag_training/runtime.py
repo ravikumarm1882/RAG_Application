@@ -100,6 +100,9 @@ def check_time():
 def event(name, **fields):
     stats = _meter.get()
     if stats is not None:
+        if name in ("search", "ranking", "generation", "ttft", "embedding", "dense", "lexical"):
+            key = name + "_ms"
+            stats[key] = stats.get(key, 0) + fields["elapsed_ms"]
         if name in ("Gemini", "Groq"):
             stats["provider_calls"] += 1
         elif name == "usage":

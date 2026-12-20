@@ -2,8 +2,34 @@
 
 import logging
 import math
+from collections import OrderedDict
+from hashlib import sha256
+from threading import Lock
 
 from .runtime import event
+
+
+def cached_scores(scorer, capacity):
+    """Cache deterministic scores without retaining questions or document text."""
+    cache = OrderedDict()
+    lock = Lock()
+
+    def score(question, texts):
+        key = tuple(sha256(text.encode()).digest() for text in (question, *texts))
+        with lock:
+            if key in cache:
+                cache.move_to_end(key)
+                event("cache_hit", cache="ranking")
+                return cache[key]
+        values = tuple(scorer(question, texts))
+        if len(values) == len(texts) and all(0 <= s <= 1 for s in values):
+            with lock:
+                cache[key] = values
+                if len(cache) > capacity:
+                    cache.popitem(last=False)
+        return values
+
+    return score
 
 
 class MiniLM:

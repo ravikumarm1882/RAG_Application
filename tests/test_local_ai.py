@@ -9,6 +9,36 @@ from rag_training.local_ai import BGE, E5, LocalEmbedder, ollama_json, privacy_m
 
 
 class PrivateModeTests(unittest.TestCase):
+    @patch.dict(os.environ, PRIVACY_MODE="private", DOCGEMS_EXTRACTIVE="1")
+    @patch("rag_training.providers.ollama_json")
+    def test_extract_only_existing_line(self, generate):
+        passages = [{"id": "S2", "text": "Heading\n\nExact source."}]
+        generate.return_value = {"line": 2}
+        claim, = providers.groq_generate("question", passages)["claims"]
+        self.assertEqual(claim["evidence"], [{"id": "S2", "quote": "Exact source."}])
+        for invalid in (0, -1, 3, True, "2"):
+            generate.return_value = {"line": invalid}
+            self.assertEqual(providers.groq_generate("question", passages)["claims"], [])
+
+    @patch("rag_training.local_ai.HTTPConnection")
+    def test_interrupted_stream(self, connection):
+        response = connection.return_value.getresponse.return_value
+        response.status = 200
+        response.readline.side_effect = [b'{"message":{"content":"{}"}}', b""]
+        with self.assertRaisesRegex(RuntimeError, "Incomplete"):
+            ollama_json("test", "private", {})
+        connection.return_value.close.assert_called_once()
+
+    @patch.dict(os.environ, PRIVACY_MODE="private", DOCGEMS_EXTRACTIVE="1")
+    @patch("rag_training.providers.ollama_json")
+    def test_comparison_requires_multiple_lines(self, generate):
+        passages = [{"id": "S1", "text": "First"}, {"id": "S2", "text": "Second"}]
+        generate.return_value = {"first": 1, "second": 1}
+        self.assertEqual(providers.groq_generate("Compare", passages)["claims"], [])
+        generate.return_value = {"first": 1, "second": 2}
+        claims = providers.groq_generate("Compare", passages)["claims"]
+        self.assertEqual([c["text"] for c in claims], ["First", "Second"])
+
     def setUp(self):
         env = patch.dict(os.environ, {"GROQ_API_KEY": "unused", "GEMINI_API_KEY": "unused"}, clear=True)
         env.start()
@@ -68,8 +98,13 @@ class PrivateModeTests(unittest.TestCase):
         response.status = 200
         response.read.return_value = json.dumps({"message": {"content": '{"claims":[]}'},
                                                  "prompt_eval_count": 23, "eval_count": 7})
+        response.readline.side_effect = [
+            b'{"message":{"content":"{\\"claims\\":"},"done":false}',
+            b'{"message":{"content":"[]}"},"done":true,"prompt_eval_count":23,"eval_count":7}',
+        ]
         with measure() as stats:
             self.assertEqual(providers.groq_generate("question", []), {"claims": []})
+        self.assertIn("ttft_ms", stats)
         self.assertEqual(stats["ollama_tokens"], 30)
         args = connection.return_value.request.call_args.args
         self.assertEqual(args[1], "/api/chat")

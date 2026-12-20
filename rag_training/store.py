@@ -1,6 +1,7 @@
 ﻿import json
 import logging
 import math
+import os
 import re
 from collections import Counter, OrderedDict
 from copy import deepcopy
@@ -11,7 +12,8 @@ from uuid import UUID, uuid4
 import portalocker
 from qdrant_client import QdrantClient, models
 
-from .runtime import check_time, event, remaining
+from .runtime import check_time, event, remaining, stage
+from .search_index import SearchIndex
 
 
 COLLECTION = "passages"
@@ -85,6 +87,8 @@ class QdrantStore:
         self._queries = OrderedDict()
         self._results = OrderedDict()
         self._generation = None
+        self._index = None
+        self.hnsw = os.getenv("DOCGEMS_HNSW") == "1"
 
     def _remember(self, cache, key, value):
         if self.cache_size:
@@ -161,6 +165,7 @@ class QdrantStore:
                     "generation": generation,
                     "model": self.embedding_model,
                     "dimensions": len(chunks[0]["vector"]),
+                    "count": len(chunks),
                 }), encoding="utf-8")
             with self._lock():
                 previous = self._active()
@@ -189,6 +194,7 @@ class QdrantStore:
             self._queries.clear()
             self._results.clear()
             self._generation = None
+            self._index = None
         if active:
             rmtree(self.path / active["generation"], ignore_errors=True)
 
@@ -238,10 +244,26 @@ class QdrantStore:
         if not (self.path / active["generation"]).is_dir():
             raise RuntimeError("Qdrant index files are missing. Rebuild the index.")
         if active["generation"] != self._generation:
+            self._index = None
             self._queries.clear()
             self._results.clear()
             self._generation = active["generation"]
         return active
+
+    def _load_index(self, database):
+        client = QdrantClient(path=str(database))
+        try:
+            points, offset = [], None
+            while True:
+                check_time()
+                batch, offset = client.scroll(collection_name=COLLECTION, offset=offset,
+                                              limit=BATCH_SIZE, with_vectors=True, with_payload=True)
+                points.extend(batch)
+                if offset is None:
+                    break
+        finally:
+            client.close()
+        return SearchIndex(points, self.hnsw and len(points) >= 1000)
 
     def search(self, embed_query, limit, *, question, mode, include_vectors=False, files=None):
         if mode not in RETRIEVAL_MODES:
@@ -270,7 +292,8 @@ class QdrantStore:
         # Provider retries and sleeps must never hold the Qdrant file lock.
         if mode != "bm25" and vector is None:
             try:
-                vector = embed_query()
+                with stage("embedding"):
+                    vector = embed_query()
             except (RuntimeError, OSError, ValueError) as error:
                 check_time()
                 if mode == "dense":
@@ -287,32 +310,49 @@ class QdrantStore:
                 raise RuntimeError("Embedding dimensions changed. Rebuild the index.")
             if vector is not None and question not in self._queries:
                 self._remember(self._queries, question, vector)
-            client = QdrantClient(path=str(database))
+            index = client = None
+            if self.cache_size and (self.hnsw or active.get("count", 5001) <= 5000):
+                if self._index is None:
+                    self._index = self._load_index(database)
+                index = self._index
+                selected = index.scope(files)
+            else:
+                client = QdrantClient(path=str(database))
             try:
                 dense = []
                 if vector is not None:
-                    dense = client.query_points(
-                        collection_name=COLLECTION, query=vector, limit=depth, query_filter=scope,
-                        with_payload=True, with_vectors=False,
-                    ).points
+                    with stage("dense"):
+                        if index is not None:
+                            dense = index.dense(vector, depth, selected)
+                        else:
+                            dense = client.query_points(
+                                collection_name=COLLECTION, query=vector, limit=depth, query_filter=scope,
+                                with_payload=True, with_vectors=False,
+                            ).points
                 ranked = dense
                 if vector is not None and not dense and mode != "dense":
                     event("fallback", reason="empty_dense", method="bm25")
                 if mode == "hybrid" or (mode != "dense" and not dense):
-                    lexical = bm25_search(client, question, depth, scope)
+                    with stage("lexical"):
+                        lexical = (index.lexical(question, depth, selected) if index is not None
+                                   else bm25_search(client, question, depth, scope))
                     ranked = reciprocal_rank_fusion(dense, lexical, limit) if dense else lexical
                 ranked = ranked[:limit]
                 if include_vectors and ranked:
-                    records = client.retrieve(
-                        collection_name=COLLECTION, ids=[p.id for p in ranked],
-                        with_payload=False, with_vectors=True,
-                    )
-                    vectors = {p.id: p.vector for p in records}
+                    if index is not None:
+                        vectors = {p.id: index.matrix[index.rows[p.id]].tolist() for p in ranked}
+                    else:
+                        records = client.retrieve(
+                            collection_name=COLLECTION, ids=[p.id for p in ranked],
+                            with_payload=False, with_vectors=True,
+                        )
+                        vectors = {p.id: p.vector for p in records}
                     results = [dict(p.payload, vector=vectors[p.id]) for p in ranked]
                 else:
                     results = [point.payload for point in ranked]
                 if mode == "bm25" or dense:
                     self._remember(self._results, key, results)
-                return results
+                return deepcopy(results) if index is not None else results
             finally:
-                client.close()
+                if client is not None:
+                    client.close()

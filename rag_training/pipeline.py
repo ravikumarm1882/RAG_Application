@@ -15,7 +15,7 @@ from .graph import PassageGraph, run_agent, named_seed, visible_text
 from .providers import (
     EMBEDDING_MODEL, gemini_embed, groq_assess, groq_generate, groq_plan, groq_rewrite, groq_verify,
 )
-from .ranking import select_passages
+from .ranking import MiniLM, cached_scores, select_passages
 from .runtime import Runtime, event, operation, stage
 from .store import QdrantStore
 
@@ -193,6 +193,8 @@ class RAGPipeline:
         if type(cache_size) is not int or cache_size < 0:
             raise ValueError("cache_size must be a nonnegative integer.")
         self.store = QdrantStore(self.index_path, self.embedding_model, cache_size)
+        if type(reranker) is MiniLM and cache_size:
+            self.reranker = cached_scores(reranker, cache_size)
         self.last_index_stats = None
 
     def _embed(self, text, *, query=False):

@@ -3,9 +3,17 @@ from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
 from rag_training.pipeline import RAGPipeline
+from rag_training.ranking import cached_scores
 
 
 class RankingTests(unittest.TestCase):
+    def test_score_cache_tracks_order_and_evicts(self):
+        scorer = Mock(return_value=[.1, .9])
+        score = cached_scores(scorer, 1)
+        for texts in (["a", "b"], ["a", "b"], ["b", "a"], ["a", "b"]):
+            self.assertEqual(score("q", texts), (.1, .9))
+        self.assertEqual(scorer.call_count, 3)
+
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)

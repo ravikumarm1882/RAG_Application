@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import time
 from functools import lru_cache
 from hashlib import sha256
 from http.client import HTTPConnection, HTTPException
@@ -127,7 +128,8 @@ def ollama_json(prompt, content, schema, *, image=None):
         raise ValueError("Choose a local Ollama model.")
     # Keep chart descriptions within the CPU inference deadline on Qwen3-VL.
     fast_vision = image is not None and model.lower().split(":")[0] == "qwen3-vl"
-    body = json.dumps({"model": model, "stream": False, "format": schema,
+    stream = image is None
+    body = json.dumps({"model": model, "stream": stream, "format": schema,
                        **({"think": False} if fast_vision else {}),
                        "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 2048},
                        "messages": [{"role": "system", "content": prompt},
@@ -135,11 +137,31 @@ def ollama_json(prompt, content, schema, *, image=None):
     check_time()
     conn = HTTPConnection("127.0.0.1", int(match[1]), timeout=min(120, remaining()))
     try:
+        started = time.monotonic()
         conn.request("POST", "/api/chat", body, {"Content-Type": "application/json"})
         response = conn.getresponse()
         if response.status != 200:
             raise RuntimeError("Ollama unavailable. Check the installed model and service.")
-        result = json.loads(response.read(2**20))
+        if stream:
+            parts = []
+            budget = 2**20
+            while True:
+                check_time()
+                line = response.readline(budget + 1)
+                budget -= len(line)
+                if not line or budget < 0:
+                    raise RuntimeError("Incomplete or oversized Ollama stream.")
+                result = json.loads(line)
+                content = result["message"]["content"]
+                if content:
+                    if not parts:
+                        event("ttft", elapsed_ms=round((time.monotonic() - started) * 1000, 2))
+                    parts.append(content)
+                if result.get("done") is True:
+                    break
+            result["message"]["content"] = "".join(parts)
+        else:
+            result = json.loads(response.read(2**20))
         counts = [result.get(key) for key in ("prompt_eval_count", "eval_count")]
         event("usage", provider="Ollama", total_tokens=sum(n for n in counts if type(n) is int and n >= 0))
         if result.get("done_reason") == "length":

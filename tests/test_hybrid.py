@@ -33,6 +33,15 @@ class HybridTests(unittest.TestCase):
             for file, text, vector in rows
         ])
 
+    def test_scoped_index_matches_uncached(self):
+        other = RAGPipeline(self.rag.index_path, top_k=1, embedder=self.embed,
+                            embedding_model="fixture", cache_size=0)
+        for mode in ("dense", "bm25", "hybrid"):
+            for files in (None, ["b.txt", "d.txt"], ["missing.txt"]):
+                with self.subTest(mode=mode, files=files):
+                    self.assertEqual(self.rag.retrieve("billing", mode=mode, files=files),
+                                     other.retrieve("billing", mode=mode, files=files))
+
     def test_compare_all(self):
         args = ["rag-training", "evaluate", "--compare-all", "--k", "1",
                 "--results-dir", str(self.dataset.parent / "reports"),
