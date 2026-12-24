@@ -2,6 +2,16 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.18.2 — Advanced answer customization
+
+- Choose an audience, template, section, tone, length and layout for one question or save defaults. View cited findings as steps, bullets or a table. Copy answers and tables.
+- Regenerate, simplify or expand new Private AI replies using their original file scope and the current index. Temporary replies remain temporary.
+- Verify supported price and response comparisons against subject-specific source lines. Return unambiguous reporting deadlines directly. Source wording may remain in its original language.
+
+**Upgrade from v1.18.1**
+
+Restart the application. Migration 011 remains sufficient. No new model, provider key or index rebuild is required. See the [guide and limitations](https://github.com/ravikumarm1882/RAG_Application/blob/v1.18.2/ANSWER_CUSTOMIZATION.md).
+
 ## v1.18.1 — Quick, Balanced and Deep Research
 
 - Save a Private AI answer mode or select one for the next question. Existing accounts start with Balanced.

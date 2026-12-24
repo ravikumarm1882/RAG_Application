@@ -1,5 +1,11 @@
 # Local latency measurements
 
+## v1.18.2 customization checks · December 24, 2026
+
+With local BGE, run `python -m scripts.latency --answer-mode deep --answer-start 9 --answers 5`. All three answerable cases matched all expected citation starts, including monthly prices and incident reporting. Both unsupported cases abstained. Reference token F1 averaged 0.493. Mean total time was 8 ms on these five cases. These specific requests used direct source lines or abstained without model inference. This result does not predict general chat latency.
+
+With Qwen 2.5 3B, `python -m scripts.check_customization` tested a single English passage and core-hours question in three requested answer languages. All three returned verified quotations. English took 24.65 seconds, Hindi 13.43 and Telugu 8.01. Only English used the requested script. The reader warns when Hindi or Telugu script is absent. These observations do not establish multilingual quality.
+
 ## v1.18.1 answer modes · December 21, 2026
 
 Run from the repository root with local BGE and Ollama Qwen 2.5 3B available. Use the default generative path with `DOCGEMS_EXTRACTIVE=0`. The following commands use an isolated copy of observatory.md.

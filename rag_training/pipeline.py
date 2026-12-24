@@ -5,6 +5,7 @@ from pathlib import Path
 
 from .document_crypto import binary, text_stream
 from .answer_modes import fit_evidence
+from .evidence import direct_evidence
 from .media import fingerprint, recognize, image_text
 from .formats import IMAGES, office_text, check_office
 from .local_ai import LocalEmbedder, privacy_mode
@@ -374,7 +375,8 @@ class RAGPipeline:
         if self.instructions:
             prompt = json.dumps({"question": question, "workspace_preferences": self.instructions},
                                 ensure_ascii=False)
-        if self.answer_mode:
+        direct = direct_evidence(question, passages) if self.answer_mode and not chain else None
+        if self.answer_mode and direct is None:
             passages = fit_evidence(prompt, passages, self.answer_mode, question=question)
         if passages and self.context_tokens is not None:
             fitted = fit_context(question, passages, self.context_tokens)
@@ -387,8 +389,13 @@ class RAGPipeline:
         if self.strategy == "auto" and not relevant(question, " ".join(visible_text(p["text"]) for p in passages)):
             event("abstain", reason="question_coverage")
             return []
-        with stage("generation"):
-            output = self.generator(prompt, [passage.copy() for passage in passages])
+        if direct is not None:
+            event("direct_evidence", selected=len(direct))
+            output = {"claims": [{"text": quote, "evidence": [{"id": source, "quote": quote}]}
+                                 for source, quote in direct]}
+        else:
+            with stage("generation"):
+                output = self.generator(prompt, [passage.copy() for passage in passages])
         claims = validate_claims(output, passages)
         if self.strategy == "auto":
             sources = {p["id"]: visible_text(p["text"]) for p in passages}

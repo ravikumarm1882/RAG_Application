@@ -289,6 +289,18 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 #answerModes input:checked+span{background:#e1f7ee;color:#045448;border-color:#056d60;box-shadow:inset 0 0 0 1px #056d60}
 #answerModes input:focus-visible+span{outline:3px solid #458bff;outline-offset:2px}
 #answerModes small{display:block;color:var(--muted);margin-top:8px}
+#customAnswer{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px}
+#customAnswer summary{cursor:pointer;color:var(--sea);font-weight:600}
+#customAnswer .prefGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:8px}
+#customAnswer small{display:block;margin-top:7px;color:var(--muted)}
+.answerTable{max-width:100%;overflow:auto;margin-top:12px}
+.answerTable table{border-collapse:collapse;width:100%;font-size:inherit}
+.answerTable th,.answerTable td{vertical-align:top;text-align:left;padding:10px;border:1px solid var(--line);min-width:110px}
+.answerTable th{background:#096c5d;color:white}
+#results .inlineRef{display:inline-flex;align-items:center;padding:2px 6px;border-radius:6px;font-size:.85em;color:#075748;background:#d3f4eb;margin-left:5px}
+#results .answerBody strong{display:inline;font-size:inherit}
+#results .answerBody code{white-space:pre-wrap;overflow-wrap:anywhere}
+#results .answerBody :is(ol,ul){padding-inline-start:24px}
 </style>
 </head>
 <body id="top" data-privacy="private" data-mode="development" data-session="no">
@@ -430,6 +442,8 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <p class="hint">Your defaults apply across your workspaces. Only your account can change them.</p>
 <details id="personalGuide">
 <summary>User guide · Personalize your answers</summary>
+<p><b>Customize one answer.</b> In chat choose Answer with citations, then Customize answer. Ask for steps, bullets or a table. Saved defaults return after sending. Use a numbered reference to open the exact source. Copy answer includes the sources. Copy table copies tab-separated cells.</p>
+<p><b>Try another version.</b> Regenerate, Simplify and More detail send a new question using the original file selection against the current index. Each uses your allowance. Temporary answers stay temporary. Verified prices and deadlines can be quoted verbatim even if you choose another language.</p>
 <p><b>Answer modes.</b> Choose Quick for a single fact, Balanced for everyday questions, or Deep Research to compare evidence across more passages. Deep Research uses your indexed documents only and may take longer. If any generated claim fails verification, it withholds the whole answer. Choose a mode in chat to override your saved default for one question.</p>
 <p><b>1. Choose how to search.</b> Try Hybrid for questions in your own words. Use Keyword for names or product codes. Select files in chat to narrow any search.</p>
 <p><b>2. Set a writing style.</b> For a quick briefing, choose Short and Bullets. For technical reviews, try Detailed and Technical. Save, then ask a new question. Your local model may vary in how closely it follows the style or language.</p>
@@ -615,6 +629,9 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 </div>
 <small id="modeHelp" aria-live="polite"></small>
 </fieldset>
+<details id="customAnswer" hidden><summary>Customize answer</summary>
+<small>For the next answer only. Leave a choice unchanged to use your defaults.</small>
+<div class="prefGrid" id="oneAnswerFields"></div></details>
 <p class="hint" id="notice">Keyword search uses the local index. No AI provider is needed for the default server.</p>
 <button type="submit" class="btn" id="submit">Send <svg class="icon"><use href="#arrow"/></svg></button>
 <button type="button" class="btn" hidden id="stopChat">Stop</button>
@@ -709,6 +726,27 @@ updateAccess(document.body.dataset.session==='yes');
 let accountId,workspaceId='default',workspaceName='Default';
 let personalSettings={},personalVersion=null;
 const answerLabels={quick:'Quick',balanced:'Balanced',deep:'Deep Research'};
+const presentationChoices=[
+  ['length','Answer length',['short','medium','detailed','comprehensive'],'Request a brief answer or more context where supported.'],
+  ['tone','Tone',['professional','simple','technical','friendly','academic'],'Choose how formal or technical to sound.'],
+  ['format','Answer format',['bullets','paragraphs','table','steps'],'Show each cited claim as a paragraph, bullet, table row or numbered step.'],
+  ['language','Answer language',['English','Hindi','Telugu'],'The model may use the original language. Quotes stay verbatim.'],
+  ['audience','Audience',['beginner','intermediate','expert'],'Choose how much background knowledge to assume.'],
+  ['template','Instruction template',['briefing','study','review'],'Briefing emphasizes findings, Study explains terms and Review highlights obligations.'],
+  ['section','Section focus',['summary','findings','recommendations'],'Focus on a summary, findings or recommendations stated in the source.']
+];
+const pretty=value=>value==='auto'?'Automatic':value.charAt(0).toUpperCase()+value.slice(1);
+for(const [key,title,values,help] of presentationChoices){
+  const label=append(byId('oneAnswerFields'),'label',title);
+  const field=append(label,'select','');field.dataset.option=key;
+  field.add(new Option('Use default',''));
+  for(const value of ['auto',...values])field.add(new Option(pretty(value),value));
+  append(label,'small',help);
+}
+function presentationOverrides(){
+  return Object.fromEntries([...byId('oneAnswerFields').querySelectorAll('select')]
+    .filter(field=>field.value).map(field=>[field.dataset.option,field.value]));
+}
 const modeHelp={
   quick:'For one fact. Checks up to three passages.',
   balanced:'For everyday questions. Uses your workspace depth and reranks comparisons.',
@@ -744,14 +782,9 @@ function setupPersonal(){
     'Quick checks fewer passages. Balanced uses workspace depth. Deep Research doubles depth up to 12 and checks every claim.');
   choice('writing','search','Search method',{...automatic,hybrid:'Hybrid',dense:'Semantic',bm25:'Keyword'},
     'Automatic combines keywords and meaning for answers and uses keywords for regular passage searches.');
-  choice('writing','length','Answer length',{...automatic,short:'Short',detailed:'Detailed'},
-    'Request a brief summary or more detail when the evidence allows.');
-  choice('writing','tone','Tone',{...automatic,professional:'Professional',simple:'Simple',technical:'Technical'},
-    'Choose vocabulary that suits your audience.');
-  choice('writing','format','Answer format',{...automatic,bullets:'Bullets',paragraphs:'Paragraphs'},
-    'Ask for a list or prose. Citations remain attached to each claim.');
-  choice('writing','language','Answer language',{...automatic,English:'English',Hindi:'Hindi',Telugu:'Telugu'},
-    'A request to the local model. Search and quotes use the original text.');
+  for(const [key,title,values,help] of presentationChoices){
+    choice('writing',key,title,Object.fromEntries(['auto',...values].map(v=>[v,pretty(v)])),help);
+  }
   choice('reading','text_size','Chat text size',{standard:'Standard',large:'Large','extra-large':'Extra large'},
     'Adjust question and answer text in the chat reader.');
   choice('reading','reading','Answer background',{light:'Light',dark:'Dark',system:'Use device setting'},
@@ -1207,6 +1240,7 @@ terms.oninput=()=>{selectedStarter='';notice()};
 function notice(){
   const privacy=document.body.dataset.privacy;
   byId('answerModes').hidden=privacy!=='private'||kind.value!=='ask';
+  byId('customAnswer').hidden=byId('answerModes').hidden;
   if(privacy==='private'&&kind.value==='ask'){
     const current=form.elements.answerMode.value,preferred=personalSettings.answer_mode||'balanced';
     byId('modeHelp').textContent=modeHelp[current]+(current===preferred?'':' Next answer only. Then '+answerLabels[preferred]+'.');
@@ -1320,6 +1354,7 @@ function cite(article,source){
     link.className='link';
     link.onclick=()=>preview(source.file,source.page,source.source_hash,link);
   }
+  return detail;
 }
 function addQuestion(question){
   const message=append(results,'div','');
@@ -1330,6 +1365,24 @@ function addQuestion(question){
   reply.className='reply';
   return {message,reply};
 }
+// A deliberately small Markdown subset. Never pass document/model text to an HTML parser.
+function richText(parent,text){
+  let list;
+  for(const line of text.split('\n')){
+    const m=line.match(/^\s*(?:(\d+[.)])|([-*+]))\s+(.+)$/);
+    const tag=m&&(m[1]?'ol':'ul');
+    if(!m)list=null;
+    else if(!list||list.localName!==tag)list=append(parent,tag,'');
+    const holder=m?append(list,'li',''):append(parent,/^#{1,4} /.test(line)?'h4':'p','');
+    const value=m?m[3]:line.replace(/^#{1,4} /,'');
+    for(const piece of value.split(/(\*\*[^*\n]+\*\*|\x60[^\x60\n]+\x60|\*[^*\n]+\*)/g)){
+      if(piece.startsWith('**')&&piece.endsWith('**')&&piece.length>4)append(holder,'strong',piece.slice(2,-2));
+      else if(piece.length>2&&piece.at(-1)===piece[0]&&['*','\x60'].includes(piece[0]))
+        append(holder,piece[0]==='*'?'em':'code',piece.slice(1,-1));
+      else holder.append(document.createTextNode(piece));
+    }
+  }
+}
 function renderResponse(reply,summary,action,data){
     const items=action==='ask'?data.claims:data;
     summary.textContent=items.length?(action==='ask'?'Answer with sources':'Matching passages · '+items.length)
@@ -1339,12 +1392,42 @@ function renderResponse(reply,summary,action,data){
       append(reply,'small',direct?'Evidence confidence · Direct quote':'Evidence confidence · Partial text match')
         .title='Compares answer wording with cited excerpts. Review the sources for meaning and context.';
     }
+    if(action==='retrieve'){
+      for(const item of items){
+        const article=append(reply,'article','');
+        append(article,'p',item.text);cite(article,item);
+      }
+      return;
+    }
+    if(!items.length)return;
+    const prefs=data.replay?.presentation||{};
+    const script={Hindi:/[\u0900-\u097f]/,Telugu:/[\u0c00-\u0c7f]/}[prefs.language];
+    if(script&&!items.some(item=>script.test(item.text)))
+      append(reply,'small','The answer is not in '+prefs.language+'. Showing the verified wording available.');
+    const body=append(reply,'div','');body.className='answerBody';
+    if(prefs.section&&prefs.section!=='auto')append(body,'h4',pretty(prefs.section));
+    let container=body,tag='article';
+    if(prefs.format==='table'){
+      const scroll=append(body,'div','');scroll.className='answerTable';scroll.tabIndex=0;
+      const table=append(scroll,'table',''),head=table.createTHead().insertRow();
+      for(const title of ['Finding','Evidence'])append(head,'th',title).scope='col';
+      container=table.createTBody();tag='tr';
+    }else if(['bullets','steps'].includes(prefs.format)){
+      container=append(body,prefs.format==='steps'?'ol':'ul','');tag='li';
+    }
+    let number=0;
     for(const item of items){
-      const article=append(reply,'article','');
-      append(article,'p',item.text);
-      if(action==='retrieve')cite(article,item);
+      const row=append(container,tag,'');
+      const cell=tag==='tr'?row.insertCell():row;
+      richText(cell,item.text);
+      const evidence=tag==='tr'?row.insertCell():row;
       for(const ref of item.citations||[]){
-        cite(article,ref);
+        const detail=cite(evidence,ref);
+        const badge=document.createElement('button');
+        badge.type='button';badge.className='inlineRef';badge.textContent='['+(++number)+']';
+        badge.setAttribute('aria-label','Show citation '+number+' from '+ref.file);
+        cell.insertBefore(badge,cell.querySelector('details'));
+        badge.onclick=()=>{detail.open=true;detail.querySelector('summary').focus()};
       }
     }
 }
@@ -1476,6 +1559,30 @@ function displayTurn(reply,turn){
     };
     return button;
   }
+  if(turn.action==='ask'){
+    const claims=turn.response.claims||[],original=turn.response.replay;
+    async function copyAnswer(table){
+      const rows=claims.map(c=>[c.text,...c.citations.map(r=>
+        r.file+' · '+(r.quote_start??r.start)+' — '+r.quote)]);
+      const clean=value=>value.replace(/[\t\r\n]+/g,' ').replace(/^\s*[=+\-@]/,"'$&");
+      const text=table?['Finding\tEvidence',...rows.map(([t,...refs])=>
+        clean(t)+'\t'+clean(refs.join(' | ')))].join('\n'):rows.map(r=>r.join('\n')).join('\n\n');
+      await navigator.clipboard.writeText(text);
+      statusLine.textContent=table?'Table copied.':'Answer and sources copied.';
+    }
+    if(claims.length){
+      tool('Copy answer',()=>copyAnswer(false));
+      if(original?.presentation?.format==='table')tool('Copy table',()=>copyAnswer(true));
+    }
+    if(original&&document.body.dataset.privacy==='private'){
+      for(const [label,style] of [['Regenerate',{}],['Simplify',{tone:'simple',audience:'beginner',length:'short'}],
+                                  ['More detail',{length:'comprehensive'}]]){
+        tool(label,()=>sendQuestion({...original,question:turn.question,
+          temporary:!turn.id,presentation:{...original.presentation,...style}}))
+          .title='Ask again with the original file selection. Uses one question.';
+      }
+    }
+  }
   const source=turn.chat_id||chatId;
   const path='/'+source+'/turns/'+turn.id;
   async function branch(include,question){
@@ -1500,7 +1607,10 @@ function displayTurn(reply,turn){
       if(value&&value.length>2000)throw Error('Use up to 2,000 characters.');
       if(value)return branch(false,value);
     });
-    tool('Regenerate',()=>branch(false,turn.question)).title='Retry in a new branch using the current document selection';
+    if(!turn.response.replay)tool('Retry with current files',()=>{
+      if(confirm('This older reply has no saved file selection. Use your current selection in a new branch?'))
+        return branch(false,turn.question);
+    });
     async function update(field,value){
       bar.inert=true;
       try{
@@ -1584,18 +1694,22 @@ byId('deleteChat').onclick=()=>{
     loadChats(true,null,()=>historyRequest('/'+chatId+'/delete',{}));
   }
 };
-form.onsubmit=async e=>{
-  e.preventDefault();
+form.onsubmit=e=>{e.preventDefault();sendQuestion()};
+async function sendQuestion(retry){
   if(active||submit.disabled)return;
-  if(chosen.size>250){statusLine.textContent='Select up to 250 documents.';return}
-  const question=terms.value.trim(),token=key.value.trim(),action=kind.value;
+  if(!retry&&chosen.size>250){statusLine.textContent='Select up to 250 documents.';return}
+  const question=retry?retry.question:terms.value.trim(),token=key.value.trim(),action=retry?'ask':kind.value;
   statusLine.textContent='';
   if(!question){statusLine.textContent='Enter a search term or question.';return}
   if(mode==='api'&&!token){statusLine.textContent='Enter your DocGems API key.';return}
   const localAnswer=document.body.dataset.privacy==='private'&&action==='ask';
-  const answerMode=localAnswer?form.elements.answerMode.value:undefined;
-  const searchMode=personalSettings.search&&personalSettings.search!=='auto'?
-    personalSettings.search:(localAnswer||starterQuery()?'hybrid':'bm25');
+  const answerMode=localAnswer?(retry?.answer_mode||form.elements.answerMode.value):undefined;
+  const searchMode=retry?.mode||(personalSettings.search&&personalSettings.search!=='auto'?
+    personalSettings.search:(localAnswer||starterQuery()?'hybrid':'bm25'));
+  const files=retry?retry.files:(chosen.size?Array.from(chosen):null);
+  const presentation=localAnswer?(retry?.presentation||presentationOverrides()):undefined;
+  const payload={question,mode:searchMode,answer_mode:answerMode,presentation,...(files?{files}:{}),
+    ...(accountId?{action,chat_id:chatId,temporary:Boolean(personalSettings.temporary||retry?.temporary)}:{})};
   const request=new AbortController();
   historyPanel.inert=true;
   active=request;submit.disabled=true;key.readOnly=true;
@@ -1603,7 +1717,13 @@ form.onsubmit=async e=>{
   stopChat.onclick=()=>request.abort();
   const {message,reply}=addQuestion(question);
   const summary=append(reply,'strong',(answerMode?answerLabels[answerMode]+' · ':'')+'Searching your documents…');
-  selectedStarter=terms.value='';resetAnswerMode();
+  if(!retry){
+    selectedStarter=terms.value='';resetAnswerMode();
+    if(localAnswer){
+      for(const field of byId('oneAnswerFields').querySelectorAll('select'))field.value='';
+      byId('customAnswer').open=false;
+    }
+  }
   terms.focus({preventScroll:true});
   results.scrollTop=results.scrollHeight;
   reply.scrollIntoView({block:'nearest'});
@@ -1611,7 +1731,7 @@ form.onsubmit=async e=>{
     const headers={'Content-Type':'application/json',...accountHeaders()};
     if(mode==='api')headers.Authorization='Bearer '+token;
     const response=await fetch(accountId?'/v1/chats/send':'/v1/'+action,{method:'POST',signal:request.signal,redirect:'error',headers,
-      body:JSON.stringify({question,mode:searchMode,answer_mode:answerMode,...(chosen.size?{files:Array.from(chosen)}:{}),...(accountId?{action,chat_id:chatId,temporary:Boolean(personalSettings.temporary)}:{})})});
+      body:JSON.stringify(payload)});
     if(active!==request)return;
     if(response.status===401&&mode==='supabase'){location.replace('/');return}
     if(response.status===401&&mode==='production'){
@@ -1639,7 +1759,10 @@ form.onsubmit=async e=>{
         chatId=data.chat_id;
         await loadChats(false);
       }else statusLine.textContent='This reply was not saved.';
-    }else displayTurn(reply,{question,action,response:data});
+    }else{
+      if(localAnswer)data.replay={files,mode:searchMode,answer_mode:answerMode,presentation};
+      displayTurn(reply,{question,action,response:data});
+    }
   }catch(error){
     if(active===request)summary.textContent=request.signal.aborted?'Stopped.':'Could not reach the DocGems API. Check your connection.';
   }finally{

@@ -1,5 +1,7 @@
 # RAG evaluation
 
+For v1.18.2 run `python -m unittest tests.test_customization` for deterministic evidence checks and `python -m scripts.check_customization` with Ollama for a local English, Hindi and Telugu smoke test. Script detection alone cannot establish fluency or translation quality. See [results](LATENCY.md).
+
 Use `python -m scripts.latency --answer-mode balanced --answers 3` to benchmark a private chat profile on the isolated golden fixture. Substitute `quick` or `deep`. Use `--answer-start 9 --answers 5` for comparisons, incident reporting and unsupported questions. The generation range is zero-based. Retrieval metrics always cover the full set. Profile runs use the automatic graph strategy, workspace depth six and each mode's own context and ranking policy. See [latency measurements](LATENCY.md).
 
 The CLI benchmarks use pipeline defaults and do not load signed-in account preferences. For personalized Private AI, test explicit search modes and compare the same questions with default and custom writing guidance. Check that source quotes remain verbatim and inspect language quality separately. Run the account integration tests with an isolated PostgreSQL database to verify temporary replies and account isolation.

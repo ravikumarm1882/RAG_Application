@@ -8,14 +8,28 @@ from pydantic import BaseModel, ConfigDict, Field
 from .answer_modes import AnswerMode
 
 
-class Preferences(BaseModel):
+TEMPLATES = {
+    "briefing": "Start with the main finding and retain material conditions.",
+    "study": "Explain terminology and organize the facts for study.",
+    "review": "Highlight document requirements, deadlines and exceptions.",
+}
+
+
+class Presentation(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    length: Literal["auto", "short", "medium", "detailed", "comprehensive"] = "auto"
+    tone: Literal["auto", "professional", "simple", "technical", "friendly", "academic"] = "auto"
+    language: Literal["auto", "English", "Hindi", "Telugu"] = "auto"
+    format: Literal["auto", "bullets", "paragraphs", "table", "steps"] = "auto"
+    audience: Literal["auto", "beginner", "intermediate", "expert"] = "auto"
+    template: Literal["auto", "briefing", "study", "review"] = "auto"
+    section: Literal["auto", "summary", "findings", "recommendations"] = "auto"
+
+
+class Preferences(Presentation):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
     answer_mode: AnswerMode = "balanced"
     search: Literal["auto", "hybrid", "dense", "bm25"] = "auto"
-    length: Literal["auto", "short", "detailed"] = "auto"
-    tone: Literal["auto", "professional", "simple", "technical"] = "auto"
-    language: Literal["auto", "English", "Hindi", "Telugu"] = "auto"
-    format: Literal["auto", "bullets", "paragraphs"] = "auto"
     instructions: str = Field(default="", max_length=1000)
     sources: Literal["expanded", "collapsed"] = "expanded"
     text_size: Literal["standard", "large", "extra-large"] = "standard"
@@ -82,10 +96,16 @@ def resolve(pipeline, settings):
     if pipeline.privacy != "private":
         return pipeline
     hints = []
-    for key in ("length", "tone", "format", "language"):
+    for key in ("length", "tone", "language", "audience", "section"):
         value = getattr(settings, key)
         if value != "auto":
             hints.append(f"Answer {key}: {value}.")
+    if settings.template != "auto":
+        hints.append(TEMPLATES[settings.template])
+    if settings.format != "auto":
+        hints.append(f"Answer format: {settings.format}. Write one plain claim per item. The app formats the items.")
+    if settings.section == "recommendations":
+        hints.append("Include only recommendations explicitly made in the evidence.")
     if settings.instructions:
         hints.append(settings.instructions)
     if not hints:

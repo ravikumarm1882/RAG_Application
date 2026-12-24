@@ -68,7 +68,7 @@ Run complete SQL files from `migrations/` in order using a migration owner in th
 | `008_account_deletion.sql` | Queues file and Auth cleanup for confirmed profile deletion. Retires deleted UUIDs. |
 | `009_database_encryption.sql` | Adds protected payloads, a key verifier and deletion support for email digests. |
 | `010_privacy_administration.sql` | Replaces historical audit IDs with aliases and adds cleanup job tracking. Back up first. |
-| `011_user_preferences.sql` | Stores account preferences. Existing records default to Balanced in v1.18.1 without a schema change. |
+| `011_user_preferences.sql` | Stores account preferences. v1.18.2 uses the existing settings payload and stores retry details with each new answer. |
 
 ### Create a runtime login once
 

@@ -79,6 +79,7 @@ class Query(BaseModel):
 
 class AnswerQuery(Query):
     answer_mode: answer_modes.AnswerMode | None = None
+    presentation: preferences.Presentation | None = None
 
 
 class ChatQuery(AnswerQuery):
@@ -287,8 +288,6 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             workspaces.configure(pipeline, config)
             spaces[key] = pipeline
         pipeline = spaces[key]
-        if personalized:
-            pipeline = preferences.resolve(pipeline, request.state.preferences)
         pipeline.usage = Usage(google.accounts, uid, plan(uid, account.get("quota_settings", {})))
         return pipeline, history
 
@@ -432,11 +431,19 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     @app.post("/v1/ask", response_model=Answer, response_model_exclude_none=True)
     async def ask(request: Request, query: AnswerQuery, pipeline=Depends(access)):
         if ai_mode == "private":
-            saved = getattr(request.state, "preferences", None)
-            profile = query.answer_mode or (saved.answer_mode if saved else "balanced")
+            saved = getattr(request.state, "preferences", None) or preferences.Preferences()
+            if query.presentation is not None:
+                saved = saved.model_copy(update=query.presentation.model_dump(exclude_unset=True))
+            profile = query.answer_mode or saved.answer_mode
+            pipeline = preferences.resolve(pipeline, saved)
+            request.state.replay = dict(
+                files=query.files, answer_mode=profile,
+                mode=query.mode if "mode" in query.model_fields_set else (
+                    saved.search if saved.search != "auto" else "hybrid"),
+                presentation=saved.model_dump(include=set(preferences.Presentation.model_fields)))
             pipeline = answer_modes.configure(pipeline, profile, query.question,
-                                              automatic_length=not saved or saved.length == "auto")
-        elif query.answer_mode is not None:
+                                              automatic_length=saved.length == "auto")
+        elif query.answer_mode is not None or query.presentation is not None:
             raise HTTPException(422, "Answer modes require Private AI.")
         claims = await query_user(request, pipeline, pipeline.ask, query)
         if not claims:
@@ -455,12 +462,14 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
 
         @app.post("/v1/chats/send")
         async def send(request: Request, query: ChatQuery, pipeline=Depends(access)):
-            if query.answer_mode is not None and query.action != "ask":
+            if (query.answer_mode is not None or query.presentation is not None) and query.action != "ask":
                 raise HTTPException(422, "Answer modes apply only to answers.")
             if query.chat_id:
                 await run_in_threadpool(chats.check, request, query.chat_id)
             if query.action == "ask":
                 result = Answer.model_validate(await ask(request, query, pipeline)).model_dump(exclude_none=True)
+                if hasattr(request.state, "replay"):
+                    result["replay"] = request.state.replay
             else:
                 result = [Passage.model_validate(item).model_dump(exclude_none=True)
                           for item in await retrieve(request, query, pipeline)]

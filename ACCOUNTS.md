@@ -2,6 +2,8 @@
 
 ## Private AI preferences
 
+In v1.18.2, audience, template and section focus default to Automatic on older rows. No backfill is required. New private chat answers store the file selection, retrieval mode, answer mode and presentation choices inside the existing response field. These follow turn encryption, retention and export rules. Personal instructions are resolved at request time. See [customization](ANSWER_CUSTOMIZATION.md).
+
 In v1.18.1, `preferences.answer_mode` accepts `quick`, `balanced` or `deep`. Existing rows without this field resolve to Balanced. The request override on private answers does not modify the stored row. Migration 011 remains the latest required schema. See [answer modes](ANSWER_MODES.md) for API examples.
 
 For every Supabase deployment, back up the database and stop the workers. After 010, run [011_user_preferences.sql](migrations/011_user_preferences.sql) as the migration owner. Restart all workers with v1.18.0. Verify that an invited Private AI account can save and reload **My profile → Private AI preferences**. Check that a second account has independent defaults. The migration creates an empty table with row-level security. No backfill, reindex or new environment setting is needed.

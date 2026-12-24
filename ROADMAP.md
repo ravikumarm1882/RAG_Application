@@ -1,5 +1,71 @@
 # RAG implementation roadmap
 
+## Resume here
+
+**Checkpoint · 24 December 2026.** [v1.18.2](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.18.2) · Advanced answer customization. See [the guide](ANSWER_CUSTOMIZATION.md) and [measurements](LATENCY.md).
+
+**Next · v1.18.3 Appearance and accessibility.** Branch `feature/v1.18.3-appearance-accessibility`. Implementation has not started.
+
+**Deployment checkpoint.** Migration [011](migrations/011_user_preferences.sql) was tested on a disposable database. Application to live Supabase is unverified. Confirm the schema before any live upgrade. v1.18.2 requires no additional migration. Keep the unrelated untracked employee handbook out of commits and public test fixtures.
+
+**Verification.** 191 tests passed with disposable PostgreSQL. Simulated browser tests passed at 390 and 1280 pixels. The five-case Deep Research check recovered all expected citation starts and correctly declined both unsupported questions. Local Hindi and Telugu requests returned English despite verified quotes. See [benchmark details](LATENCY.md) and [the feature guide](ANSWER_CUSTOMIZATION.md).
+
+**Next action.** When implementation is requested, review existing reader preferences, keyboard navigation, focus visibility, contrast and temporary chat behavior on desktop and mobile.
+
+### v1.18.2 implementation checklist
+
+- [x] Validate each requested attribute against the right document and subject. Test complete, missing and conflicting evidence, incorrect prices and unnecessary refusals. Preserve exact quotes and file scope.
+- [x] Render safe Markdown, numbered steps, lists and tables with inline citations and expandable evidence. Add copy answer and copy table controls.
+- [x] Extend existing length, tone, format and language settings. Add audience level, reusable instruction templates and sections such as summary, findings and recommendations.
+- [x] Add Regenerate, Simplify and More detail without requiring users to retype questions. Preserve document selection, temporary chat behavior and usage accounting.
+- [x] Evaluate multilingual answers, starting with English, Hindi and Telugu. Check citation fidelity, latency and answer quality before expanding language options.
+- [x] Refresh user help, documentation, PDFs and local tests.
+
+
+### Planned phases
+
+Private AI comes first. Keep inference local and external fallback disabled for private deployments. Future versions are proposals. Reassess scope based on quality, operating costs and user feedback.
+
+| Phase | Version | Deliverable |
+|---|---|---|
+| 1 · Personalization | v1.18.0 | Released · User preferences, account storage, API and settings UI |
+| | v1.18.1 | Released · Quick, Balanced and Deep Research |
+| | v1.18.2 | Released · Advanced customization and evidence quality, as detailed above |
+| | v1.18.3 | Next · Appearance and accessibility, including keyboard navigation and temporary chat refinements |
+| | v1.18.4 | Workspace preference inheritance and explicit overrides |
+| 2 · Private AI intelligence | v1.19.0 | Local model management, approved models and health monitoring |
+| | v1.19.1 | Intelligent local model routing by task and available resources |
+| | v1.19.2 | Advanced retrieval, selective reranking and recall benchmarks |
+| | v1.19.3 | Multi-document reasoning, comparisons and contradiction detection |
+| | v1.19.4 | Answer quality, evidence verification and abstention calibration |
+| | v1.19.5 | Inference performance, concurrency and resource controls |
+| 3 · Document productivity | v1.20.0 | Advanced document summarization |
+| | v1.20.1 | Structured information and timeline extraction |
+| | v1.20.2 | Classification, automatic tagging and duplicate detection |
+| | v1.20.3 | Advanced table and chart analysis |
+| | v1.20.4 | PDF, Word and Excel exports |
+| | v1.20.5 | Citation-backed report generation |
+| 4 · Commercial readiness | v1.21.0 | Subscription plans and feature entitlements |
+| | v1.21.1 | Resource usage and cost monitoring |
+| | v1.21.2 | Payments and billing |
+| | v1.21.3 | Organizations, teams and shared workspaces |
+| | v1.21.4 | Enterprise administration and policy enforcement |
+| | v1.21.5 | Production hardening and deployment automation |
+| 5 · Optional external AI | v2.0.0 | Assisted AI with local embeddings, external generation and explicit consent |
+| | v2.1.0 | Cloud AI with separate consent for external document processing |
+| | v2.2.0 | AI credits, provider cost tracking and spending limits |
+| | v2.3.0 | Optional bring your own key for advanced and enterprise users |
+| | v2.4.0 | Policy-aware multi-provider routing |
+
+### Every phase
+
+1. Track the current branch, completed changes, open issues and next action here. Keep server credentials separate from user preferences. Plan for platform-managed keys by default when external AI is introduced.
+2. Test regressions, account isolation and privacy. Use disposable PostgreSQL for database tests. Check mobile and desktop flows and benchmark affected retrieval or generation paths.
+3. Add help beside new settings and update the in-app user guide. Create feature guides as needed. Refresh affected Markdown and PDF guides, README, changelog, package version, evaluation notes, workflows and this roadmap.
+4. For an approved release, follow [RELEASING.md](RELEASING.md). Commit, push, merge to main, tag and publish as authorized. Verify both GitHub workflows, the public release and notes. Record the verified tag, commit, deployment status and next milestone.
+
+## Earlier implementation history
+
 Review each phase after its tests pass. Keep the default CLI behavior stable while comparing new strategies.
 
 1. **Retrieval evaluation (reviewed).** Use the labeled policy questions, evidence line recall, MRR, negative empty rate and P95. Verify ranking with multiple passages in tests.

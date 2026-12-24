@@ -1,5 +1,7 @@
 # Private AI answer modes
 
+Use [Customize answer](ANSWER_CUSTOMIZATION.md) to choose a layout independently of depth. Supported direct comparisons and reporting deadlines can use exact retrieved lines without invoking Ollama. Generation timings are absent on these requests.
+
 Use **Answer with citations** in chat. Choose a mode above Send. That choice applies to the next question. Chat then returns to your saved default, even when you cancel a request. **Matching passages** uses the normal workspace search settings without generating an answer.
 
 To save a default across workspaces, sign in and open **My profile → Private AI preferences → Default answer mode**. Save your changes. Existing users start with Balanced. Resetting personal preferences restores Balanced and clears other personal choices too.

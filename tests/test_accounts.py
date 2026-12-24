@@ -476,6 +476,14 @@ class DatabaseTests(unittest.TestCase):
             self.assertIn("simple", ask.call_args.args[0].instructions)
             self.assertEqual(ask.call_args.args[0].answer_mode, "deep")
             self.assertEqual(ask.call_args.kwargs["mode"], "dense")
+            retry = user.post("/v1/chats/send", json={"action": "ask", "question": "test",
+                "files": ["scope.txt"], "presentation": {"format": "table", "audience": "expert"}})
+            replay = retry.json()["response"]["replay"]
+            self.assertEqual(replay["files"], ["scope.txt"])
+            self.assertEqual(replay["presentation"]["format"], "table")
+            self.assertNotIn("instructions", replay["presentation"])
+            self.assertTrue(retry.json()["temporary"])
+            self.assertIn("expert", ask.call_args.args[0].instructions)
             user.post("/v1/ask", json={"question": "test", "answer_mode": "quick", "mode": "bm25"})
             self.assertEqual(ask.call_args.args[0].top_k, 3)
             self.assertEqual(ask.call_args.kwargs["mode"], "bm25")
