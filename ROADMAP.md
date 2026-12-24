@@ -4,11 +4,11 @@
 
 **Checkpoint · 24 December 2026.** [v1.18.2](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.18.2) · Advanced answer customization. See [the guide](ANSWER_CUSTOMIZATION.md) and [measurements](LATENCY.md).
 
-**Next · v1.18.3 Appearance and accessibility.** Branch `feature/v1.18.3-appearance-accessibility`. Implementation has not started.
+**Next · v1.18.3 Appearance and accessibility.** Branch `feature/v1.18.3-appearance-accessibility`. Created from main at `5d6aaf8`. Implementation has not started.
 
 **Deployment checkpoint.** Migration [011](migrations/011_user_preferences.sql) was tested on a disposable database. Application to live Supabase is unverified. Confirm the schema before any live upgrade. v1.18.2 requires no additional migration. Keep the unrelated untracked employee handbook out of commits and public test fixtures.
 
-**Verification.** 191 tests passed with disposable PostgreSQL. Simulated browser tests passed at 390 and 1280 pixels. The five-case Deep Research check recovered all expected citation starts and correctly declined both unsupported questions. Local Hindi and Telugu requests returned English despite verified quotes. See [benchmark details](LATENCY.md) and [the feature guide](ANSWER_CUSTOMIZATION.md).
+**Verification.** Published v1.18.2 at `5d6aaf8`. [Release](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51617862520) and [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51617862653) workflows passed, including desktop and mobile browser checks. Public notes matched the changelog. 191 tests passed with disposable PostgreSQL. Simulated browser tests passed at 390 and 1280 pixels. The five-case Deep Research check recovered all expected citation starts and correctly declined both unsupported questions. Local Hindi and Telugu requests returned English despite verified quotes. See [benchmark details](LATENCY.md) and [the feature guide](ANSWER_CUSTOMIZATION.md).
 
 **Next action.** When implementation is requested, review existing reader preferences, keyboard navigation, focus visibility, contrast and temporary chat behavior on desktop and mobile.
 
