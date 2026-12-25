@@ -5,6 +5,7 @@ from playwright.sync_api import sync_playwright, expect
 from rag_training.preferences import Preferences
 html = page_with_appearance('home.html').replace('data-mode="development"', 'data-mode="supabase"')
 state = dict(preferences=Preferences().model_dump(), version=0, instructions_enabled=True)
+review_id='00000000-0000-4000-8000-000000000004'
 sent=[]
 def handle(route):
     req=route.request
@@ -25,9 +26,14 @@ def handle(route):
             assert req.post_data_json['version']==state['version']
             if path.endswith('/appearance'):
                 state['preferences']['appearance']=req.post_data_json['appearance']
+            elif path.endswith('/workspace'):
+                assert req.headers['x-docgems-workspace']=='default'
+                state['overrides']=req.post_data_json['overrides']
             else:
                 state['preferences']=Preferences(**req.post_data_json.get('preferences',{})).model_dump()
             state['version']+=1
+        if req.headers.get('x-docgems-workspace')==review_id:
+            return route.fulfill(json={**state,'overrides':{'template':'review'}})
         return route.fulfill(json=state)
     if path=='/ready':
         return route.fulfill(json={'ready':True})
@@ -39,7 +45,8 @@ def handle(route):
     if path=='/auth/me':
         return route.fulfill(json=dict(id='user', email='demo@example.org',role='member',display_name='Demo',history_enabled=True))
     if path=='/v1/workspaces':
-        return route.fulfill(json=[dict(id='default', name='Default', top_k=6,chunk_size=1400,instructions='')])
+        return route.fulfill(json=[dict(id=key,name=name,top_k=6,chunk_size=1400,instructions='')
+                                   for key,name in [('default','Default'),(review_id,'Contracts')]])
     return route.fulfill(status=503,json={})
 with sync_playwright() as pw:
     b=pw.chromium.launch(**({} if Path(pw.chromium.executable_path).exists() else {'channel':'chrome'}))
@@ -92,6 +99,32 @@ with sync_playwright() as pw:
         p.locator('[name=temporary]').check()
         p.locator('#personalForm button[type=submit]').click()
         expect(p.locator('#personalStatus')).to_have_text('Preferences saved.')
+        p.locator('#spaceDefaults > summary').click()
+        expect(p.locator('[data-setting=tone] option').first).to_have_text('Inherit - Simple')
+        p.locator('[data-setting=tone]').select_option('auto')
+        p.locator('[data-setting=answer_mode]').select_option('balanced')
+        p.locator('#defaultsForm [type=submit]').click()
+        expect(p.locator('#defaultsStatus')).to_have_text('Workspace defaults saved.')
+        assert state['overrides']=={'tone':'auto','answer_mode':'balanced'}
+        assert p.locator('#defaultsGrid').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+        p.reload()
+        expect(p.locator('#defaultsSummary')).to_have_text('2 of 9 settings overridden')
+        expect(p.locator('[name=answerMode][value=balanced]')).to_be_checked()
+        expect(p.locator('[name=tone]')).to_have_value('simple')
+        p.locator('#workspacePicker').select_option(review_id)
+        expect(p.locator('#defaultsName')).to_have_text('Contracts')
+        expect(p.locator('[data-setting=template]')).to_have_value('review')
+        expect(p.locator('[data-setting=tone]')).to_have_value('')
+        expect(p.locator('[name=answerMode][value=deep]')).to_be_checked()
+        p.locator('#workspacePicker').select_option('default')
+        expect(p.locator('#defaultsName')).to_have_text('Default')
+        expect(p.locator('[data-setting=tone]')).to_have_value('auto')
+        if not p.locator('#spaceDefaults').evaluate('e=>e.open'):
+            p.locator('#spaceDefaults > summary').click()
+        p.locator('#defaultsReset').click()
+        p.locator('#defaultsForm [type=submit]').click()
+        expect(p.locator('#defaultsSummary')).to_have_text('0 of 9 settings overridden')
+        assert state['overrides']=={}
         p.reload()
         expect(p.locator('#personalStatus')).to_have_text('Preferences loaded.')
         expect(root).to_have_attribute('data-scale','extra-large')

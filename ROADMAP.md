@@ -8,7 +8,7 @@
 
 **Verified 25 December.** 192 tests passed with disposable PostgreSQL on port 56318, now stopped. Chromium fixtures passed at 390 and 1280 pixels for account, admin and local settings, keyboard controls, preview and temporary chat. Release metadata, PDF build and page counts passed. Live Supabase, physical devices and screen readers remain unverified. No additional migration or environment changes for v1.18.3.
 
-**Resume here.** Branch `feature/v1.18.4-workspace-preference-inheritance` starts from main at `fa005e9`. Next phase is v1.18.4 workspace preference inheritance and explicit overrides. Implementation has not started. Preserve the unrelated untracked employee handbook.
+**Resume here.** v1.18.4 developed on `feature/v1.18.4-workspace-preference-inheritance` from `fa005e9`. Implemented [workspace overrides](WORKSPACE_PREFERENCES.md), controls, help and documentation. Chromium passed at 390 and 1280 pixels. Switching workspaces passed at both widths. After fixing the appearance response, all 193 tests passed with disposable PostgreSQL (now stopped). Five PDFs rebuilt and opened. Release metadata passed. Live Supabase remains unverified. Migration 011 is sufficient. Upgrade workers together. Stay on `main` after merging. Do not create another branch until explicitly requested. Preserve the unrelated untracked employee handbook. Publication requires separate instructions.
 
 **Deployment checkpoint.** Migration [011](migrations/011_user_preferences.sql) was tested on a disposable database. Application to live Supabase is unverified. Confirm the schema before any live upgrade. v1.18.2 requires no additional migration. Keep the unrelated untracked employee handbook out of commits and public test fixtures.
 
@@ -36,7 +36,7 @@ Private AI comes first. Keep inference local and external fallback disabled for 
 | | v1.18.1 | Released · Quick, Balanced and Deep Research |
 | | v1.18.2 | Released · Advanced customization and evidence quality, as detailed above |
 | ✓ | v1.18.3 | Published · Appearance and accessibility, including keyboard navigation and temporary chat refinements |
-| | v1.18.4 | Next · Workspace preference inheritance and explicit overrides |
+| | v1.18.4 | Implemented · Workspace preference inheritance and explicit overrides |
 | 2 · Private AI intelligence | v1.19.0 | Local model management, approved models and health monitoring |
 | | v1.19.1 | Intelligent local model routing by task and available resources |
 | | v1.19.2 | Advanced retrieval, selective reranking and recall benchmarks |

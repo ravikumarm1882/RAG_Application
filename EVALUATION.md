@@ -1,5 +1,7 @@
 # RAG evaluation
 
+For v1.18.4 run `python -m scripts.check_answer_ui` and unittest discovery with disposable PostgreSQL. Check workspace isolation, explicit Automatic, stale writes, inherited changes and single-question precedence. Review [upgrade compatibility](WORKSPACE_PREFERENCES.md) before deployment.
+
 For v1.18.3 run `python -m scripts.check_answer_ui` and the PostgreSQL account tests. Verify [appearance](ACCESSIBILITY.md) at both viewport sizes, keyboard focus, admin navigation and saved versus temporary chat before publishing.
 
 For v1.18.2 run `python -m unittest tests.test_customization` for deterministic evidence checks and `python -m scripts.check_customization` with Ollama for a local English, Hindi and Telugu smoke test. Script detection alone cannot establish fluency or translation quality. See [results](LATENCY.md).

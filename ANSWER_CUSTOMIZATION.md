@@ -7,7 +7,7 @@
 3. Submit the question. Your one-question choices clear after sending. To keep them across workspaces, use **My profile → Private AI preferences** in a signed-in account.
 4. Select a numbered reference to open the source. Check the original wording before relying on a conclusion.
 
-**Use default** inherits your saved choice. **Automatic** removes that particular instruction for the next answer. Search method, answer mode, file selection and writing choices are independent.
+**Default** uses the saved [workspace choice](WORKSPACE_PREFERENCES.md) or inherits your profile. **Automatic** removes that particular instruction for the next answer. Search method, answer mode, file selection and writing choices are independent.
 
 | Control | Options and behavior |
 |---|---|

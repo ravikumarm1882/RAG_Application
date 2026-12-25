@@ -243,7 +243,11 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 #spaceHits article{padding:14px;background:#f2f8f6;border-radius:12px;margin-top:10px}
 #spaceHits p{white-space:pre-wrap;font-size:0.875rem;margin:6px 0 14px}
 #spaceHits strong{display:block;margin-top:12px}
-#workspaceNotice{color:#075748;font-weight:600}
+#spaceDefaults fieldset{border:0;padding:0;margin:12px 0}
+#spaceDefaults small{display:block;color:var(--muted);font-weight:400;margin-top:5px}
+#spaceDefaults .flex{flex-wrap:wrap;margin-top:16px}
+#spaceDefaults select[data-source=workspace]{border-left:5px solid var(--sea)!important}
+#workspaceNotice{color:var(--sea);font-weight:600}
 #studio{border:1px solid var(--line);padding:14px 18px;margin:16px 0;background:#f4faf8;border-radius:14px;overflow-wrap:anywhere}
 #studio summary{color:#075748;font-weight:650;cursor:pointer}
 #studioForm label{flex:1 1 165px;min-width:0;font-size:0.875rem;font-weight:600}
@@ -445,6 +449,20 @@ main{overflow-wrap:anywhere}
 <div class="flex"><button class="btn primary" id="spaceSave">Save settings</button>
 <button class="link" type="button" id="spaceCancel">Cancel</button></div>
 </form></details>
+<details id="spaceDefaults" hidden>
+<summary>Workspace answer defaults</summary>
+<p><strong id="defaultsName"></strong> · <span id="defaultsSummary"></span></p>
+<p class="hint">Inherit uses your saved profile and follows future changes. Automatic lets DocGems decide for this workspace. Customize answer in chat takes priority for one question.</p>
+<form id="defaultsForm">
+<fieldset disabled id="defaultsFields">
+<div class="prefGrid" id="defaultsGrid"></div>
+<div class="flex">
+<button class="btn primary" type="submit">Save workspace defaults</button>
+<button class="link" type="button" id="defaultsReset">Inherit all</button>
+<button class="link" type="button" id="defaultsReload">Reload preferences</button>
+</div></fieldset>
+<p id="defaultsStatus" role="status"></p>
+</form></details>
 <details><summary>Search across workspaces</summary>
 <form id="spaceSearch" class="flex"><label>Keywords<input type="search" id="spaceTerms" required maxlength="500" placeholder="Search all my indexed documents"></label>
 <button class="btn primary">Search all</button></form>
@@ -472,6 +490,7 @@ main{overflow-wrap:anywhere}
 <p class="hint">Your defaults apply across your workspaces. Only your account can change them.</p>
 <details id="personalGuide">
 <summary>User guide · Personalize your answers</summary>
+<p>In Workspaces, open Workspace answer defaults. Select Inherit for settings that should follow My profile, or choose a value to keep it in this workspace. Inherit all clears these overrides after you save. Resetting My profile keeps workspace choices. Reload preferences discards unsaved edits in both forms.</p>
 <p>Open Appearance in the header to preview theme, interface text, contrast, motion and chat spacing. Choose Follow theme for matching answers. Resetting personal preferences also resets appearance.</p>
 <p>Choose Temporary chat to start without saving messages. New chat or opening saved history ends this session. Profile and privacy restrictions still apply.</p>
 <p><b>Customize one answer.</b> In chat choose Answer with citations, then Customize answer. Ask for steps, bullets or a table. Saved defaults return after sending. Use a numbered reference to open the exact source. Copy answer includes the sources. Copy table copies tab-separated cells.</p>
@@ -761,7 +780,8 @@ function updateAccess(signedIn){
 }
 updateAccess(document.body.dataset.session==='yes');
 let accountId,workspaceId='default',workspaceName='Default';
-let personalSettings={},personalVersion=null;
+let personalSettings={},personalVersion=null,workspaceOverrides={};
+const answerDefault=key=>workspaceOverrides[key]??personalSettings[key];
 const answerLabels={quick:'Quick',balanced:'Balanced',deep:'Deep Research'};
 const presentationChoices=[
   ['length','Answer length',['short','medium','detailed','comprehensive'],'Request a brief answer or more context where supported.'],
@@ -790,7 +810,7 @@ const modeHelp={
   deep:'For complex questions. Reviews up to 12 passages from your files with stricter checks. May take longer.'
 };
 function resetAnswerMode(){
-  form.elements.answerMode.value=personalSettings.answer_mode||'balanced';
+  form.elements.answerMode.value=answerDefault('answer_mode')||'balanced';
   notice();
 }
 byId('answerModes').onchange=notice;
@@ -833,11 +853,53 @@ function setupPersonal(){
     'Change the background of answer cards only.');
   choice('reading','sources','Source excerpts',{expanded:'Expanded',collapsed:'Collapsed'},
     'Open quotes automatically or expand them when needed.');
+  const workspaceForm=byId('defaultsForm'),workspaceFields=byId('defaultsFields');
+  const workspaceStatus=byId('defaultsStatus'),controls=new Map();
+  for(const original of byId('writingFields').querySelectorAll('select')){
+    const label=original.parentElement.cloneNode(true),select=label.querySelector('select');
+    const key=original.name;
+    select.removeAttribute('name');
+    select.dataset.setting=key;
+    select.add(new Option('Inherit',''),0);
+    select.onchange=()=>{
+      select.dataset.source=select.value?'workspace':'profile';
+      workspaceStatus.textContent='Unsaved workspace changes.';
+    };
+    controls.set(key,select);
+    byId('defaultsGrid').append(label);
+  }
+  function renderDefaults(keepDraft){
+    const count=Object.keys(workspaceOverrides).length;
+    byId('spaceDefaults').hidden=false;
+    byId('defaultsName').textContent=workspaceName;
+    byId('defaultsSummary').textContent=count+' of '+controls.size+' settings overridden';
+    for(const [key,select] of controls){
+      const title=value=>[...select.options].find(option=>option.value===value)?.textContent;
+      select.options[0].textContent='Inherit - '+title(personalSettings[key]);
+      if(!keepDraft)select.value=workspaceOverrides[key]??'';
+      select.dataset.source=select.value?'workspace':'profile';
+      const chat=byId('oneAnswerFields').querySelector('[data-option="'+key+'"]');
+      if(chat)chat.options[0].textContent='Default - '+title(answerDefault(key));
+    }
+  }
+  workspaceForm.onsubmit=e=>{e.preventDefault();sync('workspace')};
+  byId('defaultsReset').onclick=()=>{
+    for(const select of controls.values()){select.value='';select.onchange()}
+    workspaceStatus.textContent='Save to inherit all profile settings.';
+  };
+  byId('defaultsReload').onclick=()=>{
+    if(confirm('Discard unsaved changes to both profile and workspace preferences?'))sync();
+  };
   async function sync(action=''){
     if(reload.disabled)return;
+    const local=action==='workspace',feedback=local?workspaceStatus:status;
     let body;
     if(action){
       body={version:personalVersion};
+      if(local){
+        body.overrides={};
+        for(const [key,select] of controls)if(select.value)body.overrides[key]=select.value;
+      }
       if(action==='save'){
         const preferences=Object.fromEntries(new FormData(form));
         preferences.temporary=form.elements.temporary.checked;
@@ -845,19 +907,23 @@ function setupPersonal(){
         body.preferences=preferences;
       }
     }
-    fields.disabled=reload.disabled=true;
-    status.textContent=action?'Saving…':'Loading…';
+    workspaceFields.disabled=fields.disabled=reload.disabled=true;
+    feedback.textContent=action?'Saving…':'Loading…';
     try{
-      const response=await fetch('/v1/preferences'+(action==='reset'?'/reset':''),{
+      const response=await fetch('/v1/preferences'+(local?'/workspace':action==='reset'?'/reset':''),{
         method:body?'POST':'GET',headers:{...accountHeaders(),'Content-Type':'application/json'},
         cache:'no-store',redirect:'error',body:body?JSON.stringify(body):undefined});
       if(response.status===401){location.replace('/');return}
       if(response.status===409)throw Error('Another session saved changes. Reload before saving.');
       if(!response.ok)throw Error('Preferences unavailable. Retry or contact your administrator.');
       const data=await response.json();
+      workspaceOverrides=data.overrides||{};
       personalSettings=data.preferences;personalVersion=data.version;
       displaySettings.attach(accountId,personalSettings.appearance,personalVersion);
+      renderDefaults(Boolean(action)&&!local);
       resetAnswerMode();
+      if(local){workspaceStatus.textContent='Workspace defaults saved.';return}
+      if(!action)workspaceStatus.textContent='';
       for(const [key,value] of Object.entries(personalSettings)){
         if(key==='appearance')continue;
         const field=form.elements.namedItem(key);
@@ -869,8 +935,8 @@ function setupPersonal(){
         'Unavailable until your administrator enables database encryption.';
       applyReading();
       status.textContent=action==='reset'?'Defaults restored.':action?'Preferences saved.':'Preferences loaded.';
-    }catch(error){status.textContent=error.message}
-    finally{reload.disabled=false;fields.disabled=personalVersion===null}
+    }catch(error){feedback.textContent=error.message}
+    finally{reload.disabled=false;workspaceFields.disabled=fields.disabled=personalVersion===null}
   }
   form.onsubmit=event=>{event.preventDefault();sync('save')};
   byId('personalReset').onclick=()=>{if(confirm('Reset all personal AI and reading preferences, including instructions?'))sync('reset')};
@@ -1165,6 +1231,7 @@ if(mode==='supabase'){
       if(creating){switchSpace(result.id);return}
       Object.assign(editing,change);
       workspaceName=change.name;
+      byId('defaultsName').textContent=workspaceName;
       picker.selectedOptions[0].textContent=workspaceName;
       destination.options[picker.selectedIndex].textContent=workspaceName;
       showDestination();
@@ -1220,8 +1287,8 @@ if(mode==='supabase'){
       message.textContent='Welcome, '+me.display_name;
       byId('accessHint').textContent='Search your personal document index.';
       accountId=me.id;
-      await setupPersonal();
       await initializeSpaces();
+      await setupPersonal();
       setHistoryMode(me.history_enabled);
       byId('adminLink').hidden=!['admin','super_admin'].includes(me.role);
       refreshUsage();
@@ -1287,7 +1354,7 @@ function notice(){
   byId('answerModes').hidden=privacy!=='private'||kind.value!=='ask';
   byId('customAnswer').hidden=byId('answerModes').hidden;
   if(privacy==='private'&&kind.value==='ask'){
-    const current=form.elements.answerMode.value,preferred=personalSettings.answer_mode||'balanced';
+    const current=form.elements.answerMode.value,preferred=answerDefault('answer_mode')||'balanced';
     byId('modeHelp').textContent=modeHelp[current]+(current===preferred?'':' Next answer only. Then '+answerLabels[preferred]+'.');
     byId('notice').textContent='Private mode · Ollama answers locally. No external AI requests.';
     return;
@@ -1791,12 +1858,17 @@ async function sendQuestion(retry){
   if(mode==='api'&&!token){statusLine.textContent='Enter your DocGems API key.';return}
   const localAnswer=document.body.dataset.privacy==='private'&&action==='ask';
   const answerMode=localAnswer?(retry?.answer_mode||form.elements.answerMode.value):undefined;
-  const searchMode=retry?.mode||(personalSettings.search&&personalSettings.search!=='auto'?
-    personalSettings.search:(localAnswer||starterQuery()?'hybrid':'bm25'));
+  const searchMode=retry?.mode||(answerDefault('search')&&answerDefault('search')!=='auto'?
+    answerDefault('search'):(localAnswer||starterQuery()?'hybrid':'bm25'));
   const files=retry?retry.files:(chosen.size?Array.from(chosen):null);
   const presentation=localAnswer?(retry?.presentation||presentationOverrides()):undefined;
   const payload={question,mode:searchMode,answer_mode:answerMode,presentation,...(files?{files}:{}),
     ...(accountId?{action,chat_id:chatId,temporary:Boolean(sessionTemporary||!saving||personalSettings.temporary||retry?.temporary)}:{})};
+  // Let the server resolve unmodified defaults against the latest saved revision.
+  if(accountId&&!retry&&document.body.dataset.privacy==='private'){
+    if(!starterQuery()||answerDefault('search')!=='auto')delete payload.mode;
+    if(answerMode===(answerDefault('answer_mode')||'balanced'))delete payload.answer_mode;
+  }
   const request=new AbortController();
   historyPanel.inert=true;
   active=request;submit.disabled=true;key.readOnly=true;

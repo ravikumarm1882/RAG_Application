@@ -267,8 +267,6 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             "/v1/ask", "/v1/retrieve", "/v1/chats/send"}
         account = await run_in_threadpool(google.accounts.profile, token(request),
                                           include_preferences=personalized)
-        if personalized:
-            request.state.preferences = account["preferences"]
         uid = str(UUID(str(account["id"])))
         if request.headers.get("x-docgems-account", uid) != uid:
             raise HTTPException(401, "Account changed. Reload this page.")
@@ -278,6 +276,8 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             raise HTTPException(503, "Personal storage unavailable.")
         key = workspaces.selected(request)
         config = await run_in_threadpool(workspaces.settings, path, key)
+        if personalized:
+            request.state.preferences = preferences.effective(account["preferences"], key)
         if uid not in personal:
             personal[uid] = ({}, deque(), Lock())
         spaces, history, writer = personal[uid]
@@ -454,7 +454,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     if google:
         privacy.register(ACCOUNT_ROOT)
         if ai_mode == "private":
-            preferences.register(privacy)
+            preferences.register(privacy, ACCOUNT_ROOT)
         register_admin(app, google.accounts, plan, ACCOUNT_ROOT, privacy, private=ai_mode == "private")
         workspaces.register(app, access, job_access, execute, limits,
                             lambda path, **opts: RAGPipeline(path, **opts))

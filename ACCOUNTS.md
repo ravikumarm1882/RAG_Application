@@ -2,6 +2,8 @@
 
 ## Private AI preferences
 
+In v1.18.4, [workspace defaults](WORKSPACE_PREFERENCES.md) use the same revision as profile and appearance. Send the workspace header on GET `/v1/preferences` and POST `/v1/preferences/workspace`. Only explicit choices for the selected workspace appear in `overrides`. Personal exports include the complete map. Workspace ZIPs exclude it.
+
 In v1.18.3, POST `/v1/preferences/appearance` with the current version and an appearance object updates only the signed-in account display settings. Include the same account and origin headers as other preference writes. The response contains appearance and version. [Display settings](ACCESSIBILITY.md) share the personal preference revision.
 
 In v1.18.2, audience, template and section focus default to Automatic on older rows. No backfill is required. New private chat answers store the file selection, retrieval mode, answer mode and presentation choices inside the existing response field. These follow turn encryption, retention and export rules. Personal instructions are resolved at request time. See [customization](ANSWER_CUSTOMIZATION.md).

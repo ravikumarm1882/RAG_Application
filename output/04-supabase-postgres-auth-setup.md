@@ -68,7 +68,7 @@ Run complete SQL files from `migrations/` in order using a migration owner in th
 | `008_account_deletion.sql` | Queues file and Auth cleanup for confirmed profile deletion. Retires deleted UUIDs. |
 | `009_database_encryption.sql` | Adds protected payloads, a key verifier and deletion support for email digests. |
 | `010_privacy_administration.sql` | Replaces historical audit IDs with aliases and adds cleanup job tracking. Back up first. |
-| `011_user_preferences.sql` | Stores account preferences. v1.18.3 stores appearance in the same versioned settings payload. |
+| `011_user_preferences.sql` | Stores account preferences. v1.18.4 adds workspace overrides to the same payload. Upgrade workers together. |
 
 ### Create a runtime login once
 

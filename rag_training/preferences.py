@@ -36,16 +36,30 @@ class Appearance(BaseModel):
     shortcuts: bool = True
 
 
-class Preferences(Presentation):
+class WorkspaceDefaults(Presentation):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
     answer_mode: AnswerMode = "balanced"
     search: Literal["auto", "hybrid", "dense", "bm25"] = "auto"
+
+
+class Preferences(WorkspaceDefaults):
     instructions: str = Field(default="", max_length=1000)
     sources: Literal["expanded", "collapsed"] = "expanded"
     text_size: Literal["standard", "large", "extra-large"] = "standard"
     reading: Literal["inherit", "light", "dark", "system"] = "inherit"
     appearance: Appearance = Field(default_factory=Appearance)
     temporary: bool = False
+
+
+class StoredPreferences(Preferences):
+    # Keep sparse dictionaries through JSON round trips, including explicit "auto".
+    workspaces: dict[str, dict[str, str]] = Field(default_factory=dict)
+
+
+def effective(settings, key):
+    overrides = getattr(settings, "workspaces", {}).get(key, {})
+    values = WorkspaceDefaults.model_validate(overrides).model_dump(exclude_unset=True)
+    return settings.model_copy(update=values)
 
 
 class Revision(BaseModel):
@@ -61,34 +75,61 @@ class AppearanceChange(Revision):
     appearance: Appearance
 
 
+class WorkspaceChange(Revision):
+    overrides: WorkspaceDefaults
+
+
 def read(db, uid, crypto):
     row = db.execute("SELECT settings,protected,version FROM docgems.user_preferences "
                      "WHERE user_id=%s", (uid,)).fetchone()
     if not row:
-        return Preferences(), 0
+        return StoredPreferences(), 0
     crypto.reveal("user_preferences", uid, uid, row)
-    return Preferences.model_validate_json(row["settings"]), row["version"]
+    return StoredPreferences.model_validate_json(row["settings"]), row["version"]
 
 
-def register(privacy):
+def register(privacy, root):
+    from . import workspaces
+
     crypto = privacy.accounts.crypto
 
-    def response(settings, version):
-        return dict(preferences=settings, version=version, instructions_enabled=bool(crypto.ring))
+    def selected(request, uid):
+        key = workspaces.selected(request)
+        owner = root / str(uid)
+        if owner.resolve() != root.resolve() / str(uid):
+            raise HTTPException(503, "Workspace storage unavailable.")
+        if key != "default":
+            workspaces.settings(owner, key)
+        return key
+
+    def response(key, settings, version):
+        return dict(preferences=settings.model_dump(exclude={"workspaces"}),
+                    workspace=key, overrides=settings.workspaces.get(key, {}),
+                    version=version, instructions_enabled=bool(crypto.ring))
 
     @privacy.app.get("/v1/preferences")
     def get(request: Request):
         with privacy.scope(request) as (db, uid, _):
-            return response(*read(db, uid, crypto))
+            return response(selected(request, uid), *read(db, uid, crypto))
 
     def update(request, expected, settings):
         # scope locks the profile, serializing first writes, updates and deletion.
         with privacy.scope(request) as (db, uid, _):
+            key = selected(request, uid)
             current, version = read(db, uid, crypto)
             if expected != version:
                 raise HTTPException(409, "Preferences changed. Reload before saving.")
             if isinstance(settings, Appearance):
                 settings = current.model_copy(update={"appearance": settings})
+            elif isinstance(settings, WorkspaceChange):
+                changes = settings.overrides.model_dump(exclude_unset=True)
+                if changes:
+                    current.workspaces[key] = changes
+                else:
+                    current.workspaces.pop(key, None)
+                settings = current
+            else:
+                settings = StoredPreferences(**settings.model_dump(), workspaces=current.workspaces)
             if settings.instructions and not crypto.ring:
                 raise HTTPException(422, "Personal instructions require database encryption.")
             fields = crypto.protect("user_preferences", uid, uid, {"settings": settings.model_dump_json()})
@@ -97,7 +138,13 @@ def register(privacy):
                        "settings=excluded.settings,protected=excluded.protected,"
                        "version=excluded.version,updated_at=now()",
                        (uid, fields["settings"], fields["protected"], version + 1))
-            return response(settings, version + 1)
+            return response(key, settings, version + 1)
+
+    @privacy.app.post("/v1/preferences/workspace")
+    def workspace(request: Request, change: WorkspaceChange):
+        if not request.headers.get("x-docgems-workspace"):
+            raise HTTPException(422, "Select a workspace.")
+        return update(request, change.version, change)
 
     @privacy.app.post("/v1/preferences")
     def save(request: Request, change: Save):
@@ -110,7 +157,7 @@ def register(privacy):
     @privacy.app.post("/v1/preferences/appearance")
     def appearance(request: Request, change: AppearanceChange):
         result = update(request, change.version, change.appearance)
-        return dict(appearance=result["preferences"].appearance, version=result["version"])
+        return dict(appearance=result["preferences"]["appearance"], version=result["version"])
 
 
 def resolve(pipeline, settings):

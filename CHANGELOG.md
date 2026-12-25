@@ -2,6 +2,12 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.18.4 — Workspace preference inheritance
+
+- Set search, answer mode and writing defaults independently for each Private AI workspace. Inherited settings follow profile changes.
+- View inherited values, override individual choices or return to profile defaults. One-question choices still take priority.
+- Existing migration 011 is sufficient. Upgrade all workers together. See the [workspace guide](WORKSPACE_PREFERENCES.md) for storage and rollback considerations.
+
 ## v1.18.3 — Appearance and accessibility
 
 - Preview themes, text scaling, contrast, motion and chat spacing in the workspace and admin portal. Save to a Private AI account or the current browser.

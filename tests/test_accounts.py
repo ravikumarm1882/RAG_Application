@@ -453,6 +453,53 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(result.headers["location"], "/")
         return c
 
+    def test_workspace_defaults_are_sparse_private_and_versioned(self):
+        with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp)), patch(
+                "rag_training.api.RAGPipeline.ask", autospec=True, return_value=[]) as ask:
+            user = self.login(self.member)
+            user.headers.update({**POST, "X-DocGems-Account": str(self.member)})
+            base = "/v1/preferences"
+            path = base + "/workspace"
+            key = user.post("/v1/workspaces", json={"name": "Review"}).json()["id"]
+            headers = {"X-DocGems-Workspace": key}
+            profile = {"tone": "simple", "format": "table", "temporary": True}
+            self.assertEqual(user.post(base, json={"version": 0, "preferences": profile}).status_code, 200)
+            choices = {"tone": "auto", "answer_mode": "deep", "search": "dense"}
+            change = {"version": 1, "overrides": choices}
+            self.assertEqual(user.post(path, json=change).status_code, 422)
+            other = self.login(self.other)
+            other.headers.update({**POST, "X-DocGems-Account": str(self.other)})
+            self.assertEqual(other.get(base, headers=headers).status_code, 404)
+            for bad in ({"temporary": False}, {"instructions": "x"}, {"tone": None}, {"search": "web"}):
+                self.assertEqual(user.post(path, headers=headers, json={
+                    "version": 1, "overrides": bad}).status_code, 422)
+            result = user.post(path, headers=headers, json=change)
+            self.assertEqual(result.json()["overrides"], choices)
+            self.assertEqual(user.post(path, headers=headers, json=change).status_code, 409)
+            self.assertEqual(user.get(base).json()["overrides"], {})
+            profile["format"] = "steps"
+            user.post(base, json={"version": 2, "preferences": profile})
+            self.assertEqual(user.get(base, headers=headers).json()["overrides"], choices)
+            query = {"action": "ask", "question": "test"}
+            result = user.post("/v1/chats/send", headers=headers, json=query).json()
+            self.assertTrue(result["temporary"])
+            replay = result["response"]["replay"]
+            self.assertEqual(replay["presentation"]["format"], "steps")
+            self.assertEqual(replay["presentation"]["tone"], "auto")
+            self.assertEqual(replay["answer_mode"], "deep")
+            self.assertEqual(ask.call_args.kwargs["mode"], "dense")
+            user.post("/v1/ask", headers=headers, json={
+                "question": "test", "answer_mode": "quick", "mode": "bm25", "presentation": {"tone": "friendly"}})
+            self.assertEqual(ask.call_args.kwargs["mode"], "bm25")
+            self.assertEqual(ask.call_args.args[0].answer_mode, "quick")
+            self.assertIn("friendly", ask.call_args.args[0].instructions)
+            user.post(base + "/reset", json={"version": 3})
+            self.assertEqual(user.get(base, headers=headers).json()["overrides"], choices)
+            cleared = user.post(path, headers=headers, json={"version": 4, "overrides": {}})
+            self.assertEqual(cleared.json()["overrides"], {})
+            user.post("/v1/ask", headers=headers, json={"question": "test"})
+            self.assertEqual(ask.call_args.args[0].answer_mode, "balanced")
+
     def test_appearance_update_is_scoped_and_versioned(self):
         user, other = self.login(self.member), self.login(self.other)
         headers = {**POST, "X-DocGems-Account": str(self.member)}

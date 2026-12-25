@@ -4,6 +4,10 @@
 
 DocGems answers questions about Markdown, TXT, CSV, PDF, DOCX, XLSX, PPTX, PNG, JPEG and WebP files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
 
+## Workspace answer defaults (v1.18.4)
+
+Sign in to Private AI and open **Workspace answer defaults**. Choose which search, answer and writing settings to inherit from your profile. See [workspace preferences](WORKSPACE_PREFERENCES.md) for examples and upgrade notes.
+
 ## Appearance and accessibility (v1.18.3)
 
 Open **Appearance** to preview themes, text size, contrast, motion and chat spacing. Use **Temporary chat** for an unsaved thread. See the [keyboard guide and storage options](ACCESSIBILITY.md).

@@ -4,7 +4,7 @@ Use [Customize answer](ANSWER_CUSTOMIZATION.md) to choose a layout independently
 
 Use **Answer with citations** in chat. Choose a mode above Send. That choice applies to the next question. Chat then returns to your saved default, even when you cancel a request. **Matching passages** uses the normal workspace search settings without generating an answer.
 
-To save a default across workspaces, sign in and open **My profile → Private AI preferences → Default answer mode**. Save your changes. Existing users start with Balanced. Resetting personal preferences restores Balanced and clears other personal choices too.
+To save a default across workspaces, sign in and open **My profile → Private AI preferences → Default answer mode**. Save your changes. Use [Workspace answer defaults](WORKSPACE_PREFERENCES.md) to choose a different mode in one workspace. Explicit workspace choices survive a profile reset. Existing users start with Balanced. Resetting personal preferences restores Balanced and clears other personal choices too.
 
 | Choose | Good for | What changes |
 |---|---|---|

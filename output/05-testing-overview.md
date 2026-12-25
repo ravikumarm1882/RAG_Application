@@ -1,6 +1,6 @@
 # Testing overview
 
-Python unittest discovery includes 192 tests in v1.18.3. Of these, 26 require an isolated PostgreSQL instance. Verify preference persistence, account isolation, export and key rotation before release.
+Python unittest discovery includes 193 tests in v1.18.4. Of these, 27 require an isolated PostgreSQL instance. Verify preference persistence, account isolation, export and key rotation before release.
 
 ## Run locally
 
@@ -32,11 +32,11 @@ Remove-Item Env:DOCGEMS_TEST_DSN
 
 ## Test inventory by responsibility
 
-All files below are under `tests/`. Counts are test methods in v1.18.3. Start with the module closest to the change and run the full suite before release.
+All files below are under `tests/`. Counts are test methods in v1.18.4. Start with the module closest to the change and run the full suite before release.
 
 | Module | Tests | Representative checks |
 | --- | ---: | --- |
-| `test_accounts.py` | 41 | Google identity, PKCE, user isolation, administration, privacy, preferences, cleanup, encryption and workspace chats |
+| `test_accounts.py` | 42 | Google identity, PKCE, user isolation, administration, privacy, preferences, cleanup, encryption and workspace chats |
 | `test_customization.py` | 6 | Subject-specific prices, conflicting sources, deadlines and style isolation |
 | `test_answer_modes.py` | 8 | Depth, ranking, request isolation, file filters, input budgets and strict validation |
 | `test_api.py` | 11 | Tenant access, invalid requests, admission limits, recovery and redacted failures |

@@ -25,7 +25,7 @@ Supabase identity  -- verified UUID -->  profiles
 
 **Identity and history.** One profile can own many conversations. Each turn belongs to the same user as its conversation. The database stores the question, action and JSON response alongside optional feedback and revision. An existing answer can outlive its source file. Check the cited file version before applying old guidance.
 
-**Personal defaults.** A profile can own one versioned user_preferences row across workspaces. Appearance shares this revision. Private chat reads preferences per request. Personal instructions require database encryption. Workspace ZIPs exclude personal preferences.
+**Personal defaults.** A profile can own one versioned user_preferences row across workspaces. Workspace overrides share this revision. A question overrides the workspace, which overrides the profile. Personal instructions require database encryption. Workspace ZIPs exclude personal preferences.
 
 **Workspaces.** The literal `default` selects the original account directory. Other IDs must be canonical UUIDs. Workspace names can change independently of IDs. There is no workspace table. A workspace name accepts 1 to 80 characters, instructions up to 1,500, passage size 300 to 3,000 characters and retrieval depth 1 to 12. Defaults are 1,400 and 6. Reindex after changing passage size.
 
