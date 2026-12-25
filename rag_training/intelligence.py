@@ -1,7 +1,6 @@
 """Workspace-scoped document analysis with bounded, source-attributed output."""
 from collections import Counter
 import json
-import os
 import re
 from typing import Literal
 
@@ -11,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .formats import IMAGES, cells, tables
 from .grounding import intact_quote, quantities_supported
 from .local_ai import ollama_json
+from .model_management import configured
 from .media import fingerprint, image_preview, pdf_preview
 from .pipeline import validate_claims
 from .providers import CLAIMS_SCHEMA, _groq_json, object_schema
@@ -115,14 +115,14 @@ def validate_request(query, paths):
     path = next(iter(paths.values()))
     if len(paths) != 1 or path.suffix.lower() not in IMAGES | {".pdf"}:
         raise HTTPException(422, "Select one image or PDF for visual analysis.")
-    if not os.getenv("OLLAMA_VISION_MODEL", "").strip():
-        raise HTTPException(409, "Configure a local OLLAMA_VISION_MODEL to interpret images and charts.")
+    if not configured(True):
+        raise HTTPException(409, "Configure a local vision model in Local models or OLLAMA_VISION_MODEL to interpret images and charts.")
 
 
 def visual(query, paths):
     name, path = next(iter(paths.items()))
     # Bound visual tokens for local CPU inference. Leave previews and OCR at full resolution.
-    edge = 448 if os.getenv("OLLAMA_VISION_MODEL", "").lower().startswith("qwen3-vl:2b") else None
+    edge = 448 if configured(True).lower().startswith("qwen3-vl:2b") else None
     try:
         if path.suffix.lower() == ".pdf":
             image = pdf_preview(path, query.page, max_edge=edge)

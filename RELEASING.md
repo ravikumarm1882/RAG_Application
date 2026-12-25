@@ -1,5 +1,7 @@
 # Releasing DocGems
 
+For v1.19.0 run unittest discovery with disposable PostgreSQL and `python -m scripts.check_answer_ui`. Verify [local model management](LOCAL_MODELS.md) with a temporary policy, including offline handling, digest replacement, role restrictions and embedding restart. Keep production model settings unchanged.
+
 For v1.18.4 run `python -m scripts.check_answer_ui` and unittest discovery with disposable PostgreSQL. Check workspace isolation, explicit Automatic, stale writes, inherited changes and single-question precedence. Review [upgrade compatibility](WORKSPACE_PREFERENCES.md) before deployment.
 
 For v1.18.3 run `python -m scripts.check_answer_ui` and the PostgreSQL account tests. Verify [appearance](ACCESSIBILITY.md) at both viewport sizes, keyboard focus, admin navigation and saved versus temporary chat before publishing.

@@ -2,6 +2,12 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.19.0 — Local model management
+
+- Discover local Ollama models and inspect capabilities, sizes and service health in the Private AI admin portal.
+- Let recently signed-in super admins run fixed diagnostics and approve generation and vision defaults by installed digest.
+- Stage local embedding changes for restart and workspace reindexing. Existing environment defaults apply until first save. No new migration or environment setting is required. See [setup and recovery](https://github.com/ravikumarm1882/RAG_Application/blob/v1.19.0/LOCAL_MODELS.md).
+
 ## v1.18.4 — Workspace preference inheritance
 
 - Set search, answer mode and writing defaults independently for each Private AI workspace. Inherited settings follow profile changes.

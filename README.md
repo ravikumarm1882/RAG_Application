@@ -4,6 +4,10 @@
 
 DocGems answers questions about Markdown, TXT, CSV, PDF, DOCX, XLSX, PPTX, PNG, JPEG and WebP files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
 
+## Local model management (v1.19.0)
+
+On Private AI with Supabase sign-in, open **Admin portal > Local models** to check Ollama connectivity and installed models. Super admins can test and approve local models and select server defaults. Changing embeddings requires restart and reindexing. See [Local models](LOCAL_MODELS.md).
+
 ## Workspace answer defaults (v1.18.4)
 
 Sign in to Private AI and open **Workspace answer defaults**. Choose which search, answer and writing settings to inherit from your profile. See [workspace preferences](WORKSPACE_PREFERENCES.md) for examples and upgrade notes.

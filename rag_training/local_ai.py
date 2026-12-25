@@ -1,7 +1,6 @@
 """CPU embeddings and loopback-only structured Ollama inference."""
 import json
 import os
-import re
 import time
 from functools import lru_cache
 from hashlib import sha256
@@ -39,6 +38,11 @@ def privacy_mode():
 
 
 def model_name():
+    from .model_management import embedding
+    return embedding()
+
+
+def environment_embedding():
     name = os.getenv("LOCAL_EMBEDDING_MODEL", BGE).split("/")[-1].lower()
     if name not in MODELS:
         raise ValueError("Choose bge-small-en-v1.5 or e5-small-v2.")
@@ -115,17 +119,14 @@ class LocalEmbedder:
 
 def ollama_json(prompt, content, schema, *, image=None):
     # No proxy environment, redirects or remote hosts for private inference.
-    url = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
-    match = re.fullmatch(r"http://(?:127\.0\.0\.1|localhost):([0-9]{1,5})", url)
-    model = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+    from .model_management import inference_model, local, port
+    endpoint = port()
+    model = inference_model(image is not None)
+    if not local(model):
+        raise ValueError("Choose a local Ollama model.")
     message = {"role": "user", "content": content}
     if image is not None:
-        model = os.getenv("OLLAMA_VISION_MODEL", "").strip()
         message["images"] = [image]
-    if not match or not 0 < int(match[1]) <= 65535:
-        raise ValueError("Ollama must use a loopback HTTP endpoint.")
-    if not re.fullmatch(r"[a-zA-Z0-9_.:-]+", model) or "cloud" in model.lower():
-        raise ValueError("Choose a local Ollama model.")
     # Keep chart descriptions within the CPU inference deadline on Qwen3-VL.
     fast_vision = image is not None and model.lower().split(":")[0] == "qwen3-vl"
     stream = image is None
@@ -135,7 +136,7 @@ def ollama_json(prompt, content, schema, *, image=None):
                        "messages": [{"role": "system", "content": prompt},
                                     message]})
     check_time()
-    conn = HTTPConnection("127.0.0.1", int(match[1]), timeout=min(120, remaining()))
+    conn = HTTPConnection("127.0.0.1", endpoint, timeout=min(120, remaining()))
     try:
         started = time.monotonic()
         conn.request("POST", "/api/chat", body, {"Content-Type": "application/json"})

@@ -67,7 +67,8 @@ def benchmark(args, pipeline, models):
         if args.offline_docs:
             metadata["generator"] = "extractive-MiniLM"
         elif pipeline.privacy == "private":
-            metadata["generator"] = "ollama/" + os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+            from .model_management import configured
+            metadata["generator"] = "ollama/" + configured()
         else:
             metadata["generator"] = os.getenv("GROQ_MODEL") or "openai/gpt-oss-20b"
     reports = []

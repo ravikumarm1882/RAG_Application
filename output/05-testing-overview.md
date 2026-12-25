@@ -1,6 +1,6 @@
 # Testing overview
 
-Python unittest discovery includes 193 tests in v1.18.4. Of these, 27 require an isolated PostgreSQL instance. Verify preference persistence, account isolation, export and key rotation before release.
+Python unittest discovery includes 198 tests in v1.19.0. Of these, 28 require an isolated PostgreSQL instance. Verify preference persistence, account isolation, export and key rotation before release.
 
 ## Run locally
 
@@ -32,11 +32,11 @@ Remove-Item Env:DOCGEMS_TEST_DSN
 
 ## Test inventory by responsibility
 
-All files below are under `tests/`. Counts are test methods in v1.18.4. Start with the module closest to the change and run the full suite before release.
+All files below are under `tests/`. Counts are test methods in v1.19.0. Start with the module closest to the change and run the full suite before release.
 
 | Module | Tests | Representative checks |
 | --- | ---: | --- |
-| `test_accounts.py` | 42 | Google identity, PKCE, user isolation, administration, privacy, preferences, cleanup, encryption and workspace chats |
+| `test_accounts.py` | 43 | Google identity, PKCE, user isolation, administration, privacy, preferences, cleanup, encryption and workspace chats |
 | `test_customization.py` | 6 | Subject-specific prices, conflicting sources, deadlines and style isolation |
 | `test_answer_modes.py` | 8 | Depth, ranking, request isolation, file filters, input budgets and strict validation |
 | `test_api.py` | 11 | Tenant access, invalid requests, admission limits, recovery and redacted failures |
@@ -53,6 +53,7 @@ All files below are under `tests/`. Counts are test methods in v1.18.4. Start wi
 | `test_corrective.py` | 9 | Evidence review and corrective search decisions |
 | `test_grounding.py` | 11 | Context, numeric evidence, claim and citation checks |
 | `test_local_ai.py` | 10 | Private model policy and local Ollama request formatting |
+| `test_model_management.py` | 4 | Inventory, approved digests, capabilities and staged embedding changes |
 | `test_runtime.py` | 8 | Retry timing, circuit recovery, deadlines, cancellation, caches and trace privacy |
 | `test_evaluation.py` | 7 | Dataset handling, answer and retrieval metrics |
 | `test_quality.py` | 6 | Report aggregation, dashboard and threshold gates |

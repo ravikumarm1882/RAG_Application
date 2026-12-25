@@ -7,6 +7,10 @@ html = page_with_appearance('home.html').replace('data-mode="development"', 'dat
 state = dict(preferences=Preferences().model_dump(), version=0, instructions_enabled=True)
 review_id='00000000-0000-4000-8000-000000000004'
 sent=[]
+models=dict(error='',revision=0,generation='test:1',vision='',embedding='bge',active_embedding='bge',
+            embeddings={'bge':True,'e5':True}, models=[
+                dict(name='test:1',size=2000000000,digest='original',approved=False,capabilities=['completion']),
+                dict(name='image:1',size=123456789,digest='second',approved=False,capabilities=['completion','vision'])])
 def handle(route):
     req=route.request
     path=req.url.split('test.invalid')[-1].split('?')[0]
@@ -17,10 +21,22 @@ def handle(route):
     if path=='/admin':
         return route.fulfill(content_type='text/html', body=page_with_appearance('admin.html'))
     if path=='/admin/overview':
-        return route.fulfill(json=dict(actor='user',role='admin',total=1,active=1,free_bytes=0,
+        return route.fulfill(json=dict(actor='user',role='super_admin',local_models=True,total=1,active=1,free_bytes=0,
             running=0,failed=0,display=dict(version=state['version'],appearance=state['preferences']['appearance'])))
     if path=='/admin/users':
         return route.fulfill(json=[])
+    if path=='/admin/models/test':
+        assert req.post_data_json=={'model':'test:1'}
+        return route.fulfill(json={'elapsed_ms':120})
+    if path=='/admin/models':
+        if req.method=='POST':
+            change=req.post_data_json
+            assert change['approved']=={'test:1':'original','image:1':'second'}
+            assert change['vision']=='image:1' and change['generation']=='test:1'
+            models.update(revision=1,vision='image:1')
+            for item in models['models']:
+                item['approved']=True
+        return route.fulfill(json=models)
     if path.startswith('/v1/preferences'):
         if req.method=='POST':
             assert req.post_data_json['version']==state['version']
@@ -168,6 +184,23 @@ with sync_playwright() as pw:
         expect(p.locator('#personalStatus')).to_have_text('Defaults restored.')
         expect(p.locator('[name=tone]')).to_have_value('auto')
         p.goto('https://test.invalid/admin')
+        expect(p.locator('#directory')).to_contain_text('No results')
+        p.locator('#models').click()
+        expect(p.locator('#modelHealth')).to_contain_text('Ollama connected')
+        expect(p.locator('#workspace')).to_be_hidden()
+        p.get_by_role('button',name='Test test:1').click()
+        expect(p.locator('#modelResult')).to_contain_text('120 ms')
+        p.locator('#modelList input').last.check()
+        p.locator('#vision').select_option('image:1')
+        p.locator('#saveModels').click()
+        expect(p.locator('#modelResult')).to_have_text('Model settings saved.')
+        assert p.locator('#modelPanel').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+        models['error']='Ollama unavailable'
+        p.locator('#refresh').click()
+        expect(p.locator('#modelHealth')).to_contain_text('Ollama unavailable')
+        expect(p.locator('#saveModels')).to_be_hidden()
+        models['error']=''
+        p.locator('#people').click()
         expect(p.locator('#directory')).to_contain_text('No results')
         p.locator('#displayOpen').click()
         p.locator('#displayForm [name=layout]').select_option('wide')

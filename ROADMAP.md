@@ -8,7 +8,9 @@
 
 **Verified 25 December.** 192 tests passed with disposable PostgreSQL on port 56318, now stopped. Chromium fixtures passed at 390 and 1280 pixels for account, admin and local settings, keyboard controls, preview and temporary chat. Release metadata, PDF build and page counts passed. Live Supabase, physical devices and screen readers remain unverified. No additional migration or environment changes for v1.18.3.
 
-**Resume here.** v1.18.4 developed on `feature/v1.18.4-workspace-preference-inheritance` from `fa005e9`. Implemented [workspace overrides](WORKSPACE_PREFERENCES.md), controls, help and documentation. Chromium passed at 390 and 1280 pixels. Switching workspaces passed at both widths. After fixing the appearance response, all 193 tests passed with disposable PostgreSQL (now stopped). Five PDFs rebuilt and opened. Release metadata passed. Live Supabase remains unverified. Migration 011 is sufficient. Upgrade workers together. Stay on `main` after merging. Do not create another branch until explicitly requested. Preserve the unrelated untracked employee handbook. Publication requires separate instructions.
+**Resume here.** v1.19.0 on `feature/v1.19.0-local-model-management` from `cd7d5db`. Implemented [local models](LOCAL_MODELS.md), approval enforcement, admin controls, help and tests. Browser checks passed at 390 and 1280 pixels. Temporary loopback Qwen and ONNX checks passed. All 198 tests passed with disposable PostgreSQL, now stopped. Five PDF guides rebuilt and opened. Release metadata and diff checks passed. Health checks are on demand. Live Supabase and production restart/reindex remain unverified. No new migration or environment keys. Verify the public release and workflow results before starting v1.19.1. Preserve the unrelated employee handbook.
+
+**Merged to main.** v1.18.4 developed on `feature/v1.18.4-workspace-preference-inheritance` from `fa005e9`. Implemented [workspace overrides](WORKSPACE_PREFERENCES.md), controls, help and documentation. Chromium passed at 390 and 1280 pixels. Switching workspaces passed at both widths. After fixing the appearance response, all 193 tests passed with disposable PostgreSQL (now stopped). Five PDFs rebuilt and opened. Release metadata passed. Live Supabase remains unverified. Migration 011 is sufficient. Upgrade workers together. Branch creation for v1.19.0 authorized. Preserve the unrelated untracked employee handbook. Publication requires separate instructions.
 
 **Deployment checkpoint.** Migration [011](migrations/011_user_preferences.sql) was tested on a disposable database. Application to live Supabase is unverified. Confirm the schema before any live upgrade. v1.18.2 requires no additional migration. Keep the unrelated untracked employee handbook out of commits and public test fixtures.
 
@@ -37,7 +39,7 @@ Private AI comes first. Keep inference local and external fallback disabled for 
 | | v1.18.2 | Released · Advanced customization and evidence quality, as detailed above |
 | ✓ | v1.18.3 | Published · Appearance and accessibility, including keyboard navigation and temporary chat refinements |
 | | v1.18.4 | Implemented · Workspace preference inheritance and explicit overrides |
-| 2 · Private AI intelligence | v1.19.0 | Local model management, approved models and health monitoring |
+| 2 · Private AI intelligence | v1.19.0 | Implemented - Local model management, approved models and health monitoring |
 | | v1.19.1 | Intelligent local model routing by task and available resources |
 | | v1.19.2 | Advanced retrieval, selective reranking and recall benchmarks |
 | | v1.19.3 | Multi-document reasoning, comparisons and contradiction detection |

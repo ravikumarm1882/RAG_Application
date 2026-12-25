@@ -895,6 +895,31 @@ class DatabaseTests(unittest.TestCase):
             self.assertNotIn(str(job_id), owner.get(base).text)
             self.assertEqual(owner.get("/admin/audit").json()[0]["action"], "retry_account_cleanup")
 
+    def test_local_model_management(self):
+        from rag_training import local_ai, model_management as models
+        self.addCleanup(models._active_embedding.cache_clear)
+        owner, member = self.login(self.owner), self.login(self.member)
+        path = "/admin/models"
+        data = {"approved": {"test:1": "digest"}, "generation": "test:1", "vision": "",
+                "embedding": local_ai.BGE, "revision": 0}
+        headers = {**POST, "X-DocGems-Account": str(self.owner)}
+        with TemporaryDirectory() as tmp, patch.object(models, "POLICY", Path(tmp) / "policy.json"), patch.object(
+                models, "tags", return_value={"test:1": {"digest": "digest"}}), patch.object(
+                models, "capabilities", return_value=["completion"]):
+            self.assertEqual(member.get(path).status_code, 403)
+            self.assertEqual(member.post(path, json=data, headers={
+                **POST, "X-DocGems-Account": str(self.member)}).status_code, 403)
+            self.assertEqual(owner.post(path, json=data, headers=POST).status_code, 401)
+            self.assertEqual(owner.post(path, json=data, headers=headers).status_code, 200)
+            self.assertEqual(owner.post(path, json=data, headers=headers).status_code, 409)
+            self.assertTrue(owner.get(path).json()["models"][0]["approved"])
+            with patch.object(models, "call", return_value={"message": {"content": "OK"}}) as call:
+                result = owner.post(path + "/test", json={"model": "test:1"}, headers=headers)
+                self.assertIn("elapsed_ms", result.json())
+                self.assertEqual(call.call_args.args[1]["messages"][0]["content"], "Reply with OK.")
+            self.assertEqual(owner.post(path + "/test", json={
+                "model": "test:1", "prompt": "private"}, headers=headers).status_code, 422)
+
     def test_admin_portal(self):
         owner, member, other = map(self.login, (self.owner, self.member, self.other))
         path = f"/admin/users/{self.member}"

@@ -36,6 +36,10 @@ def register_admin(app, accounts, plan, root, privacy, *, private=False):
             raise HTTPException(403, "Administrator required.")
         return actor
 
+    if private:
+        from .model_management import register
+        register(app, privacy, authorize)
+
     @app.get("/admin/privacy")
     def privacy_overview(request: Request, offset: int = Query(0, ge=0)):
         with accounts.connection() as db:
@@ -98,7 +102,7 @@ def register_admin(app, accounts, plan, root, privacy, *, private=False):
             counts = db.execute("SELECT count(*) AS total, count(*) FILTER (WHERE active) AS active "
                                 "FROM docgems.profiles").fetchone()
         jobs = [lib.latest.copy() for lib in app.state.libraries.copy().values()]
-        return dict(**counts, actor=actor["id"], role=actor["role"], display=display,
+        return dict(**counts, actor=actor["id"], role=actor["role"], display=display, local_models=private,
                     running=sum(j.get("state") == "running" for j in jobs),
                     failed=sum(j.get("state") == "failed" for j in jobs),
                     free_bytes=disk_usage(root if root.exists() else Path.cwd()).free)

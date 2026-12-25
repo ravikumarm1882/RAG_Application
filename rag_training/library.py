@@ -16,7 +16,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from .document_crypto import binary, prepare, stage_file, text_stream
-from . import catalog
+from . import catalog, model_management
 from .media import fingerprint, pdf_preview, image_preview
 from .formats import IMAGES
 from .intelligence import Analysis, analyze, overview, validate_request
@@ -65,7 +65,7 @@ def inventory(root, pipeline, search=""):
         "revision": revision(files),
         "indexed": pipeline.store.manifest.stat().st_mtime if generation else None,
         "chunks": len(points),
-        "vision": bool(os.getenv("OLLAMA_VISION_MODEL", "").strip()),
+        "vision": bool(model_management.configured(True)),
         "documents": rows,
     }
 

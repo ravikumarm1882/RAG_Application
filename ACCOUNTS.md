@@ -2,6 +2,8 @@
 
 ## Private AI preferences
 
+Private AI administrators can view [local models](LOCAL_MODELS.md). Only super admins signed in within 15 minutes can run model diagnostics or save server-wide changes. User and workspace preferences cannot override model approval.
+
 In v1.18.4, [workspace defaults](WORKSPACE_PREFERENCES.md) use the same revision as profile and appearance. Send the workspace header on GET `/v1/preferences` and POST `/v1/preferences/workspace`. Only explicit choices for the selected workspace appear in `overrides`. Personal exports include the complete map. Workspace ZIPs exclude it.
 
 In v1.18.3, POST `/v1/preferences/appearance` with the current version and an appearance object updates only the signed-in account display settings. Include the same account and origin headers as other preference writes. The response contains appearance and version. [Display settings](ACCESSIBILITY.md) share the personal preference revision.

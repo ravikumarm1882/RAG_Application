@@ -48,6 +48,20 @@ main{overflow-wrap:anywhere}
 main :is(button,input,select){max-width:100%}
 html[data-theme=dark] #stats{background:var(--tint)}
 html[data-theme=dark] #notice{color:var(--sea)}
+#modelPanel{margin-top:18px}
+#workspace[hidden],#modelPanel[hidden]{display:none}
+#modelPanel summary{font-weight:650;cursor:pointer}
+#modelPanel details{padding:14px;background:var(--tint);border-radius:10px;margin:16px 0}
+#modelPanel fieldset{border:0;padding:0;margin:16px 0;min-width:0}
+#modelPanel legend{font-weight:700;margin-bottom:10px}
+#modelPanel small{display:block;margin-top:5px;color:var(--muted)}
+#modelPanel select{width:100%;margin-top:5px}
+#modelList article{padding-block:14px;border-top:1px solid var(--line)}
+#modelList label{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#modelList input{accent-color:#096856;width:18px;height:18px}
+#modelList article>div{min-width:0;flex:1 1 220px}
+#modelPanel .fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+#modelResult,#modelHealth{font-weight:600;margin-top:12px}
 </style></head><body>
 <a data-skip href="#mainContent">Skip to main content</a>
 <header><div class="row between"><strong>◇ DocGems</strong><span id="role"></span><button type="button" id="displayOpen" aria-haspopup="dialog" aria-controls="displayDialog">Appearance</button>
@@ -56,8 +70,30 @@ html[data-theme=dark] #notice{color:var(--sea)}
 <div class="row between"><h1>Admin portal</h1><button id="refresh">Refresh dashboard</button></div>
 <p class="muted" id="health">Checking services…</p>
 <div class="cards" id="cards"></div>
-<nav aria-label="Admin sections" class="row"><button id="people" aria-pressed="true">Users</button><button id="audit" aria-pressed="false">Audit log</button><button id="privacy" hidden aria-pressed="false">Privacy</button></nav>
+<nav aria-label="Admin sections" class="row"><button id="people" aria-pressed="true">Users</button><button id="audit" aria-pressed="false">Audit log</button><button id="privacy" hidden aria-pressed="false">Privacy</button><button id="models" hidden aria-pressed="false">Local models</button></nav>
 <div id="error" role="alert"></div><div id="notice" role="status"></div>
+<section id="modelPanel" class="box" hidden aria-labelledby="modelTitle">
+<div class="row between"><h2 id="modelTitle">Local models</h2><span class="badge" id="modelSource"></span></div>
+<p id="modelHealth" role="status"></p><p id="modelAccess" class="muted"></p>
+<details><summary>How to manage Private AI models</summary>
+<p>Start Ollama on the server, install a local model and refresh the dashboard. Refresh discards unsaved edits. Test sends a fixed short prompt without documents. It can load a model into memory and take up to 45 seconds.</p>
+<p>Approve each model you trust, choose defaults and save. Removing approval prevents future use after saving. Replaced models need approval again. If Ollama is offline, start it and refresh before editing.</p>
+<p>Settings apply to every workspace on this server. Model choices replace environment defaults after the first save. Changes to generation and vision take effect on new calls. Matching passages remain available without generation.</p>
+<p>Embeddings run separately on the CPU. Install missing files on the server with python -m rag_training.install_model followed by the model name. After changing embeddings, restart DocGems and reindex every workspace before searching.</p>
+</details>
+<form id="modelForm">
+<fieldset><legend>Approved Ollama models</legend>
+<p class="muted">Select models eligible for answers or image analysis. Installation and removal stay under server operator control.</p>
+<div id="modelList"></div></fieldset>
+<fieldset class="fields" id="modelFields"><legend>Server defaults</legend>
+<label>Answer generation<select id="generation"></select><small>Choose an approved completion model for text answers.</small></label>
+<label>Image analysis<select id="vision"></select><small>Optional. Only approved vision models can interpret charts and images.</small></label>
+<label>Document embeddings<select id="embedding"></select><small id="embeddingHelp"></small></label>
+</fieldset>
+<button class="primary" id="saveModels">Save model settings</button>
+</form>
+<p id="modelResult" role="status"></p>
+</section>
 <div id="workspace">
 <section class="box"><form id="search" class="row"><input type="search" id="term" aria-label="Search users" placeholder="Name, email or user ID" maxlength="254"><button class="primary">Search</button></form>
 <div id="summary"></div>
@@ -96,6 +132,10 @@ function add(parent,tag,text,cls=''){
 let overview,section='people',offset=0,query='',selected=null,busy=false;
 async function api(path,body){
   const res=await fetch('/admin/'+path,body?{method:'POST',headers:{'Content-Type':'application/json','X-DocGems-Account':overview.actor},body:JSON.stringify(body)}:{});
+  if(!res.ok&&path.startsWith('models')&&res.status!==401){
+    const detail=(await res.json().catch(()=>({}))).detail;
+    throw Error(typeof detail==='string'?detail:'Check model settings and refresh the dashboard.');
+  }
   if(res.status===401){location.replace('/');throw Error('Sign in again.')}
   if(res.status===403)throw Error(path.startsWith('privacy/')?'Super admin access and a sign-in within 15 minutes are required.':'Access denied. Check your permissions.');
   if(!res.ok)throw Error(res.status===422?'Check the form values.':'Request failed. Refresh and try again.');
@@ -186,16 +226,99 @@ async function showPrivacy(){
   el('prev').disabled=!offset;el('next').disabled=offset+data.jobs.length>=data.pending;
   el('page').textContent='Page '+(1+offset/50);
 }
+async function showModels(){
+  const data=await api('models'),admin=overview.role==='super_admin';
+  const list=el('modelList'),result=el('modelResult'),choices=new Map();
+  const editable=admin&&!data.error;
+  list.replaceChildren();result.textContent='';
+  el('modelSource').textContent=data.revision?'Managed - revision '+data.revision:'Environment defaults';
+  el('modelAccess').textContent=admin?'Sign in within 15 minutes of testing or saving.':'Only a super admin can test models or change approvals.';
+  el('modelFields').disabled=!editable;
+  el('saveModels').hidden=!editable;
+  const health=[data.error||'Ollama connected'];
+  for(const [key,title] of [['generation','Answers'],['vision','Vision']]){
+    const value=data[key],item=data.models.find(m=>m.name===value||m.name===value+':latest');
+    const ready=item?.capabilities.includes(key==='vision'?'vision':'completion')&&(!data.revision||item.approved);
+    health.push(title+' - '+(!value?'disabled':value+(ready?' ready':' unavailable, review approval')));
+  }
+  if(!data.embeddings[data.active_embedding])health.push('Active embedding files missing');
+  el('modelHealth').textContent=health.join(' | ');
+  if(!data.models.length&&!data.error)add(list,'p','No local models found. Install a local Ollama model and refresh.');
+  function defaults(initial=false){
+    for(const key of ['generation','vision']){
+      const select=el(key),previous=initial?data[key]:select.value;
+      select.replaceChildren(new Option('Disabled',''));
+      for(const [name,{model,box}] of choices){
+        if(!box.checked||(key==='vision'&&!model.capabilities.includes('vision')))continue;
+        select.add(new Option(name,name));
+        if(name===previous||name===previous+':latest')select.value=name;
+      }
+    }
+  }
+  for(const model of data.models){
+    const row=add(list,'article','','row'),info=add(row,'div','');
+    const label=add(info,'label',''),box=add(label,'input','');
+    box.type='checkbox';
+    const usable=model.capabilities.includes('completion');
+    box.disabled=!editable||!usable;
+    box.checked=usable&&(model.approved||(!data.revision&&[data.generation,data.vision].some(n=>n&&(model.name===n||model.name===n+':latest'))));
+    add(label,'strong',model.name);
+    const size=model.size?(model.size/1073741824).toFixed(2)+' GiB':'Size unknown';
+    add(info,'small',model.digest?size+' | '+(model.capabilities.join(', ')||'Capabilities unavailable'):'Missing from Ollama');
+    if(model.digest)add(info,'small','Digest '+model.digest.slice(0,12)+(model.approved?' - approved':' - not yet approved'));
+    choices.set(model.name,{model,box});
+    box.onchange=()=>{defaults();result.textContent='Unsaved approvals. Check both defaults before saving.'};
+    if(admin&&usable){
+      const test=add(row,'button','Test');test.type='button';
+      test.setAttribute('aria-label','Test '+model.name);
+      test.onclick=()=>run(async()=>{
+        result.textContent='';
+        const check=await api('models/test',{model:model.name});
+        result.textContent=model.name+' responded in '+check.elapsed_ms+' ms.';
+      });
+    }
+  }
+  defaults(true);
+  const embed=el('embedding');
+  embed.replaceChildren();
+  for(const [name,installed] of Object.entries(data.embeddings)){
+    const option=new Option(name+(installed?'':' (missing)'),name);
+    option.disabled=!installed;embed.add(option);
+  }
+  embed.value=data.embedding;
+  embed.onchange=()=>el('embeddingHelp').textContent='Active: '+data.active_embedding+'. '+
+    (embed.value===data.active_embedding?'Changing this requires restart and reindexing.':'Restart and reindex all workspaces after saving.');
+  embed.onchange();
+  el('modelForm').onsubmit=e=>{
+    e.preventDefault();
+    if(!editable)return;
+    const approved={};
+    for(const [name,{model,box}] of choices)if(box.checked)approved[name]=model.digest;
+    const change={approved,revision:data.revision,embedding:embed.value,
+      generation:el('generation').value,vision:el('vision').value};
+    if(!confirm('Apply to all users? Answers: '+(change.generation||'disabled')+'. Vision: '+(change.vision||'disabled')+'.'+
+        (change.embedding!==data.active_embedding?' Restart and reindex every workspace.':'')))return;
+    run(async()=>{
+      result.textContent='';
+      await api('models',change);await showModels();
+      result.textContent='Model settings saved.';
+    });
+  };
+}
 async function load(){
   const log=section==='audit',directory=section==='people';
   el('summary').replaceChildren();
   el('detail').replaceChildren();el('directory').replaceChildren();
   el('workspace').classList.toggle('audit',!directory);
   el('search').hidden=el('detail').hidden=!directory;
-  for(const id of ['people','audit','privacy'])el(id).setAttribute('aria-pressed',String(section===id));
+  for(const id of ['people','audit','privacy','models'])el(id).setAttribute('aria-pressed',String(section===id));
   el('health').textContent='Checking services…';
   overview=await api('overview');
   if(overview.display)displaySettings.attach(overview.actor,overview.display.appearance,overview.display.version);
+  el('models').hidden=!overview.local_models;
+  if(section==='models'&&!overview.local_models){section='people';return load()}
+  el('modelPanel').hidden=section!=='models';
+  el('workspace').hidden=section==='models';
   el('privacy').hidden=overview.role!=='super_admin';
   if(section==='privacy'&&el('privacy').hidden){section='people';offset=0;return load()}
   el('role').textContent=roleName(overview.role);
@@ -206,6 +329,7 @@ async function load(){
     add(card,'strong',value);
     if(label==='Indexing')add(card,'small',overview.failed+' failed');
   }
+  if(section==='models')return showModels();
   if(section==='privacy')return showPrivacy();
   if(log)add(el('summary'),'p','Actor and target are audit aliases. They cannot be used as user IDs.','muted');
   const rows=await api((log?'audit?':'users?search='+encodeURIComponent(query)+'&')+'offset='+offset);
@@ -232,7 +356,7 @@ async function load(){
 function start(name){section=name;offset=0;selected=null;run(load)}
 el('search').onsubmit=e=>{e.preventDefault();query=el('term').value.trim();start('people')};
 el('refresh').onclick=()=>run(load);
-for(const id of ['people','audit','privacy'])el(id).onclick=()=>start(id);
+for(const id of ['people','audit','privacy','models'])el(id).onclick=()=>start(id);
 el('prev').onclick=()=>{offset=Math.max(0,offset-50);run(load)};
 el('next').onclick=()=>{offset+=50;run(load)};
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});

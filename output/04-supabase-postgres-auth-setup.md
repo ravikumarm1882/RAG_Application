@@ -138,7 +138,7 @@ PostgreSQL enables row level security on all six application tables. The backend
 
 **Transaction scope.** The Python handlers set account and workspace values with transaction-local `set_config`. Chat reads and writes include the workspace. Account-wide privacy operations can omit it to include all workspaces. These checks rely on server-set context rather than a browser-supplied SQL identity. Profile deletion cascades to sessions, chats and usage. Conversation deletion cascades to turns.
 
-**Permissions.** Users manage their own data. Admins can manage ordinary users' status and limits. Super admins can also assign roles. The management path blocks self-edits of this kind, serializes privileged changes and audits decisions. Role or status changes revoke the target's sessions. Administrative storage reporting exposes metadata, not a document reader.
+**Permissions.** Users manage their own data. Admins can manage ordinary users' status and limits. Super admins can assign roles and manage local models after recent sign-in. The management path blocks self-edits of this kind, serializes privileged changes and audits decisions. Role or status changes revoke the target's sessions. Administrative storage reporting exposes metadata, not a document reader.
 
 ---
 
