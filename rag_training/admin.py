@@ -10,6 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .google_login import token
 from .accounts import audit
+from .pages import page_with_appearance
+from .preferences import read as read_preferences
 from .workspaces import collection, directory as workspace_dir, totals
 from .usage import Usage
 
@@ -25,8 +27,8 @@ class Settings(BaseModel):
     monthly: Limit | None = None
 
 
-def register_admin(app, accounts, plan, root, privacy):
-    page = Path(__file__).with_name("admin.html").read_text(encoding="utf-8")
+def register_admin(app, accounts, plan, root, privacy, *, private=False):
+    page = page_with_appearance("admin.html")
 
     def authorize(db, request):
         actor = accounts.current(db, token(request))
@@ -88,10 +90,15 @@ def register_admin(app, accounts, plan, root, privacy):
     def overview(request: Request):
         with accounts.connection() as db:
             actor = authorize(db, request)
+            display = None
+            if private:
+                db.execute("SELECT set_config('docgems.account',%s,true)", (str(actor["id"]),))
+                settings, version = read_preferences(db, actor["id"], accounts.crypto)
+                display = dict(appearance=settings.appearance, version=version)
             counts = db.execute("SELECT count(*) AS total, count(*) FILTER (WHERE active) AS active "
                                 "FROM docgems.profiles").fetchone()
         jobs = [lib.latest.copy() for lib in app.state.libraries.copy().values()]
-        return dict(**counts, actor=actor["id"], role=actor["role"],
+        return dict(**counts, actor=actor["id"], role=actor["role"], display=display,
                     running=sum(j.get("state") == "running" for j in jobs),
                     failed=sum(j.get("state") == "failed" for j in jobs),
                     free_bytes=disk_usage(root if root.exists() else Path.cwd()).free)

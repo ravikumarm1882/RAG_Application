@@ -2,15 +2,19 @@
 
 ## Resume here
 
-**Checkpoint · 24 December 2026.** [v1.18.2](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.18.2) · Advanced answer customization. See [the guide](ANSWER_CUSTOMIZATION.md) and [measurements](LATENCY.md).
+**Checkpoint · 25 December 2026.** [v1.18.2](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.18.2) · Advanced answer customization. See [the guide](ANSWER_CUSTOMIZATION.md) and [measurements](LATENCY.md).
 
-**Next · v1.18.3 Appearance and accessibility.** Branch `feature/v1.18.3-appearance-accessibility`. Created from main at `5d6aaf8`. Implementation has not started.
+**Release candidate · v1.18.3 [Appearance and accessibility](ACCESSIBILITY.md).** Branch `feature/v1.18.3-appearance-accessibility`, base `92232a3`. Workspace and admin appearance, account and browser persistence, reader compatibility, keyboard and mobile controls, temporary chat, inline help, documentation and five PDF guides are included.
+
+**Verified 25 December.** 192 tests passed with disposable PostgreSQL on port 56318, now stopped. Chromium fixtures passed at 390 and 1280 pixels for account, admin and local settings, keyboard controls, preview and temporary chat. Release metadata, PDF build and page counts passed. Live Supabase, physical devices and screen readers remain unverified. No additional migration or environment changes for v1.18.3.
+
+**Resume here.** Verify publication of v1.18.3 and workflow results before starting v1.18.4 workspace preference inheritance and explicit overrides. Preserve the unrelated untracked employee handbook.
 
 **Deployment checkpoint.** Migration [011](migrations/011_user_preferences.sql) was tested on a disposable database. Application to live Supabase is unverified. Confirm the schema before any live upgrade. v1.18.2 requires no additional migration. Keep the unrelated untracked employee handbook out of commits and public test fixtures.
 
 **Verification.** Published v1.18.2 at `5d6aaf8`. [Release](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51617862520) and [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51617862653) workflows passed, including desktop and mobile browser checks. Public notes matched the changelog. 191 tests passed with disposable PostgreSQL. Simulated browser tests passed at 390 and 1280 pixels. The five-case Deep Research check recovered all expected citation starts and correctly declined both unsupported questions. Local Hindi and Telugu requests returned English despite verified quotes. See [benchmark details](LATENCY.md) and [the feature guide](ANSWER_CUSTOMIZATION.md).
 
-**Next action.** When implementation is requested, review existing reader preferences, keyboard navigation, focus visibility, contrast and temporary chat behavior on desktop and mobile.
+**Next action.** Extend `rag_training/preferences.py` and `rag_training/home.html`. Existing `reading` and `text_size` affect chat only. Saved preferences already use migration 011. For browser coverage extend `scripts/check_answer_ui.py`. Do not run tests on live Supabase.
 
 ### v1.18.2 implementation checklist
 
@@ -31,8 +35,8 @@ Private AI comes first. Keep inference local and external fallback disabled for 
 | 1 · Personalization | v1.18.0 | Released · User preferences, account storage, API and settings UI |
 | | v1.18.1 | Released · Quick, Balanced and Deep Research |
 | | v1.18.2 | Released · Advanced customization and evidence quality, as detailed above |
-| | v1.18.3 | Next · Appearance and accessibility, including keyboard navigation and temporary chat refinements |
-| | v1.18.4 | Workspace preference inheritance and explicit overrides |
+| | v1.18.3 | Release candidate · Appearance and accessibility, including keyboard navigation and temporary chat refinements |
+| | v1.18.4 | Next · Workspace preference inheritance and explicit overrides |
 | 2 · Private AI intelligence | v1.19.0 | Local model management, approved models and health monitoring |
 | | v1.19.1 | Intelligent local model routing by task and available resources |
 | | v1.19.2 | Advanced retrieval, selective reranking and recall benchmarks |

@@ -2,6 +2,13 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.18.3 — Appearance and accessibility
+
+- Preview themes, text scaling, contrast, motion and chat spacing in the workspace and admin portal. Save to a Private AI account or the current browser.
+- Use skip links, visible focus, optional keyboard shortcuts and collapsible saved chats. See the [accessibility guide](ACCESSIBILITY.md).
+- Start a temporary chat without changing account defaults. Existing saving restrictions remain in effect.
+- Existing installations with migration 011 need no schema or environment changes.
+
 ## v1.18.2 — Advanced answer customization
 
 - Choose an audience, template, section, tone, length and layout for one question or save defaults. View cited findings as steps, bullets or a table. Copy answers and tables.

@@ -26,6 +26,16 @@ class Presentation(BaseModel):
     section: Literal["auto", "summary", "findings", "recommendations"] = "auto"
 
 
+class Appearance(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    theme: Literal["system", "light", "dark"] = "system"
+    scale: Literal["standard", "large", "extra-large"] = "standard"
+    contrast: Literal["system", "high"] = "system"
+    motion: Literal["system", "reduced"] = "system"
+    layout: Literal["comfortable", "compact", "wide"] = "comfortable"
+    shortcuts: bool = True
+
+
 class Preferences(Presentation):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
     answer_mode: AnswerMode = "balanced"
@@ -33,7 +43,8 @@ class Preferences(Presentation):
     instructions: str = Field(default="", max_length=1000)
     sources: Literal["expanded", "collapsed"] = "expanded"
     text_size: Literal["standard", "large", "extra-large"] = "standard"
-    reading: Literal["light", "dark", "system"] = "light"
+    reading: Literal["inherit", "light", "dark", "system"] = "inherit"
+    appearance: Appearance = Field(default_factory=Appearance)
     temporary: bool = False
 
 
@@ -44,6 +55,10 @@ class Revision(BaseModel):
 
 class Save(Revision):
     preferences: Preferences
+
+
+class AppearanceChange(Revision):
+    appearance: Appearance
 
 
 def read(db, uid, crypto):
@@ -69,9 +84,11 @@ def register(privacy):
     def update(request, expected, settings):
         # scope locks the profile, serializing first writes, updates and deletion.
         with privacy.scope(request) as (db, uid, _):
-            _, version = read(db, uid, crypto)
+            current, version = read(db, uid, crypto)
             if expected != version:
                 raise HTTPException(409, "Preferences changed. Reload before saving.")
+            if isinstance(settings, Appearance):
+                settings = current.model_copy(update={"appearance": settings})
             if settings.instructions and not crypto.ring:
                 raise HTTPException(422, "Personal instructions require database encryption.")
             fields = crypto.protect("user_preferences", uid, uid, {"settings": settings.model_dump_json()})
@@ -89,6 +106,11 @@ def register(privacy):
     @privacy.app.post("/v1/preferences/reset")
     def reset(request: Request, change: Revision):
         return update(request, change.version, Preferences())
+
+    @privacy.app.post("/v1/preferences/appearance")
+    def appearance(request: Request, change: AppearanceChange):
+        result = update(request, change.version, change.appearance)
+        return dict(appearance=result["preferences"].appearance, version=result["version"])
 
 
 def resolve(pipeline, settings):

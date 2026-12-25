@@ -4,22 +4,22 @@
 <title>Admin portal · DocGems</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#f3f7f6;color:#153735;font:15px/1.5 system-ui,sans-serif}
+body{margin:0;background:#f3f7f6;color:#153735;font:0.9375rem/1.5 system-ui,sans-serif}
 main,header div{width:min(1180px,94%);margin:auto}
 header{background:#103b37;color:white;padding:18px 0}
-header strong{font-size:21px}header a{color:white}
+header strong{font-size:1.3125rem}header a{color:white}
 .row,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .between{justify-content:space-between}
 main{padding:28px 0 60px}
-h1,h2,h3,p{margin:0 0 10px}h1{font-size:clamp(24px,4vw,34px);letter-spacing:-1px}h2{font-size:19px}h3{font-size:16px;margin-top:20px}
-small,.muted{color:#526e6a;font-size:13px}button,select,input{font:inherit;color:inherit;background:white;border:1px solid #c9d9d5;border-radius:9px;padding:9px 12px;min-width:0}
+h1,h2,h3,p{margin:0 0 10px}h1{font-size:clamp(24px,4vw,34px);letter-spacing:-1px}h2{font-size:1.1875rem}h3{font-size:1.0rem;margin-top:20px}
+small,.muted{color:#526e6a;font-size:0.8125rem}button,select,input{font:inherit;color:inherit;background:white;border:1px solid #c9d9d5;border-radius:9px;padding:9px 12px;min-width:0}
 button{cursor:pointer;font-weight:600}button:hover{border-color:#087462;background:#e6f6f0}
 button:disabled{opacity:.45;cursor:default}
 button.primary,button[aria-pressed=true]{background:#096856;color:white;border-color:#096856}
 .cards,#workspace,.fields{display:grid;gap:14px}
 .cards{grid-template-columns:repeat(4,1fr);margin:20px 0}
 .cards article,.box{background:white;border:1px solid #dae6e2;border-radius:15px;padding:20px;min-width:0}
-.cards strong{display:block;font-size:27px}
+.cards strong{display:block;font-size:1.6875rem}
 #workspace{grid-template-columns:minmax(0,1fr) minmax(340px, .85fr);align-items:start}
 #workspace.audit{grid-template-columns:1fr}
 #detail{overflow-wrap:anywhere}
@@ -28,22 +28,31 @@ button.primary,button[aria-pressed=true]{background:#096856;color:white;border-c
 .person{display:flex;width:100%;text-align:left;justify-content:space-between;align-items:center;gap:6px;border-color:transparent;border-bottom-color:#e6ece9}
 .person span{min-width:0;overflow-wrap:anywhere}.person small{display:block;font-weight:400}
 .person[aria-current=true]{background:#e8f6f1;border-color:#63a696}
-.badge{font-size:12px;background:#e1f3eb;color:#125848;border-radius:20px;padding:4px 9px}
+.badge{font-size:0.75rem;background:#e1f3eb;color:#125848;border-radius:20px;padding:4px 9px}
 .badge.off,#error{color:#9c332e;background:#fff0ea}
 #error:not(:empty){padding:12px;border-radius:8px;margin:12px 0}
 #notice{color:#186450;margin:10px 0}
 .fields{grid-template-columns:1fr 1fr;gap:10px}
 .fields input,.fields select{display:block;width:100%;margin-top:4px}
-label{font-size:14px;font-weight:600;min-width:0}
+label{font-size:0.875rem;font-weight:600;min-width:0}
 #stats{background:#f1f7f5;border-radius:12px;padding:14px;margin-top:14px}
 #stats div{padding:3px 0}#limits p{margin:10px 0}
 #directory article{padding:14px 0;overflow-wrap:anywhere;border-bottom:1px solid #dce8e5}
 #directory article small{display:block}
 [hidden]{display:none!important}
-@media(max-width:820px){#workspace{grid-template-columns:1fr}.cards{grid-template-columns:1fr 1fr}.cards article,.box{padding:13px}#directory{max-height:38vh}.cards strong{font-size:22px}}
+@media(max-width:820px){#workspace{grid-template-columns:1fr}.cards{grid-template-columns:1fr 1fr}.cards article,.box{padding:13px}#directory{max-height:38vh}.cards strong{font-size:1.375rem}}
+html[data-theme=dark] :is(.box,.cards article,button:not(.primary,[aria-pressed=true],#displayOpen)){background:var(--surface);border-color:var(--line)}
+html[data-theme=dark] :is(.muted,small){color:var(--muted)}
+html[data-theme=dark] main button:is(:hover,[aria-current=true]){background:var(--tint);color:var(--ink);border-color:var(--sea)}
+main{overflow-wrap:anywhere}
+main :is(button,input,select){max-width:100%}
+html[data-theme=dark] #stats{background:var(--tint)}
+html[data-theme=dark] #notice{color:var(--sea)}
 </style></head><body>
-<header><div class="row between"><strong>◇ DocGems</strong><span id="role"></span><a href="/">Back to workspace</a></div></header>
-<main>
+<a data-skip href="#mainContent">Skip to main content</a>
+<header><div class="row between"><strong>◇ DocGems</strong><span id="role"></span><button type="button" id="displayOpen" aria-haspopup="dialog" aria-controls="displayDialog">Appearance</button>
+<a href="/">Back to workspace</a></div></header>
+<main id="mainContent" tabindex="-1">
 <div class="row between"><h1>Admin portal</h1><button id="refresh">Refresh dashboard</button></div>
 <p class="muted" id="health">Checking services…</p>
 <div class="cards" id="cards"></div>
@@ -77,6 +86,7 @@ label{font-size:14px;font-weight:600;min-width:0}
 <button class="primary">Save limits</button> <button type="button" id="reset">Restore defaults</button>
 </form></div>
 </template>
+<!-- appearance -->
 <script>
 const el=id=>document.getElementById(id);
 function add(parent,tag,text,cls=''){
@@ -185,6 +195,7 @@ async function load(){
   for(const id of ['people','audit','privacy'])el(id).setAttribute('aria-pressed',String(section===id));
   el('health').textContent='Checking services…';
   overview=await api('overview');
+  if(overview.display)displaySettings.attach(overview.actor,overview.display.appearance,overview.display.version);
   el('privacy').hidden=overview.role!=='super_admin';
   if(section==='privacy'&&el('privacy').hidden){section='people';offset=0;return load()}
   el('role').textContent=roleName(overview.role);

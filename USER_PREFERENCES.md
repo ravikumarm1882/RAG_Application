@@ -11,6 +11,8 @@ Sign in to DocGems and open **My profile → Private AI preferences**. Expand **
 
 ## Choose your defaults
 
+Open [Appearance](ACCESSIBILITY.md) for account-wide display settings and keyboard help. Answer background can follow the theme or keep an independent color. Temporary chat applies to one thread. Temporary replies in My profile applies across workspaces.
+
 New in v1.18.2, [Customize answer](ANSWER_CUSTOMIZATION.md) overrides individual choices for one question. Select a saved audience, reusable template and section focus in My profile.
 
 Choose a [default answer mode](ANSWER_MODES.md) or override it for the next question in chat. This control appears for **Answer with citations**. Selecting **Matching passages** leaves your saved choice intact.

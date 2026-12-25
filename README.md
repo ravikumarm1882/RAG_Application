@@ -4,6 +4,10 @@
 
 DocGems answers questions about Markdown, TXT, CSV, PDF, DOCX, XLSX, PPTX, PNG, JPEG and WebP files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
 
+## Appearance and accessibility (v1.18.3)
+
+Open **Appearance** to preview themes, text size, contrast, motion and chat spacing. Use **Temporary chat** for an unsaved thread. See the [keyboard guide and storage options](ACCESSIBILITY.md).
+
 ## Advanced answer customization (v1.18.2)
 
 Select **Answer with citations → Customize answer** to change the presentation for one question. Choose steps or a table, pick an audience, expand numbered sources, copy results or retry a previous question. See the [customization guide](ANSWER_CUSTOMIZATION.md) for examples, evidence checks and language limitations. Restart the application after upgrading from v1.18.1. No additional migration, model, key or reindex is required.

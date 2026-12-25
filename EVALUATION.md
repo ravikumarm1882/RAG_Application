@@ -1,5 +1,7 @@
 # RAG evaluation
 
+For v1.18.3 run `python -m scripts.check_answer_ui` and the PostgreSQL account tests. Verify [appearance](ACCESSIBILITY.md) at both viewport sizes, keyboard focus, admin navigation and saved versus temporary chat before publishing.
+
 For v1.18.2 run `python -m unittest tests.test_customization` for deterministic evidence checks and `python -m scripts.check_customization` with Ollama for a local English, Hindi and Telugu smoke test. Script detection alone cannot establish fluency or translation quality. See [results](LATENCY.md).
 
 Use `python -m scripts.latency --answer-mode balanced --answers 3` to benchmark a private chat profile on the isolated golden fixture. Substitute `quick` or `deep`. Use `--answer-start 9 --answers 5` for comparisons, incident reporting and unsupported questions. The generation range is zero-based. Retrieval metrics always cover the full set. Profile runs use the automatic graph strategy, workspace depth six and each mode's own context and ranking policy. See [latency measurements](LATENCY.md).

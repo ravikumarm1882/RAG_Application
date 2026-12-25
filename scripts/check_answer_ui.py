@@ -1,8 +1,9 @@
 """Browser regression fixture. All requests are intercepted, including chat and sign-in."""
 from pathlib import Path
+from rag_training.pages import page_with_appearance
 from playwright.sync_api import sync_playwright, expect
 from rag_training.preferences import Preferences
-html = Path('rag_training/home.html').read_text(encoding='utf8').replace('data-mode="development"', 'data-mode="supabase"')
+html = page_with_appearance('home.html').replace('data-mode="development"', 'data-mode="supabase"')
 state = dict(preferences=Preferences().model_dump(), version=0, instructions_enabled=True)
 sent=[]
 def handle(route):
@@ -10,10 +11,22 @@ def handle(route):
     path=req.url.split('test.invalid')[-1].split('?')[0]
     if path=='/':
         return route.fulfill(content_type='text/html', body=html)
+    if path=='/local':
+        return route.fulfill(content_type='text/html', body=page_with_appearance('home.html'))
+    if path=='/admin':
+        return route.fulfill(content_type='text/html', body=page_with_appearance('admin.html'))
+    if path=='/admin/overview':
+        return route.fulfill(json=dict(actor='user',role='admin',total=1,active=1,free_bytes=0,
+            running=0,failed=0,display=dict(version=state['version'],appearance=state['preferences']['appearance'])))
+    if path=='/admin/users':
+        return route.fulfill(json=[])
     if path.startswith('/v1/preferences'):
         if req.method=='POST':
             assert req.post_data_json['version']==state['version']
-            state['preferences']=Preferences(**req.post_data_json.get('preferences',{})).model_dump()
+            if path.endswith('/appearance'):
+                state['preferences']['appearance']=req.post_data_json['appearance']
+            else:
+                state['preferences']=Preferences(**req.post_data_json.get('preferences',{})).model_dump()
             state['version']+=1
         return route.fulfill(json=state)
     if path=='/ready':
@@ -40,6 +53,36 @@ with sync_playwright() as pw:
     for width in (1280,390):
         p.set_viewport_size(dict(width=width,height=844))
         p.goto('https://test.invalid/')
+        expect(p.locator('#personalStatus')).to_have_text('Preferences loaded.')
+        p.emulate_media(color_scheme='dark', reduced_motion='reduce')
+        root=p.locator('html')
+        expect(root).to_have_attribute('data-theme','dark')
+        expect(root).to_have_attribute('data-motion','reduced')
+        p.emulate_media(color_scheme='light', reduced_motion='no-preference')
+        p.keyboard.press('Alt+Shift+a')
+        p.locator('#displayForm [name=theme]').select_option('dark')
+        expect(root).to_have_attribute('data-theme','dark')
+        p.keyboard.press('Escape')
+        expect(root).to_have_attribute('data-theme','light')
+        p.locator('#displayOpen').click()
+        for name,value in dict(theme='dark',scale='extra-large',contrast='high',layout='compact').items():
+            p.locator(f'#displayForm [name={name}]').select_option(value)
+        assert p.locator('#displayDialog').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+        p.locator('#displayForm [type=submit]').click()
+        expect(p.locator('#displayDialog')).to_be_hidden()
+        p.keyboard.press('Alt+Shift+f')
+        expect(p.locator('#findChats')).to_be_focused()
+        p.locator('#showHistory').click()
+        expect(p.locator('#history')).to_be_hidden()
+        p.locator('#sessionChat').click()
+        p.locator('#kind').select_option('ask')
+        p.locator('#terms').fill('Temporary question')
+        p.locator('#submit').click()
+        expect(p.locator('#status')).to_have_text('This reply was not saved.')
+        assert sent[-1]['temporary'] and not state['preferences']['temporary']
+        p.locator('#sessionChat').click()
+        expect(p.locator('#results')).to_be_empty()
+        p.locator('#close').click()
         p.locator('#personalPanel > summary').click()
         p.locator('#personalGuide summary').click()
         expect(p.locator('#personalGuide p').first).to_be_visible()
@@ -51,6 +94,9 @@ with sync_playwright() as pw:
         expect(p.locator('#personalStatus')).to_have_text('Preferences saved.')
         p.reload()
         expect(p.locator('#personalStatus')).to_have_text('Preferences loaded.')
+        expect(root).to_have_attribute('data-scale','extra-large')
+        expect(root).to_have_attribute('data-contrast','high')
+        expect(root).to_have_attribute('data-theme','dark')
         if not p.locator('#personalPanel').evaluate('el=>el.open'):
             p.locator('#personalPanel > summary').click()
         expect(p.locator('[name=tone]')).to_have_value('simple')
@@ -88,6 +134,24 @@ with sync_playwright() as pw:
         p.locator('#personalReset').click()
         expect(p.locator('#personalStatus')).to_have_text('Defaults restored.')
         expect(p.locator('[name=tone]')).to_have_value('auto')
+        p.goto('https://test.invalid/admin')
+        expect(p.locator('#directory')).to_contain_text('No results')
+        p.locator('#displayOpen').click()
+        p.locator('#displayForm [name=layout]').select_option('wide')
+        p.locator('#displayForm [type=submit]').click()
+        expect(p.locator('#displayDialog')).to_be_hidden()
+        assert state['preferences']['appearance']['layout']=='wide'
+        p.goto('https://test.invalid/local')
+        p.locator('#displayOpen').click()
+        expect(p.locator('#displayScope')).to_contain_text('browser only')
+        p.locator('#displayForm [name=shortcuts]').uncheck()
+        p.locator('#displayForm [name=layout]').select_option('compact')
+        p.locator('#displayForm [type=submit]').click()
+        p.reload()
+        expect(root).to_have_attribute('data-layout','compact')
+        p.keyboard.press('Alt+Shift+a')
+        expect(p.locator('#displayDialog')).to_be_hidden()
+        assert state['preferences']['appearance']['layout']=='wide'
         print(width,errors)
         assert not errors
     b.close()

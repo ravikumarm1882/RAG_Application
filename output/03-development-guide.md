@@ -2,7 +2,7 @@
 
 ## First run on Windows
 
-For signed-in preferences, use Supabase with migration 011 and Private AI. See USER_PREFERENCES.md for supported controls and ACCOUNTS.md for API examples. See ANSWER_MODES.md for retrieval budgets and ANSWER_CUSTOMIZATION.md for per-question overrides. Run python -m scripts.check_answer_ui with Playwright and Chromium to verify the reader.
+For signed-in preferences, use Supabase with migration 011 and Private AI. See ACCESSIBILITY.md for display controls and ACCOUNTS.md for API examples. See ANSWER_MODES.md for retrieval budgets and ANSWER_CUSTOMIZATION.md for per-question overrides. Run python -m scripts.check_answer_ui with Playwright and Chromium to verify the reader.
 
 Use a fresh clone for this walkthrough. Run commands from the repository root. The package declares Python 3.10 or later. CI uses Python 3.13. Use Git, pip, PowerShell, a browser and network access for dependencies and model downloads. The desktop launcher also needs Tk, pythonw and trusted localhost certificates. A development-only HTTP session does not require these certificates or a Google account.
 

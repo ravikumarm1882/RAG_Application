@@ -10,7 +10,7 @@
 :root{--ink:#102d33;--sea:#056d60;--mint:#83efd0;--line:#d9e3e0;--muted:#54696c;--paper:#f5f8f6}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:26px}
-body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,sans-serif}
+body{margin:0;background:var(--paper);color:var(--ink);font:1.0rem/1.55 "Segoe UI",system-ui,sans-serif}
 h1,h2,h3,p,blockquote{margin:0}
 a{color:inherit;text-decoration:none}
 a,button{touch-action:manipulation}
@@ -23,44 +23,44 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{ou
 .dark{background:#09292e;color:#f3fbf9}
 header{border-bottom:1px solid #ffffff1f}
 header .wrap{min-height:80px}
-.brand{font-weight:680;font-size:21px;letter-spacing:-.7px;gap:11px}
+.brand{font-weight:680;font-size:1.3125rem;letter-spacing:-.7px;gap:11px}
 .icon{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .brand svg{width:34px;height:34px}
-nav{gap:34px;font-weight:500;color:#c9dcd9;font-size:15px}
+nav{gap:34px;font-weight:500;color:#c9dcd9;font-size:0.9375rem}
 nav a:hover,footer a:hover{text-decoration:underline;text-underline-offset:5px}
-.btn{gap:10px;justify-content:center;padding:14px 21px;line-height:1.35;font-size:15px;border-radius:9px;font-weight:650;transition:background .18s,transform .18s}
+.btn{gap:10px;justify-content:center;padding:14px 21px;line-height:1.35;font-size:0.9375rem;border-radius:9px;font-weight:650;transition:background .18s,transform .18s}
 .btn:hover{transform:translateY(-2px)}
 .outline{border:1px solid #ffffff50}
 .outline:hover{background:#ffffff10}
-header .btn{padding:10px 16px;font-size:14px}
+header .btn{padding:10px 16px;font-size:0.875rem}
 .primary{background:var(--mint);color:#062d2a}
 .primary:hover{background:#aaf6de}
 .hero{background:radial-gradient(ellipse 44% 78% at 74% 52%,#154e50 0%,transparent 95%);overflow:hidden}
 .hero .wrap{display:grid;grid-template-columns:53% 47%;align-items:center;min-height:514px;padding:38px 0 48px}
-.eyebrow{display:flex;gap:10px;align-items:center;font:600 12px/1.4 ui-monospace,Consolas,monospace;letter-spacing:1.7px;color:var(--sea);text-transform:uppercase}
+.eyebrow{display:flex;gap:10px;align-items:center;font:600 0.75rem/1.4 ui-monospace,Consolas,monospace;letter-spacing:1.7px;color:var(--sea);text-transform:uppercase}
 .eyebrow:before{content:"";width:23px;height:2px;background:currentColor}
 .dark .eyebrow{color:var(--mint)}
 h1{font-size:clamp(46px,4.86vw,64px);letter-spacing:-.052em;line-height:1.075;margin:20px 0 22px;font-weight:680}
 h1 span{color:var(--mint)}
-.hero p{color:#c1d7d5;font-size:19px;line-height:1.6;max-width:490px}
+.hero p{color:#c1d7d5;font-size:1.1875rem;line-height:1.6;max-width:490px}
 .actions{margin-top:32px;gap:13px;flex-wrap:wrap}
 .art{display:block;width:112%;margin-left:-4%;height:auto}
 section.wrap{padding:66px 0}
 h2{font-size:clamp(31px,3.15vw,43px);line-height:1.15;letter-spacing:-.045em;font-weight:660;margin:10px 0 0}
-h3{font-size:21px;letter-spacing:-.55px;line-height:1.35}
+h3{font-size:1.3125rem;letter-spacing:-.55px;line-height:1.35}
 .tabs{gap:5px;flex-wrap:wrap;background:#e7eeeb;padding:5px;border-radius:12px}
-.tabs button{padding:9px 16px;line-height:1.45;font-size:14px;font-weight:600;color:#536663;border-radius:8px}
+.tabs button{padding:9px 16px;line-height:1.45;font-size:0.875rem;font-weight:600;color:#536663;border-radius:8px}
 .tabs button:hover{color:var(--sea)}
 .tabs [aria-pressed=true]{background:white;color:#075d52;box-shadow:0 1px 4px #163a351c}
 .demo{display:grid;grid-template-columns:1.05fr 1fr;border-radius:18px;margin-top:28px;border:1px solid var(--line);background:white;box-shadow:0 5px 25px #1f453b06}
 .demo>div{padding:32px 36px}
 .demo .source{border-radius:0 18px 18px 0;background:#edf6f1;border-left:1px solid var(--line)}
-.label{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:650;color:var(--sea);margin-bottom:14px}
-.demo h3{margin-bottom:10px;font-size:22px}
-.demo p,blockquote{color:#435959;font-size:17px;line-height:1.65}
+.label{display:flex;align-items:center;gap:9px;font-size:0.875rem;font-weight:650;color:var(--sea);margin-bottom:14px}
+.demo h3{margin-bottom:10px;font-size:1.375rem}
+.demo p,blockquote{color:#435959;font-size:1.0625rem;line-height:1.65}
 blockquote{border-left:3px solid #38b390;padding-left:16px}
-.source small{display:block;margin-top:18px;color:#3d6862;font:13px ui-monospace,Consolas,monospace}
-.hint{font-size:14px;color:var(--muted);margin-top:16px}
+.source small{display:block;margin-top:18px;color:#3d6862;font:0.8125rem ui-monospace,Consolas,monospace}
+.hint{font-size:0.875rem;color:var(--muted);margin-top:16px}
 .white{background:white;border-block:1px solid var(--line)}
 .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:5%;margin:37px 0 0}
 .steps article{position:relative}
@@ -74,17 +74,17 @@ blockquote{border-left:3px solid #38b390;padding-left:16px}
 .link{display:inline-flex;align-items:center;gap:7px;color:var(--sea);font-weight:650}
 .link:hover{text-decoration:underline}
 .metrics{padding:12px 25px;background:white;border:1px solid var(--line);border-radius:16px}
-.metrics p{margin:0;padding:15px 0;display:grid;grid-template-columns:36% 1fr;gap:10px;font-size:15px}
+.metrics p{margin:0;padding:15px 0;display:grid;grid-template-columns:36% 1fr;gap:10px;font-size:0.9375rem}
 .metrics p+p{border-top:1px solid var(--line)}
 .metrics b{color:var(--ink)}
-footer .wrap{padding:28px 0;gap:16px;flex-wrap:wrap;font-size:14px}
+footer .wrap{padding:28px 0;gap:16px;flex-wrap:wrap;font-size:0.875rem}
 footer .flex{gap:26px}
 #chat-panel{width:min(760px,92%);margin:36px auto;padding:30px;border:1px solid var(--line);border-radius:18px;background:white;color:var(--ink);scroll-margin-top:24px}
 #chat-panel[hidden]{display:none}
-#chat-panel h2{font-size:29px;margin:0}
+#chat-panel h2{font-size:1.8125rem;margin:0}
 #chat-panel .hint{margin:12px 0}
-#chat-panel label{display:block;font-weight:600;font-size:14px;margin-top:18px}
-input,select{display:block;background:white;font-size:16px;padding:11px 13px;border:1px solid #b7cfca;border-radius:7px;width:100%;margin-top:6px;font-weight:400}
+#chat-panel label{display:block;font-weight:600;font-size:0.875rem;margin-top:18px}
+input,select{display:block;background:white;font-size:1.0rem;padding:11px 13px;border:1px solid #b7cfca;border-radius:7px;width:100%;margin-top:6px;font-weight:400}
 #chat-panel .btn{width:100%;margin-top:22px;background:#096c5d;color:white}
 button:disabled{opacity:.6;cursor:wait}
 #results{position:relative;overflow-wrap:anywhere;max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px);overflow-y:auto;padding-right:6px}
@@ -92,16 +92,16 @@ button:disabled{opacity:.6;cursor:wait}
 #results .question,#results .reply{width:fit-content;max-width:94%;padding:12px 16px;border-radius:16px;margin:12px 0}
 #results .question{margin-left:auto;background:#096c5d;color:white;border-bottom-right-radius:4px;white-space:pre-wrap}
 #results .reply{background:#eff7f5;border-bottom-left-radius:4px}
-#results strong{display:block;font-size:13px;margin-bottom:4px}
+#results strong{display:block;font-size:0.8125rem;margin-bottom:4px}
 #results article{margin-top:20px;border-top:1px solid var(--line);padding-top:15px}
 #results p{white-space:pre-wrap;margin-top:6px}
-#results blockquote{font-size:15px;margin:10px 0}
+#results blockquote{font-size:0.9375rem;margin:10px 0}
 #results small{color:var(--sea)}
 @media(max-width:980px){
-.actions .btn{padding:12px;font-size:14px;gap:7px}
+.actions .btn{padding:12px;font-size:0.875rem;gap:7px}
 .hero .wrap{grid-template-columns:57% 43%;min-height:460px}
 h1{font-size:5.1vw}
-.hero p{font-size:17px;max-width:420px}
+.hero p{font-size:1.0625rem;max-width:420px}
 nav{gap:20px}
 .art{width:122%;margin-left:-9%}
 .demo>div{padding:25px}
@@ -109,98 +109,98 @@ nav{gap:20px}
 .evaluate{gap:4%}
 }
 @media(max-width:760px){
-header .wrap{min-height:68px}.brand{font-size:19px}nav{display:none}
+header .wrap{min-height:68px}.brand{font-size:1.1875rem}nav{display:none}
 .hero .wrap{display:flex;flex-direction:column;padding:49px 0 12px;align-items:start}
 h1{font-size:clamp(32px,8.9vw,54px);margin:15px 0 17px}
 .hero p{max-width:510px}
-.actions{margin-top:24px;gap:9px}.actions .btn{padding:12px;font-size:14px;gap:7px}
+.actions{margin-top:24px;gap:9px}.actions .btn{padding:12px;font-size:0.875rem;gap:7px}
 .art{width:min(100%,435px);margin:8px auto 0}
 section.wrap{padding:45px 0}
 .steps,.evaluate,.demo{grid-template-columns:1fr;gap:0}
 .demo .source{border-left:0;border-top:1px solid var(--line);border-radius:0 0 18px 18px}
-.tabs{width:100%;gap:2px}.tabs button{flex:1;padding:9px 3px;font-size:13px}
+.tabs{width:100%;gap:2px}.tabs button{flex:1;padding:9px 3px;font-size:0.8125rem}
 .steps{margin-top:23px}.steps article+article{border:0;padding:26px 0 0}
 .steps h3{margin-top:11px}.evaluate{gap:25px}
-.metrics{padding:4px 16px}.metrics p{font-size:14px}
+.metrics{padding:4px 16px}.metrics p{font-size:0.875rem}
 #chat-panel{padding:22px}
 }
 @media(max-width:378px){
-.actions .btn{font-size:13px;gap:5px;padding:12px 8px}
+.actions .btn{font-size:0.8125rem;gap:5px;padding:12px 8px}
 .actions .icon{width:16px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}}
 #library{max-width:850px;margin:36px auto;padding:clamp(16px,4vw,32px);background:white;border:1px solid var(--line);border-radius:18px}
-#library h2{font-size:26px;margin:0}
+#library h2{font-size:1.625rem;margin:0}
 #library .flex{gap:12px;flex-wrap:wrap}
 #library .btn{padding:10px 16px;background:#096c5d;color:white}
 #library .hint,#library progress{margin:12px 0}
 #library progress{width:100%;accent-color:var(--sea)}
 #library input[type=checkbox]{display:inline;width:auto;margin-right:6px}
 #library fieldset{min-width:0;border:none;margin:18px 0;padding:0}
-#uploadWorkspace label{flex:1;min-width:min(100%,230px);font-size:14px;font-weight:600}
+#uploadWorkspace label{flex:1;min-width:min(100%,230px);font-size:0.875rem;font-weight:600}
 #uploadWorkspace select,#uploadWorkspace input{width:100%;margin-top:6px}
 #uploadWorkspace .flex{align-items:center}
 #uploadWorkspace form{margin-top:12px;padding:14px;background:#f2f8f6;border-radius:12px}
 #uploadWorkspace p,#libraryStatus,#library #upload{overflow-wrap:anywhere;max-width:100%;white-space:normal}
 #library input[type=file]{margin:10px 0}
-#documents>div{border-top:1px solid var(--line);padding:12px 0;font-size:14px}
+#documents>div{border-top:1px solid var(--line);padding:12px 0;font-size:0.875rem}
 #documents span{flex:1;overflow-wrap:anywhere}
 #documents button{color:#a12c31;font-weight:600}
 #libraryStatus{margin:12px 0;color:var(--sea);font-weight:600}
-.hero .reassure{font-size:14px;margin-top:15px;color:#bcddd5}
+.hero .reassure{font-size:0.875rem;margin-top:15px;color:#bcddd5}
 #dropzone{display:grid;position:relative;justify-items:center;text-align:center;gap:7px;padding:26px 12px;border:2px dashed #81b9aa;border-radius:14px;background:#f4fbf9;cursor:pointer}
 #dropzone:is(:hover,:focus-within,.over){background:#def8ee;border-color:#086957}
 #dropzone .icon{width:31px;height:31px;color:var(--sea)}
-#dropzone strong{font-size:19px}
-#dropzone span,#selection{font-size:14px;overflow-wrap:anywhere}
+#dropzone strong{font-size:1.1875rem}
+#dropzone span,#selection{font-size:0.875rem;overflow-wrap:anywhere}
 #dropzone .browse{color:var(--sea);font-weight:650;text-decoration:underline}
 #dropzone #uploads{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0}
-#documents .ready,#starters button{color:#075b4e;background:#e3f7ef;font-weight:600;padding:7px 12px;border-radius:16px;font-size:13px}
+#documents .ready,#starters button{color:#075b4e;background:#e3f7ef;font-weight:600;padding:7px 12px;border-radius:16px;font-size:0.8125rem}
 #starters{display:flex;flex-wrap:wrap;gap:8px}
 #results:not(:empty)+form #starters{display:none}
 #starters button:hover,#documents .ready:hover{background:#c0efde}
-#results summary{cursor:pointer;color:var(--sea);font-size:14px;font-weight:600;margin-top:8px}
+#results summary{cursor:pointer;color:var(--sea);font-size:0.875rem;font-weight:600;margin-top:8px}
 #results summary:hover{text-decoration:underline}
-#ai-label{display:inline-block;margin:12px 0 0;padding:4px 11px;font-size:13px;font-weight:600;border-radius:15px;color:#075b4e;background:#e3f7ef}
+#ai-label{display:inline-block;margin:12px 0 0;padding:4px 11px;font-size:0.8125rem;font-weight:600;border-radius:15px;color:#075b4e;background:#e3f7ef}
 body:not([data-privacy="private"]) #ai-label{background:#fff0cf;color:#744311}
 #account{max-width:760px;padding:24px;margin:32px auto;border:1px solid var(--line);border-radius:18px;background:white}
-#account h2{font-size:26px;margin:0}
+#account h2{font-size:1.625rem;margin:0}
 #account p{margin:12px 0;overflow-wrap:anywhere}
 #account .flex{gap:14px;flex-wrap:wrap}
 #account label{flex:1;min-width:180px}
 #account .btn{align-self:end}
-#signinMessage{font-size:15px;color:var(--mint);margin-top:12px}
+#signinMessage{font-size:0.9375rem;color:var(--mint);margin-top:12px}
 body[data-mode="supabase"] #chat-panel{width:min(1080px,94%)}
 #chatMain{min-width:0}
 body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:24px}
 #history{background:#f2f8f6;padding:16px;border-radius:14px;align-self:start}
 #history button{font:inherit;text-align:left;color:#12594f;padding:9px;border-radius:8px}
 #history #newChat{background:#096c5d;color:white;width:100%;font-weight:600}
-#chatList{max-height:55vh;overflow:auto;margin:12px 0;font-size:14px}
+#chatList{max-height:55vh;overflow:auto;margin:12px 0;font-size:0.875rem}
 #chatList button{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #chatList button:hover,#chatList [aria-current=true]{background:#d7efe7;color:#064337}
 #history #deleteChat{color:#a12c31}
-#historyActions{border-top:1px solid var(--line);font-size:14px}
-#history .hint{font-size:13px;line-height:1.45}
+#historyActions{border-top:1px solid var(--line);font-size:0.875rem}
+#history .hint{font-size:0.8125rem;line-height:1.45}
 #currentTitle{overflow-wrap:anywhere;margin:0 0 12px}
 @media(max-width:760px){
   body[data-mode="supabase"] #chatLayout{grid-template-columns:1fr;gap:14px}
   #chatList{max-height:135px}
 }
 #usageBox{margin-top:22px;border-top:1px solid var(--line);padding-top:18px}
-#usageBox h3{margin:0;font-size:20px}
+#usageBox h3{margin:0;font-size:1.25rem}
 #usageGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:14px;margin:16px 0}
-#usageGrid label{display:grid;gap:7px;padding:14px;border-radius:12px;background:#f0f7f5;font-size:14px}
-#usageGrid strong{font-size:18px}
+#usageGrid label{display:grid;gap:7px;padding:14px;border-radius:12px;background:#f0f7f5;font-size:0.875rem}
+#usageGrid strong{font-size:1.125rem}
 #usageGrid progress{width:100%;height:10px;accent-color:#096c5d}
 #usageGrid .near{background:#fff3da;color:#7d4806}
 #usageGrid .near progress{accent-color:#ae630c}
 #usageWarning{color:#90451a;font-weight:600}
-#usageBox .hint{font-size:14px;margin-top:8px}
+#usageBox .hint{font-size:0.875rem;margin-top:8px}
 #privacyCenter{margin-top:20px;border-top:1px solid var(--line);padding-top:15px;overflow-wrap:anywhere}
-#privacyCenter summary{cursor:pointer;font-size:19px;font-weight:700;color:var(--sea)}
+#privacyCenter summary{cursor:pointer;font-size:1.1875rem;font-weight:700;color:var(--sea)}
 #privacyCenter h3{margin:22px 0 6px}
-#privacyCenter p,#privacyCenter label,#devices .flex{display:block;margin:10px 0;font-size:15px;line-height:1.55}
+#privacyCenter p,#privacyCenter label,#devices .flex{display:block;margin:10px 0;font-size:0.9375rem;line-height:1.55}
 #privacyCenter input[type=checkbox]{display:inline;width:auto;accent-color:#096c5d}
 #privacyCenter input:not([type=checkbox]){display:block;margin:8px 0;width:100%;max-width:340px}
 #devices .flex{display:flex;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:10px 0}
@@ -223,7 +223,7 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 #results .link{margin-top:8px}
 #history input,#history select{width:100%;min-width:0;margin-top:10px;padding:9px}
 .turnTools{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
-.turnTools button{font:inherit;font-size:13px;color:#075748;background:white;border:1px solid #badbd4;border-radius:12px;padding:6px 10px;text-align:left}
+.turnTools button{font:inherit;font-size:0.8125rem;color:#075748;background:white;border:1px solid #badbd4;border-radius:12px;padding:6px 10px;text-align:left}
 .turnTools button:hover,.turnTools button[aria-pressed=true]{background:#096c5d;color:white}
 #history button:hover{ text-decoration:underline }
 #stopChat{background:#94383a}
@@ -233,54 +233,54 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 }
 #workspaces{background:white;border:1px solid var(--line);border-radius:18px;padding:22px;margin:28px auto;max-width:960px;overflow-wrap:anywhere}
 #workspaces .flex{gap:12px;flex-wrap:wrap}
-#workspaces label{display:block;font-weight:600;font-size:14px;flex:1;min-width:min(200px,100%)}
+#workspaces label{display:block;font-weight:600;font-size:0.875rem;flex:1;min-width:min(200px,100%)}
 #workspaces textarea,#workspaces input,#workspaces select{display:block;width:100%;min-width:0;max-width:100%;margin:6px 0;border:1px solid #b9d3cf;border-radius:9px;padding:11px;background:white;color:var(--ink);font:inherit}
 #workspaces textarea{resize:vertical;min-height:82px}
 #workspaces summary{cursor:pointer;color:#086557;font-weight:600;padding:12px 0}
 #workspaces .btn{margin-top:12px;padding:11px 16px}
 #workspaces details{border-top:1px solid var(--line);margin-top:16px}
-#workspaces .hint{font-size:14px;line-height:1.5;margin:8px 0}
+#workspaces .hint{font-size:0.875rem;line-height:1.5;margin:8px 0}
 #spaceHits article{padding:14px;background:#f2f8f6;border-radius:12px;margin-top:10px}
-#spaceHits p{white-space:pre-wrap;font-size:14px;margin:6px 0 14px}
+#spaceHits p{white-space:pre-wrap;font-size:0.875rem;margin:6px 0 14px}
 #spaceHits strong{display:block;margin-top:12px}
 #workspaceNotice{color:#075748;font-weight:600}
 #studio{border:1px solid var(--line);padding:14px 18px;margin:16px 0;background:#f4faf8;border-radius:14px;overflow-wrap:anywhere}
 #studio summary{color:#075748;font-weight:650;cursor:pointer}
-#studioForm label{flex:1 1 165px;min-width:0;font-size:14px;font-weight:600}
+#studioForm label{flex:1 1 165px;min-width:0;font-size:0.875rem;font-weight:600}
 #studioForm select,#studioForm input{display:block;width:100%;margin-top:6px}
 #studioOutput article{background:white;border:1px solid var(--line);border-radius:12px;padding:15px;margin:12px 0}
 #studioOutput p{margin:8px 0;white-space:pre-wrap}
-#studioOutput details{margin:10px 0;font-size:14px}
+#studioOutput details{margin:10px 0;font-size:0.875rem}
 #studioOutput blockquote{margin:8px 0;white-space:pre-wrap}
 #studioOutput .sheet{overflow:auto;max-height:340px}
-#studioOutput table{border-collapse:collapse;font-size:14px}
+#studioOutput table{border-collapse:collapse;font-size:0.875rem}
 #studioOutput td{border:1px solid var(--line);padding:6px 10px;min-width:85px;max-width:300px}
 #studioOutput tr:first-child{background:#e6f7f1;font-weight:600}
 #studioOutput textarea{display:block;width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit}
-#documents .overview{font-size:14px;line-height:1.5;color:#375d57}
+#documents .overview{font-size:0.875rem;line-height:1.5;color:#375d57}
 #personalPanel{margin-top:20px;border-top:1px solid var(--line);padding:16px 0}
 #personalPanel summary{cursor:pointer;font-weight:700;color:var(--sea)}
-#personalPanel>summary{font-size:19px}
-#personalPanel h3{font-size:17px;margin:20px 0 10px}
+#personalPanel>summary{font-size:1.1875rem}
+#personalPanel h3{font-size:1.0625rem;margin:20px 0 10px}
 #personalPanel fieldset{border:0;padding:0;margin:0;min-width:0}
 .prefGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:16px}
 #personalPanel label{display:block;font-weight:600;min-width:0}
-#personalPanel small{display:block;color:var(--muted);font-weight:400;font-size:14px;line-height:1.45}
+#personalPanel small{display:block;color:var(--muted);font-weight:400;font-size:0.875rem;line-height:1.45}
 #personalPanel select,#personalPanel textarea{display:block;background:white;border:1px solid #acc5bf;border-radius:9px;
-  width:100%;max-width:100%;font-size:16px;font-weight:400;padding:10px;margin:6px 0;color:var(--ink)}
+  width:100%;max-width:100%;font-size:1.0rem;font-weight:400;padding:10px;margin:6px 0;color:var(--ink)}
 #personalPanel textarea{resize:vertical;font:inherit;font-weight:400}
 #personalPanel input[type=checkbox]{width:auto;accent-color:var(--sea)}
 #personalGuide{padding:16px;background:#eef8f5;border-radius:12px;margin:14px 0;line-height:1.6}
 #personalGuide p{margin-top:10px}
 #personalPanel .flex{margin-top:16px;flex-wrap:wrap}
-#results[data-size=large] article,#results[data-size=large] .question{font-size:19px}
-#results[data-size=extra-large] article,#results[data-size=extra-large] .question{font-size:22px}
+#results[data-size=large] article,#results[data-size=large] .question{font-size:1.1875rem}
+#results[data-size=extra-large] article,#results[data-size=extra-large] .question{font-size:1.375rem}
 #results[data-size] article p,#results[data-size] blockquote{font-size:inherit}
 #results.darkReader .reply{background:#122f36;color:#f1fcfa;--sea:#8be9cb;--muted:#c4dbd6;--line:#456269}
 #results.darkReader .reply :is(p,blockquote,summary,small,.link){color:inherit}
 #results.darkReader .reply blockquote{background:#21434b}
 #answerModes{border:0;margin:16px 0 0;padding:0;min-width:0}
-#answerModes legend{font-size:14px;font-weight:600;padding:0}
+#answerModes legend{font-size:0.875rem;font-weight:600;padding:0}
 #answerModes .modeChoices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}
 #answerModes label{margin:0;cursor:pointer;position:relative}
 #answerModes input{position:absolute;opacity:0;width:1px;height:1px}
@@ -301,6 +301,34 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 #results .answerBody strong{display:inline;font-size:inherit}
 #results .answerBody code{white-space:pre-wrap;overflow-wrap:anywhere}
 #results .answerBody :is(ol,ul){padding-inline-start:24px}
+html[data-theme=dark] :is(.white,.demo,.metrics,#chat-panel,#account,#workspaces,#library,#viewer,#studio,#studioOutput article,#spaceHits article){background:var(--surface);color:var(--ink)}
+html[data-theme=dark] :is(.tabs,.demo .source,.badge,#history,#personalGuide,#uploadWorkspace form,#dropzone,#usageGrid label:not(.near),#chatScope,#studioOutput th){background:var(--tint)}
+html[data-theme=dark] :is(.demo p,.demo blockquote,.source small,.tabs button,#documents .overview,.hint){color:var(--muted)}
+html[data-theme=dark] :is(#history button:not(#newChat),#workspaces summary){color:var(--sea)}
+html[data-theme=dark] :is(#chatList button:hover,#chatList [aria-current=true],.tabs [aria-pressed=true]){background:var(--surface);color:var(--ink)}
+html[data-theme=dark] :is(#documents button:not(.ready),#history #deleteChat,#usageWarning){color:var(--danger)}
+html[data-theme=dark] .removal{color:#382120}
+html[data-theme=dark] #results:not(.lightReader,.darkReader) .reply{background:var(--tint)}
+#results.lightReader .reply{background:#eff7f5;color:#102d33;--ink:#102d33;--sea:#056455;--muted:#455f61;--line:#78928e}
+#results .reply :is(p,blockquote,summary){color:inherit}
+#results.darkReader .reply{--ink:#f1fcfa}
+#chatControls{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+#chatControls button{padding:8px 12px;border:1px solid var(--field);border-radius:10px;color:var(--sea)}
+#chatControls [aria-pressed=true]{background:#096c5d;color:white}
+body[data-mode=supabase] #chatLayout.collapsed{grid-template-columns:minmax(0,1fr)}
+#chatLayout.collapsed #history{display:none}
+html[data-layout=wide] body #chat-panel{width:min(1440px,96%);max-width:none}
+html[data-layout=compact] body #chat-panel{padding:14px}
+html[data-layout=compact] #results :is(.question,.reply){padding:9px 12px;margin-block:6px}
+html[data-layout=compact] #history{padding:9px}
+#chatLayout>*,main :is(form,label,fieldset){min-width:0}
+main{overflow-wrap:anywhere}
+@media(max-width:760px){
+ body[data-mode=supabase] #chatLayout{grid-template-columns:minmax(0,1fr)}
+ body #chat-panel,body #account,body #workspaces,body #library{padding:14px;max-width:96%}
+ main :is(button,select,input,textarea){max-width:100%}
+ header .wrap{flex-wrap:wrap}
+}
 </style>
 </head>
 <body id="top" data-privacy="private" data-mode="development" data-session="no">
@@ -315,9 +343,11 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <symbol id="chat" viewBox="0 0 24 24"><path d="M3 17V6q0-3 3-3h12q3 0 3 3v9q0 3-3 3H9l-6 4zM8 9h8m-8 4h5"/></symbol>
 </defs></svg>
 <div class="dark">
+<a data-skip href="#mainContent">Skip to main content</a>
 <header><div class="wrap flex between">
 <a href="#top" class="brand"><svg aria-hidden="true"><use href="#logo"/></svg>DocGems</a>
 <nav aria-label="Page sections"><a href="#examples">Examples</a><a href="#how">How it works</a><a href="#evaluation">Evaluation</a></nav>
+<button type="button" id="displayOpen" aria-haspopup="dialog" aria-controls="displayDialog">Appearance</button>
 <a class="btn outline" href="/docs">API docs <svg class="icon"><use href="#external"/></svg></a>
 </div></header>
 <div class="hero"><div class="wrap">
@@ -397,7 +427,7 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <g fill="#b8ffdb"><path d="M475 70q2 17 17 19-15 2-17 19-2-17-17-19 15-2 17-19"/><path d="M100 280q2 13 13 15-11 2-13 15-2-13-13-15 11-2 13-15"/><path d="M506 55q1 9 9 10-8 1-9 10-1-9-9-10 8-1 9-10"/></g>
 </svg>
 </div></div></div>
-<main>
+<main id="mainContent" tabindex="-1">
 <section class="wrap" id="workspaces" hidden aria-labelledby="spaceTitle">
 <div class="flex between"><h2 id="spaceTitle">Knowledge bases</h2>
 <button class="btn outline" type="button" id="newSpace">+ New workspace</button></div>
@@ -442,6 +472,8 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <p class="hint">Your defaults apply across your workspaces. Only your account can change them.</p>
 <details id="personalGuide">
 <summary>User guide · Personalize your answers</summary>
+<p>Open Appearance in the header to preview theme, interface text, contrast, motion and chat spacing. Choose Follow theme for matching answers. Resetting personal preferences also resets appearance.</p>
+<p>Choose Temporary chat to start without saving messages. New chat or opening saved history ends this session. Profile and privacy restrictions still apply.</p>
 <p><b>Customize one answer.</b> In chat choose Answer with citations, then Customize answer. Ask for steps, bullets or a table. Saved defaults return after sending. Use a numbered reference to open the exact source. Copy answer includes the sources. Copy table copies tab-separated cells.</p>
 <p><b>Try another version.</b> Regenerate, Simplify and More detail send a new question using the original file selection against the current index. Each uses your allowance. Temporary answers stay temporary. Verified prices and deadlines can be quoted verbatim even if you choose another language.</p>
 <p><b>Answer modes.</b> Choose Quick for a single fact, Balanced for everyday questions, or Deep Research to compare evidence across more passages. Deep Research uses your indexed documents only and may take longer. If any generated claim fails verification, it withholds the whole answer. Choose a mode in chat to override your saved default for one question.</p>
@@ -594,6 +626,10 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <button class="btn" type="submit" id="signIn">Sign in</button>
 </form>
 <button type="button" id="logout" class="link" hidden>Sign out</button>
+<div id="chatControls" hidden>
+<button type="button" id="showHistory" aria-expanded="true" aria-controls="history">Saved chats</button>
+<button type="button" id="sessionChat" aria-pressed="false" aria-describedby="temporaryNote">Temporary chat</button>
+</div>
 <div id="chatLayout">
 <aside id="history" hidden aria-label="Saved conversations">
 <button id="newChat" type="button">+ New chat</button>
@@ -686,6 +722,7 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 <div class="flex"><a href="https://github.com/ravikumarm1882/RAG_Application#readme">Setup guide</a><a href="/docs">API docs</a><a href="https://github.com/ravikumarm1882/RAG_Application">GitHub</a></div>
 </div></footer>
 
+<!-- appearance -->
 <script>
 const byId=id=>document.getElementById(id);
 const samples=[
@@ -763,9 +800,14 @@ function applyReading(){
   results.classList.toggle('darkReader',reading==='dark'||(reading==='system'&&readerScheme.matches));
   results.dataset.size=text_size;
   results.querySelectorAll('details[data-quote]').forEach(d=>d.open=sources!=='collapsed');
-  byId('temporaryNote').hidden=!temporary;
+  results.classList.toggle('lightReader',reading==='light'||(reading==='system'&&!readerScheme.matches));
+  setHistoryMode(saving);
 }
 readerScheme.addEventListener('change',()=>{if(personalVersion!==null)applyReading()});
+window.addEventListener('appearanceSaved',({detail})=>{
+  personalVersion=detail.version;
+  personalSettings.appearance=detail.appearance;
+});
 function setupPersonal(){
   if(document.body.dataset.privacy!=='private')return;
   const panel=byId('personalPanel'),form=byId('personalForm'),status=byId('personalStatus');
@@ -787,7 +829,7 @@ function setupPersonal(){
   }
   choice('reading','text_size','Chat text size',{standard:'Standard',large:'Large','extra-large':'Extra large'},
     'Adjust question and answer text in the chat reader.');
-  choice('reading','reading','Answer background',{light:'Light',dark:'Dark',system:'Use device setting'},
+  choice('reading','reading','Answer background',{inherit:'Follow theme',light:'Light',dark:'Dark',system:'Use device setting'},
     'Change the background of answer cards only.');
   choice('reading','sources','Source excerpts',{expanded:'Expanded',collapsed:'Collapsed'},
     'Open quotes automatically or expand them when needed.');
@@ -799,6 +841,7 @@ function setupPersonal(){
       if(action==='save'){
         const preferences=Object.fromEntries(new FormData(form));
         preferences.temporary=form.elements.temporary.checked;
+        preferences.appearance=personalSettings.appearance;
         body.preferences=preferences;
       }
     }
@@ -813,8 +856,10 @@ function setupPersonal(){
       if(!response.ok)throw Error('Preferences unavailable. Retry or contact your administrator.');
       const data=await response.json();
       personalSettings=data.preferences;personalVersion=data.version;
+      displaySettings.attach(accountId,personalSettings.appearance,personalVersion);
       resetAnswerMode();
       for(const [key,value] of Object.entries(personalSettings)){
+        if(key==='appearance')continue;
         const field=form.elements.namedItem(key);
         if(field.type==='checkbox')field.checked=value;else field.value=value;
       }
@@ -1279,6 +1324,7 @@ byId('open').onclick=()=>{
 };
 byId('close').onclick=()=>{
   historyVersion++;
+  sessionTemporary=focusSearch=false;setHistoryMode(saving);
   chatId=null;
   byId('historyActions').hidden=byId('currentTitle').hidden=true;
   panel.hidden=true;
@@ -1432,10 +1478,48 @@ function renderResponse(reply,summary,action,data){
     }
 }
 const stopChat=byId('stopChat'),findChats=byId('findChats'),chatFilter=byId('chatFilter');
-let saving=true,currentChat=null;
+let saving=true,currentChat=null,sessionTemporary=false,focusSearch=false;
+const sessionChat=byId('sessionChat'),showHistory=byId('showHistory');
+function expandHistory(expanded){
+  byId('chatLayout').classList.toggle('collapsed',!expanded);
+  showHistory.setAttribute('aria-expanded',String(expanded));
+}
+showHistory.onclick=()=>expandHistory(showHistory.getAttribute('aria-expanded')!=='true');
+sessionChat.onclick=()=>{
+  if(active||historyPanel.inert||!saving||personalSettings.temporary)return;
+  if((results.childElementCount||terms.value)&&!confirm('Start a new chat? Unsaved messages and draft text will be cleared.'))return;
+  const next=!sessionTemporary;
+  resetChat();
+  sessionTemporary=next;
+  setHistoryMode(saving);
+  terms.focus();
+};
+window.addEventListener('keydown',e=>{
+  if(e.defaultPrevented||e.repeat||e.isComposing||!displaySettings.shortcuts||byId('displayDialog').open)return;
+  if(e.key==='Escape'&&panel.contains(e.target)&&!stopChat.hidden){
+    e.preventDefault();stopChat.click();terms.focus();return;
+  }
+  if(!e.altKey||!e.shiftKey||e.ctrlKey||e.metaKey)return;
+  const k=e.key.toLowerCase();
+  if(k==='a'){e.preventDefault();displaySettings.open()}
+  if(k==='c'){e.preventDefault();byId('open').click()}
+  if(k==='f'&&accountId&&!active){
+    e.preventDefault();expandHistory(true);
+    if(panel.hidden)byId('open').click();
+    if(historyPanel.inert)focusSearch=true;else findChats.focus();
+  }
+});
 function setHistoryMode(enabled){
   saving=enabled;
-  byId('historyNote').textContent=enabled?'New messages and cited excerpts are saved according to your retention settings.':'Saving is off. New replies are temporary. Existing chats remain available.';
+  const forced=Boolean(!enabled||personalSettings.temporary);
+  const temporary=sessionTemporary||forced;
+  sessionChat.disabled=forced||Boolean(active);
+  sessionChat.setAttribute('aria-pressed',String(temporary));
+  byId('temporaryNote').hidden=!temporary;
+  byId('historyNote').textContent=!enabled?'Saving is off in Privacy and security.':
+    personalSettings.temporary?'Temporary replies are enabled in My profile.':
+    sessionTemporary?'Start a new chat to resume saving.':'New messages and cited excerpts are saved according to your retention settings.';
+
 }
 let chatId=null,historyVersion=0;
 const historyPanel=byId('history'),chatList=byId('chatList');
@@ -1454,6 +1538,7 @@ function showTitle(title){
   for(const button of chatList.children)button.setAttribute('aria-current',String(button.dataset.id===chatId));
 }
 function resetChat(){
+  sessionTemporary=false;setHistoryMode(saving);
   chatId=null;
   results.replaceChildren();
   terms.value=selectedStarter='';
@@ -1463,7 +1548,7 @@ function resetChat(){
 }
 async function loadChats(restore=true,selected=null,mutation=null){
   const version=++historyVersion;
-  historyPanel.hidden=false;
+  byId('chatControls').hidden=historyPanel.hidden=false;
   historyPanel.inert=true;
   submit.disabled=true;
   statusLine.textContent='Loading chats...';
@@ -1498,6 +1583,7 @@ async function loadChats(restore=true,selected=null,mutation=null){
       const chat=id?await historyRequest('/'+id):null;
       if(version!==historyVersion)return;
       results.replaceChildren();
+      sessionTemporary=false;setHistoryMode(saving);
       chatId=chat?.id||null;
       for(const turn of chat?.turns||[]){
         const {reply}=addQuestion(turn.question);
@@ -1509,13 +1595,14 @@ async function loadChats(restore=true,selected=null,mutation=null){
     byId('pinChat').textContent=currentChat?.pinned?'Unpin':'Pin';
     byId('archiveChat').textContent=currentChat?.archived?'Unarchive':'Archive';
     showTitle(chatId?currentChat?.title:null);
-    return true;
     statusLine.textContent='';
+    return true;
   }catch(error){
     if(version===historyVersion)statusLine.textContent=error.message;
   }finally{
     if(version===historyVersion){
       historyPanel.inert=false;
+      if(focusSearch){focusSearch=false;findChats.focus()}
       submit.disabled=Boolean(active);
     }
   }
@@ -1586,7 +1673,7 @@ function displayTurn(reply,turn){
   const source=turn.chat_id||chatId;
   const path='/'+source+'/turns/'+turn.id;
   async function branch(include,question){
-    if(!saving)throw Error('Enable saving in My profile to branch.');
+    if(!saving||personalSettings.temporary||sessionTemporary)throw Error('Enable saving in My profile to branch.');
     activeList();
     const ok=await loadChats(true,null,async()=>{
       const copy=await historyRequest('/'+source+'/branch',{turn_id:turn.id,include});
@@ -1709,10 +1796,11 @@ async function sendQuestion(retry){
   const files=retry?retry.files:(chosen.size?Array.from(chosen):null);
   const presentation=localAnswer?(retry?.presentation||presentationOverrides()):undefined;
   const payload={question,mode:searchMode,answer_mode:answerMode,presentation,...(files?{files}:{}),
-    ...(accountId?{action,chat_id:chatId,temporary:Boolean(personalSettings.temporary||retry?.temporary)}:{})};
+    ...(accountId?{action,chat_id:chatId,temporary:Boolean(sessionTemporary||!saving||personalSettings.temporary||retry?.temporary)}:{})};
   const request=new AbortController();
   historyPanel.inert=true;
   active=request;submit.disabled=true;key.readOnly=true;
+  sessionChat.disabled=true;
   stopChat.hidden=false;
   stopChat.onclick=()=>request.abort();
   const {message,reply}=addQuestion(question);
@@ -1770,7 +1858,7 @@ async function sendQuestion(retry){
       refreshUsage();
       historyPanel.inert=false;
       stopChat.hidden=true;
-      active=null;submit.disabled=false;key.readOnly=false;
+      active=null;setHistoryMode(saving);submit.disabled=false;key.readOnly=false;
       if(reply.isConnected)results.scrollTop=Math.max(message.offsetTop,reply.offsetTop-results.clientHeight/3);
     }
   }

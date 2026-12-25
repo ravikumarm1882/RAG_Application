@@ -1,5 +1,7 @@
 # Releasing DocGems
 
+For v1.18.3 run `python -m scripts.check_answer_ui` and the PostgreSQL account tests. Verify [appearance](ACCESSIBILITY.md) at both viewport sizes, keyboard focus, admin navigation and saved versus temporary chat before publishing.
+
 For v1.18.2 run `python -m scripts.check_answer_ui` with Playwright and Chromium installed. It intercepts browser requests with fixtures. Also run the PostgreSQL tests and review language smoke results and comparison regressions in [the latency report](LATENCY.md).
 
 For v1.18.1, check the [mode guide](ANSWER_MODES.md), saved defaults, one-question overrides, file filters and abstentions. Review the [benchmark](LATENCY.md) with the installed model before making latency or quality claims.

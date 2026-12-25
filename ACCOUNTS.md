@@ -2,6 +2,8 @@
 
 ## Private AI preferences
 
+In v1.18.3, POST `/v1/preferences/appearance` with the current version and an appearance object updates only the signed-in account display settings. Include the same account and origin headers as other preference writes. The response contains appearance and version. [Display settings](ACCESSIBILITY.md) share the personal preference revision.
+
 In v1.18.2, audience, template and section focus default to Automatic on older rows. No backfill is required. New private chat answers store the file selection, retrieval mode, answer mode and presentation choices inside the existing response field. These follow turn encryption, retention and export rules. Personal instructions are resolved at request time. See [customization](ANSWER_CUSTOMIZATION.md).
 
 In v1.18.1, `preferences.answer_mode` accepts `quick`, `balanced` or `deep`. Existing rows without this field resolve to Balanced. The request override on private answers does not modify the stored row. Migration 011 remains the latest required schema. See [answer modes](ANSWER_MODES.md) for API examples.

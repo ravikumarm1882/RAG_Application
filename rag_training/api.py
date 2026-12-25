@@ -30,6 +30,7 @@ from .google_login import GoogleLogin, register_accounts, token
 from .auth import COOKIE, LIFETIME, Sessions
 from .grounding import confidence
 from .pipeline import RAGPipeline
+from .pages import page_with_appearance
 from .runtime import cancellation_scope
 from .local_ai import privacy_mode
 from .admin import register_admin
@@ -339,7 +340,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         root = Path(os.getenv("RAG_DOCS_DIR", "docs")) if local else None
         register_library(app, root, access, job_access, execute, limits)
 
-    home_page = Path(__file__).with_name("home.html").read_text(encoding="utf-8")
+    home_page = page_with_appearance("home.html")
 
     ai_mode = privacy_mode()
     home_page = home_page.replace('data-privacy="private"', f'data-privacy="{ai_mode}"')
@@ -454,7 +455,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         privacy.register(ACCOUNT_ROOT)
         if ai_mode == "private":
             preferences.register(privacy)
-        register_admin(app, google.accounts, plan, ACCOUNT_ROOT, privacy)
+        register_admin(app, google.accounts, plan, ACCOUNT_ROOT, privacy, private=ai_mode == "private")
         workspaces.register(app, access, job_access, execute, limits,
                             lambda path, **opts: RAGPipeline(path, **opts))
         chats = Conversations(google.accounts, ACCOUNT_ROOT)

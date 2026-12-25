@@ -453,6 +453,29 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(result.headers["location"], "/")
         return c
 
+    def test_appearance_update_is_scoped_and_versioned(self):
+        user, other = self.login(self.member), self.login(self.other)
+        headers = {**POST, "X-DocGems-Account": str(self.member)}
+        base = "/v1/preferences"
+        path = base + "/appearance"
+        saved = user.post(base, headers=headers, json={
+            "version": 0, "preferences": {"temporary": True, "reading": "light", "tone": "simple"}})
+        self.assertEqual(saved.status_code, 200)
+        change = {"version": 1, "appearance": {"theme": "dark", "shortcuts": False}}
+        self.assertEqual(other.post(path, headers=headers, json=change).status_code, 401)
+        for bad in ({"theme": "blue"}, {"temporary": False}, {"shortcuts": "true"}):
+            self.assertEqual(user.post(path, headers=headers, json={
+                "version": 1, "appearance": bad}).status_code, 422)
+        result = user.post(path, headers=headers, json=change).json()
+        self.assertEqual(set(result), {"appearance", "version"})
+        self.assertEqual(result["version"], 2)
+        self.assertEqual(result["appearance"]["theme"], "dark")
+        self.assertFalse(result["appearance"]["shortcuts"])
+        self.assertEqual(user.post(path, headers=headers, json=change).status_code, 409)
+        expected = saved.json()["preferences"]
+        expected["appearance"] = result["appearance"]
+        self.assertEqual(user.get(base, headers=headers).json()["preferences"], expected)
+
     def test_personal_preferences(self):
         user, other = self.login(self.member), self.login(self.other)
         user.headers.update({**POST, "X-DocGems-Account": str(self.member)})
