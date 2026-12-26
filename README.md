@@ -1,5 +1,9 @@
 # DocGems
 
+**v1.19.12** [Monitoring, alerts and recovery](OPERATIONS.md) covers the super admin dashboard, offline backup schedule and isolated restore.
+
+[Windows Docker test lab](DOCKER_LAB.md) runs isolated integration checks with disposable PostgreSQL and Qdrant.
+
 **v1.19.11** Follow the [Oracle staging runbook](ORACLE_STAGING.md) for deployment, two-account validation and restart testing.
 
 **v1.19.10.1** Run `python -m rag_training.cloud_check --database --vectors` for your [active deployment profile](CLOUD_READINESS.md#choose-the-readiness-profile).

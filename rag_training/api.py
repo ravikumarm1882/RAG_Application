@@ -209,6 +209,9 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     async def lifespan(app):
         if google:
             google.accounts.open_pool()
+        watcher = None
+        if google and app.state.monitor.enabled:
+            watcher = asyncio.create_task(app.state.monitor.run(app, google.accounts, app.state.monitor_private))
         task = asyncio.create_task(privacy.schedule()) if privacy else None
         if sessions:
             task = asyncio.create_task(password_expiry())
@@ -219,6 +222,10 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
                 journal.sweep("shutdown")
                 sessions.tokens.clear()
             try:
+                if watcher:
+                    watcher.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await watcher
                 if task:
                     task.cancel()
                     with suppress(asyncio.CancelledError):
@@ -270,12 +277,20 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
                 limit += 1024**2
             if len(length) > len(str(limit)) or int(length) > limit:
                 return JSONResponse({"detail": "Request too large."}, status_code=413)
+        from .runtime import _operations
+        monitor = app.state.monitor if google and request.url.path.startswith("/v1/") else None
+        handle = _operations.set(monitor.times if monitor else None)
+        started = time.monotonic()
+        status = 500
         try:
-            started = time.monotonic()
             response = await call_next(request)
+            status = response.status_code
             if hasattr(request.state, "timings"):
                 request.state.timings.add(time.monotonic()-started)
         finally:
+            _operations.reset(handle)
+            if monitor:
+                monitor.record(time.monotonic() - started, status)
             if google and hasattr(request.state, "library_uid"):
                 privacy.leave(request.state.library_uid)
         if google:

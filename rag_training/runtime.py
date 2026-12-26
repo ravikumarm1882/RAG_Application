@@ -13,6 +13,7 @@ from uuid import uuid4
 
 _stop = ContextVar("rag_stop", default=None)
 _current = ContextVar("rag_operation", default=None)
+_operations = ContextVar("operations", default=None)
 _meter = ContextVar("rag_meter", default=None)
 _review = ContextVar("rag_review", default=None)
 
@@ -110,6 +111,9 @@ def check_time():
 
 
 def event(name, **fields):
+    timings = _operations.get()
+    if timings and name in timings and "elapsed_ms" in fields:
+        timings[name].add(fields["elapsed_ms"] / 1000)
     review = _review.get()
     if review is not None:
         if name == "abstain":

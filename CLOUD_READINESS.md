@@ -1,5 +1,7 @@
 # Single-host cloud readiness
 
+Before enabling hosted monitoring or scheduled maintenance, complete the [operations and recovery checklist](OPERATIONS.md).
+
 For v1.19.11 use the [Oracle staging runbook](ORACLE_STAGING.md) for Compose deployment and acceptance checks. The standalone systemd setup below is an alternative.
 
 **v1.19.9.1 through v1.19.9.3** See [commercial deployment and upgrade instructions](COMMERCIAL_READINESS.md). Apply migration 015 after 014 before using updated organization features.

@@ -70,6 +70,10 @@ html[data-theme=dark] #notice{color:var(--sea)}
 #directory .auditWarning{display:block;margin:6px 0}
 #directory article small{display:block}
 #directory article button{margin:6px 6px 0 0}
+#directory.operations{max-height:none;overflow:visible;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
+#directory.operations article{padding:16px;border:1px solid currentColor;border-radius:12px;overflow-wrap:anywhere}
+#directory.operations label,#directory.operations small{display:block}
+#directory.operations input{max-width:100%}
 </style></head><body>
 <a data-skip href="#mainContent">Skip to main content</a>
 <header><div class="row between"><a href="/dashboard" style="font-weight:750;font-size:1.25rem;text-decoration:none">◇ DocGems</a><span id="role"></span><button type="button" id="displayOpen" aria-haspopup="dialog" aria-controls="displayDialog">Appearance</button>
@@ -78,7 +82,7 @@ html[data-theme=dark] #notice{color:var(--sea)}
 <div class="row between"><h1>Admin portal</h1><button id="refresh">Refresh dashboard</button></div>
 <p class="muted" id="health">Checking services…</p>
 <div class="cards" id="cards"></div>
-<nav aria-label="Admin sections" class="row"><button id="people" aria-pressed="true">Users</button><button id="audit" aria-pressed="false">Audit log</button><button id="privacy" hidden aria-pressed="false">Privacy</button><button id="models" hidden aria-pressed="false">Local models</button></nav>
+<nav aria-label="Admin sections" class="row"><button id="people" aria-pressed="true">Users</button><button id="audit" aria-pressed="false">Audit log</button><button id="privacy" hidden aria-pressed="false">Privacy</button><button id="operations" hidden aria-pressed="false">Operations</button><button id="models" hidden aria-pressed="false">Local models</button></nav>
 <div id="error" role="alert"></div><div id="notice" role="status"></div>
 <section id="modelPanel" class="box" hidden aria-labelledby="modelTitle">
 <div class="row between"><h2 id="modelTitle">Local models</h2><span class="badge" id="modelSource"></span></div>
@@ -125,7 +129,7 @@ html[data-theme=dark] #notice{color:var(--sea)}
 </details></form>
 <div id="summary"></div>
 <div id="directory"></div>
-<div class="row between"><button id="prev">Previous</button><small id="page"></small><button id="next">Next</button></div>
+<div class="row between" id="pager"><button id="prev">Previous</button><small id="page"></small><button id="next">Next</button></div>
 </section>
 <section class="box" id="detail"><h2>Account details</h2><p class="muted">Select a user to view usage and manage access.</p></section>
 </div></main>
@@ -165,7 +169,7 @@ async function api(path,body){
   }
   if(res.status===401){accountMenu.end();throw Error('Sign in again.')}
   if(path.startsWith('audit/identity/')&&!res.ok)throw Error(res.status===404?'No current identity for this alias.':'Super admin sign-in within 15 minutes required.');
-  if(res.status===403)throw Error(path.startsWith('privacy/')?'Super admin access and a sign-in within 15 minutes are required.':'Access denied. Check your permissions.');
+  if(res.status===403)throw Error((path.startsWith('privacy/')||path.startsWith('operations'))?'Super admin access and a sign-in within 15 minutes are required.':'Access denied. Check your permissions.');
   if(!res.ok)throw Error(res.status===422?'Check the form values.':'Request failed. Refresh and try again.');
   return res.json();
 }
@@ -409,14 +413,71 @@ function auditItem(item,row){
     });
   }
 }
+async function showOperations(){
+  const d=await api('operations'),box=el('directory'),m=d.latest;
+  const stamp=t=>t?date(t*1000):'Never';
+  const group=label=>{const card=add(box,'article','');add(card,'h2',label);return card};
+  const action=(parent,label,path)=>{
+    const button=add(parent,'button',label);
+    button.onclick=()=>run(async()=>{
+      if(path==='backup'&&!confirm('Queue a backup? The worker will temporarily stop DocGems at its next scheduled check.'))return;
+      await api('operations/'+path,{});await load()
+    });
+  };
+  const health=group('Service health');
+  add(health,'p',d.enabled?'Last sample · '+stamp(m.at):'Monitoring disabled. Ask the operator to enable DOCGEMS_MONITORING.');
+  if(m.at){
+    if(Date.now()/1000-m.at>180)add(health,'strong','Sample overdue. Check the monitoring worker.');
+    for(const [name,ok] of Object.entries(m.services))add(health,'p',name+' · '+(ok?'Available':'Check required'));
+    for(const [name,value] of Object.entries(m.resources))add(health,'p',name+' · '+value+'% used');
+    add(health,'p',m.errors+' API errors in five minutes · '+m.failed_jobs+' failed indexing jobs');
+  }
+  const alerts=group('Active alerts');
+  add(alerts,'p',d.email?d.undelivered+' email updates pending':'Email alerts disabled');
+  if(!Object.keys(d.active).length)add(alerts,'p','No active alerts recorded.');
+  for(const item of Object.values(d.active)){
+    add(alerts,'p',item.name+' · '+item.level+' · '+stamp(item.at));
+    if(item.acknowledged)add(alerts,'small','Acknowledged');
+    else action(alerts,'Acknowledge '+item.name,'acknowledge?name='+encodeURIComponent(item.name)+'&at='+item.at);
+  }
+  const performance=group('Latency · latest 512 samples');
+  for(const [name,t] of Object.entries(d.timings))add(performance,'p',(name==='ttft'?'Time to first token':name)+' · '+(t.samples?'p95 '+t.p95_ms+' ms · '+t.samples+' samples':'No samples'));
+  const backup=group('Backup and recovery');
+  add(backup,'p',d.backups?'Last attempt · '+stamp(d.backup.at)+(d.backup.at?(d.backup.ok?' · verified':' · failed'):''):'Scheduled backups disabled');
+  if(d.backup.ok)add(backup,'p',d.backup.files+' files · '+d.backup.snapshots+' vector snapshots · '+(d.backup.offsite?'Offsite copy uploaded':'Local archive'));
+  if(d.backup.history?.length){
+    const log=add(backup,'details','');add(log,'summary','Recent backup attempts');
+    for(const item of d.backup.history)add(log,'p',stamp(item.at)+' · '+(item.ok?item.archive+' · '+(item.bytes/1048576).toFixed(1)+' MiB':'Failed'));
+  }
+  if(d.requested)add(backup,'strong','Requested · awaiting maintenance worker');
+  else if(d.backups)action(backup,'Request backup','backup');
+  add(backup,'p','A request queues a maintenance window with a short service interruption. Only an operator can decrypt or restore a backup on an isolated system.');
+  const limits=group('Alert settings'),form=add(limits,'form','');
+  const fields={warning:['Warning usage (%)',1,98],critical:['Critical usage (%)',2,100],errors:['Server errors in five minutes',1,10000],latency_ms:['Request p95 in milliseconds',100,600000],backup_hours:['Maximum backup age in hours',1,8760]};
+  for(const [key,[label,min,max]] of Object.entries(fields)){
+    const row=add(form,'label',label+' '),input=add(row,'input','');
+    Object.assign(input,{type:'number',min,max,required:true,name:key,value:d.limits[key]});
+    add(row,'small',key==='warning'||key==='critical'?'Applies to CPU, memory and disk. Warning must be lower than critical.':'Alert threshold · '+min+' to '+max);
+    add(form,'br','');
+  }
+  add(form,'button','Save thresholds').type='submit';
+  form.onsubmit=e=>{e.preventDefault();const values=Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,Number(v)]));
+    run(async()=>{if(values.warning>=values.critical)throw Error('Warning must be below critical.');await api('operations/limits',values);await load()})};
+  const help=add(limits,'details','');add(help,'summary','How to use Operations');
+  add(help,'p','Refresh to see minute samples. Acknowledge records that you saw an alert. Changes of severity and recoveries appear in history. Saving settings and requesting backups require a recent sign-in. Check email delivery and investigate overdue backups before retrying.');
+  const history=group('Alert history');
+  for(const item of d.history)add(history,'p',stamp(item.at)+' · '+item.name+' · '+item.level);
+}
 async function load(){
   const log=section==='audit',directory=section==='people';
   el('auditFilters').hidden=!log;
+  el('pager').hidden=section==='operations';
+  el('directory').classList.toggle('operations',section==='operations');
   el('summary').replaceChildren();
   el('detail').replaceChildren();el('directory').replaceChildren();
   el('workspace').classList.toggle('audit',!directory);
   el('search').hidden=el('detail').hidden=!directory;
-  for(const id of ['people','audit','privacy','models'])el(id).setAttribute('aria-pressed',String(section===id));
+  for(const id of ['people','audit','privacy','models','operations'])el(id).setAttribute('aria-pressed',String(section===id));
   el('health').textContent='Checking services…';
   overview=await api('overview');
   accountMenu.start(overview.actor);
@@ -429,6 +490,8 @@ async function load(){
   el('modelPanel').hidden=section!=='models';
   el('workspace').hidden=section==='models';
   el('privacy').hidden=overview.role!=='super_admin';
+  el('operations').hidden=el('privacy').hidden;
+  if(section==='operations'&&el('operations').hidden){section='people';return load()}
   if(section==='privacy'&&el('privacy').hidden){section='people';offset=0;return load()}
   el('role').textContent=roleName(overview.role);
   el('health').textContent='API and PostgreSQL connected · '+(overview.free_bytes/1073741824).toFixed(1)+' GiB available · Job counts since restart (latest per user) · Updated '+new Date().toLocaleTimeString();
@@ -438,6 +501,7 @@ async function load(){
     add(card,'strong',value);
     if(label==='Indexing')add(card,'small',overview.failed+' failed');
   }
+  if(section==='operations')return showOperations();
   if(section==='models')return showModels();
   if(section==='privacy')return showPrivacy();
   if(log)add(el('summary'),'p','Actor and target are audit aliases. They cannot be used as user IDs.','muted');
@@ -466,7 +530,7 @@ async function load(){
 function start(name){section=name;offset=0;selected=null;run(load)}
 el('search').onsubmit=e=>{e.preventDefault();query=el('term').value.trim();start('people')};
 el('refresh').onclick=()=>run(load);
-for(const id of ['people','audit','privacy','models'])el(id).onclick=()=>start(id);
+for(const id of ['people','audit','privacy','models','operations'])el(id).onclick=()=>start(id);
 el('prev').onclick=()=>{offset=Math.max(0,offset-50);run(load)};
 el('next').onclick=()=>{offset+=50;run(load)};
 

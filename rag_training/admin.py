@@ -36,7 +36,8 @@ def register_admin(app, accounts, plan, root, privacy, *, private=False):
             raise HTTPException(403, "Administrator required.")
         return actor
 
-    from . import audit_api
+    from . import audit_api, operations
+    operations.register(app, accounts, privacy, authorize, root, private)
     audit_api.register(app, privacy, authorize)
     if private:
         from .model_management import register

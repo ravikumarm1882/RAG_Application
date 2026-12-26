@@ -52,6 +52,13 @@ def configure():
     if env.get("DOCGEMS_SMTP_HOST") and (not env.get("DOCGEMS_SMTP_FROM") or
             bool(env.get("DOCGEMS_SMTP_USER")) != bool(env.get("DOCGEMS_SMTP_PASSWORD"))):
         raise ValueError("Incomplete SMTP configuration")
+    for setting in ("DOCGEMS_MONITORING", "DOCGEMS_BACKUPS"):
+        if env.get(setting, "false") not in ("true", "false"):
+            raise ValueError("Invalid " + setting)
+    if env.get("DOCGEMS_ALERT_TO") and not env.get("DOCGEMS_SMTP_HOST"):
+        raise ValueError("Configure SMTP before enabling email alerts")
+    if not env.get("DOCGEMS_BACKUP_KEEP", "7").isdecimal() or not 1 <= int(env.get("DOCGEMS_BACKUP_KEEP", "7")) <= 365:
+        raise ValueError("Invalid backup retention")
     from .vector_cloud import validate
     validate()
     from .api import access_mode

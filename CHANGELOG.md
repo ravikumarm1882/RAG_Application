@@ -2,6 +2,13 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.19.12 — Monitoring, alerts and coordinated backups
+
+- Added a super admin Operations dashboard with service health, latency, configurable alerts, acknowledgement, recovery history and optional SMTP delivery.
+- Added an offline encrypted backup worker for PostgreSQL, documents, indexes and Qdrant snapshots, with local retention and optional OCI Object Storage uploads.
+- Added authenticated archive previews, isolated recovery and a disposable Docker rehearsal for membership, tenant retrieval and session safety.
+- Monitoring and scheduled backups are opt-in. See [Operations](https://github.com/ravikumarm1882/RAG_Application/blob/v1.19.12/OPERATIONS.md). No new database migration is required. Hosted SMTP, OCI uploads, live Qdrant Cloud snapshot permissions and Oracle staging remain unverified.
+
 ## v1.19.11 — Oracle Cloud Deployment Tooling and Automated Provisioning
 
 - Added mounted storage, TLS, Ollama and restart checks plus interactive account and shared retrieval tests.

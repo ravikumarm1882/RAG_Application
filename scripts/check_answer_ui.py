@@ -29,6 +29,10 @@ def handle(route):
         return route.fulfill(json={'signed_in':True})
     if path=='/admin':
         return route.fulfill(content_type='text/html', body=page_with_appearance('admin.html'))
+    if path=='/admin/operations':
+        from rag_training.operations import Limits
+        return route.fulfill(json=dict(enabled=True,email=False,backups=True,requested=False,backup={},
+            latest={},limits=Limits().model_dump(),active={},history=[],timings={}))
     if path=='/admin/overview':
         return route.fulfill(json=dict(actor='user',role='super_admin',local_models=True,total=1,active=1,free_bytes=0,
             running=0,failed=0,display=dict(version=state['version'],appearance=state['preferences']['appearance'])))
@@ -304,6 +308,10 @@ if __name__ == "__main__":
         expect(p.locator('#accountRole')).to_have_text('Super admin')
         p.keyboard.press('Escape')
         expect(p.locator('#directory')).to_contain_text('No results')
+        p.locator('#operations').click()
+        expect(p.locator('#directory')).to_contain_text('Backup and recovery')
+        expect(p.get_by_role('button', name='Request backup')).to_be_visible()
+        expect(p.locator('#pager')).to_be_hidden()
         p.locator('#audit').click()
         expect(p.locator('#directory')).to_contain_text('Different browser')
         p.locator('#auditFilters [name=event]').fill('login')

@@ -1,0 +1,10 @@
+# Example /etc/cron.d/docgems-backup for a UTC Linux staging VM.
+# Install only after successful manual backup and restore rehearsal.
+SHELL=/bin/sh
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# Match installation options before enabling.
+DOCGEMS_USE_VAULT=no
+DOCGEMS_BACKUP_OCI=no
+DOCGEMS_QDRANT_FILE=no
+10 2 * * * root cd /opt/docgems && sh deploy/service.sh staging backup >>/var/log/docgems-backup.log 2>&1 || echo "Scheduled DocGems backup failed"
+*/5 * * * * root cd /opt/docgems && sh deploy/service.sh staging requested >>/var/log/docgems-backup.log 2>&1 || echo "DocGems backup request check failed"

@@ -1,5 +1,7 @@
 # Releasing DocGems
 
+**v1.19.12** Run the [Docker lab](DOCKER_LAB.md), browser and operations tests. Check that an isolated restore preserves access boundaries and retrieval. Record unverified delivery or deployment steps. Check [backup prerequisites](OPERATIONS.md) before enabling scheduled work.
+
 **v1.19.10** [Qdrant Cloud is optional](QDRANT_CLOUD.md). Embedded storage remains the default. Verify isolation, migration, deletion and rollback with synthetic data before rollout.
 
 **v1.19.9.1 through v1.19.9.3** See [commercial deployment and upgrade instructions](COMMERCIAL_READINESS.md). Apply migration 015 after 014 before using updated organization features.

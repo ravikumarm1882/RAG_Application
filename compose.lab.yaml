@@ -1,0 +1,72 @@
+name: docgems-lab
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: test-only
+    network_mode: none
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  qdrant:
+    image: qdrant/qdrant:v1.16.2
+    environment:
+      QDRANT__TELEMETRY_DISABLED: "true"
+    network_mode: service:postgres
+    tmpfs:
+      - /qdrant/storage
+      - /qdrant/snapshots
+  api:
+    build: .
+    environment:
+      APP_ENV: development
+      DOCGEMS_PROFILE: development
+      PRIVACY_MODE: private
+    init: true
+    read_only: true
+    network_mode: none
+    tmpfs:
+      - /tmp
+      - /var/lib/docgems:uid=10001,gid=10001
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  restore-vector:
+    profiles: [test]
+    image: qdrant/qdrant:v1.16.2
+    network_mode: service:postgres
+    environment:
+      QDRANT__TELEMETRY_DISABLED: "true"
+      QDRANT__SERVICE__HTTP_PORT: "6335"
+      QDRANT__SERVICE__GRPC_PORT: "6336"
+    tmpfs:
+      - /qdrant/storage
+      - /qdrant/snapshots
+  checks:
+    profiles: [test]
+    image: docgems-lab-api
+    pull_policy: never
+    network_mode: service:postgres
+    entrypoint: ["python"]
+    working_dir: /tmp/lab
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      TMPDIR: /tmp/work
+      DOCGEMS_TEST_DSN: postgresql://postgres:test-only@127.0.0.1:5432/postgres
+      DOCGEMS_TEST_QDRANT_PORT: "6333"
+    volumes:
+      - ./scripts/purge_organization.py:/tmp/lab/scripts/purge_organization.py:ro
+      - ./scripts/rehearse_restore.py:/tmp/lab/rehearse_restore.py:ro
+      - ./tests/test_operations.py:/tmp/lab/test_operations.py:ro
+      - ./migrations:/tmp/lab/migrations:ro
+      - ./tests/test_accounts.py:/tmp/lab/test_accounts.py:ro
+      - ./scripts/check_vector_server.py:/tmp/lab/check_vector_server.py:ro
+    tmpfs:
+      - /tmp/work:mode=1777
+      - /var/lib/docgems:uid=10001,gid=10001
+      - /tmp/lab/.rag:uid=10001,gid=10001

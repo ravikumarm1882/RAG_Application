@@ -14,6 +14,7 @@ export DOCGEMS_SECRET_DIR="/etc/docgems/$profile/secrets"
 export COMPOSE_PROJECT_NAME="docgems-$profile"
 export COMPOSE_FILE=compose.yaml
 if [ "$profile" != development ]; then
+  if [ "${DOCGEMS_BACKUP_OCI:-no}" = yes ]; then export DOCGEMS_EXTRAS=api,local,vault; fi
   if [ "${DOCGEMS_USE_VAULT:-no}" = yes ]; then
     export DOCGEMS_EXTRAS=api,local,vault
   else
@@ -50,6 +51,34 @@ case "$action" in
       if [ "$action" = upgrade ]; then rollback; fi
       exit 1
     fi ;;
+  backup|requested)
+    [ "$profile" != development ] || exit 2
+    exec 9>"/run/lock/docgems-$profile-backup.lock"
+    flock -n 9 || exit 1
+    destination="/var/backups/docgems/$profile"
+    test -d "$destination"
+    test -f "$DOCGEMS_SECRET_DIR/backup_key"
+    test -f "$DOCGEMS_SECRET_DIR/backup_dsn"
+    dc exec -T api python -c 'import os,sys;sys.exit(os.getenv("DOCGEMS_BACKUPS")!="true")'
+    if [ "$action" = requested ]; then
+      dc exec -T api python -c 'from pathlib import Path;import sys;sys.exit(0 if Path(".rag/operations/requested").exists() else 3)' || {
+        code=$?
+        if [ "$code" = 3 ]; then exit 0; fi
+        exit "$code"
+      }
+    fi
+    dc exec -T api python -c 'from pathlib import Path;Path(".rag/operations/requested").unlink(missing_ok=True)'
+    restart_api() { dc up --no-build --wait --wait-timeout 150 api; }
+    trap restart_api EXIT
+    dc stop api
+    dc run --rm --no-deps -T --entrypoint python \
+      -v "$destination:/backup" \
+      -v "$DOCGEMS_SECRET_DIR/backup_key:/run/backup_key:ro" \
+      -v "$DOCGEMS_SECRET_DIR/backup_dsn:/run/backup_dsn:ro" \
+      -e DOCGEMS_BACKUP_DIR=/backup -e DOCGEMS_BACKUP_KEY_FILE=/run/backup_key \
+      -e DOCGEMS_BACKUP_DSN_FILE=/run/backup_dsn api -m rag_training.recovery create --offline
+    trap - EXIT
+    restart_api ;;
   rollback) rollback ;;
   vectors) shift 2; dc run --rm --no-deps --entrypoint python api -m rag_training.vector_migrate "$@" ;;
   check) dc run --rm --no-deps api --check ;;

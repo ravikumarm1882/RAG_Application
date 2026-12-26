@@ -21,6 +21,7 @@ jobs:
       - run: |
           sh -n deploy/service.sh
           sh -n deploy/oracle.sh
+          docker compose --env-file deploy/development.env -f compose.lab.yaml --profile test config --quiet
           python3 -m unittest tests.test_oracle_staging
           docker compose -f compose.yaml -f compose.oracle.yaml config --quiet
           docker compose config --quiet
@@ -43,3 +44,12 @@ jobs:
           done
           docker logs smoke
           exit 1
+      - name: Rehearse isolated database and vector recovery
+        if: matrix.runner == 'ubuntu-24.04'
+        run: |
+          lab() { docker compose --env-file deploy/development.env -f compose.lab.yaml -p docgems-lab "$@"; }
+          docker tag docgems:smoke docgems-lab-api
+          trap 'lab --profile test down' EXIT
+          lab --profile test up -d --no-build --wait postgres qdrant restore-vector
+          lab run --rm --no-deps checks -m unittest -q test_accounts test_operations
+          lab run --rm --no-deps checks rehearse_restore.py

@@ -146,7 +146,11 @@ class GoogleTests(unittest.TestCase):
                 self.assertEqual(c.cookies[COOKIE], "opaque")
                 self.assertIn("HttpOnly", response.headers["set-cookie"])
                 self.assertNotIn(FLOW, c.cookies)
-                self.assertEqual(c.get("/auth/callback?code=sample").headers["location"], "/?signin=failed")
+                # The replay has no PKCE verifier. Verify the audit without opening a real pool.
+                with patch("rag_training.accounts.Accounts.failed_login", autospec=True) as audit:
+                    self.assertEqual(c.get("/auth/callback?code=sample").headers["location"], "/?signin=failed")
+                    audit.assert_called_once_with(unittest.mock.ANY, "failed",
+                        {"browser": "Browser", "platform": "Unknown", "device": "Unknown"})
                 self.assertEqual(exchange.call_count, 1)
             self.assertEqual(c.post("/auth/me", json={}).status_code, 403)
             c.cookies.clear()
@@ -424,6 +428,14 @@ class PersonalLibraryTests(unittest.TestCase):
 
 @unittest.skipUnless(DSN, "Use a disposable PostgreSQL database for account integration tests.")
 class DatabaseTests(unittest.TestCase):
+    def post_pending_deletion(self, user, **kwargs):
+        with self.assertLogs("rag_training.privacy", level="WARNING") as logs:
+            response = user.post("/v1/privacy/delete", **kwargs)
+        self.assertEqual(logs.output, [
+            "WARNING:rag_training.privacy:Account cleanup pending. Retrying next hour."
+        ])
+        return response
+
     def setUp(self):
         self.owner, self.member, self.other = uuid4(), uuid4(), uuid4()
         self.db = psycopg.connect(DSN, autocommit=True)
@@ -775,6 +787,26 @@ class DatabaseTests(unittest.TestCase):
         self.assertIsNone(self.db.execute("SELECT user_id FROM docgems.user_preferences "
                                          "WHERE user_id=%s", (self.member,)).fetchone())
 
+    def test_operations_permissions(self):
+        with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp) / "accounts"), \
+                patch.dict(self.config, DOCGEMS_BACKUPS="true", DOCGEMS_MONITORING="false"):
+            owner = self.login(self.owner)
+            other = self.login(self.member)
+            url = "/admin/operations"
+            headers = {**POST, "X-DocGems-Account": str(self.owner)}
+            self.assertEqual(other.get(url).status_code, 403)
+            self.assertEqual(other.post(url + "/backup", json={}, headers={**POST, "X-DocGems-Account": str(self.member)}).status_code, 403)
+            self.assertEqual(owner.get(url).status_code, 200)
+            self.assertEqual(owner.post(url + "/limits", headers=headers, json={"warning": 99}).status_code, 422)
+            self.assertEqual(owner.post(url + "/limits", headers=headers, json={"warning": 70}).status_code, 200)
+            self.assertEqual(owner.get(url).json()["limits"]["warning"], 70)
+            self.assertEqual(owner.post(url + "/backup", json={}, headers=headers).status_code, 200)
+            self.assertTrue(owner.get(url).json()["requested"])
+            owner.app.state.monitor.evaluate({"PostgreSQL": False}, {}, 0)
+            timestamp = owner.get(url).json()["active"]["PostgreSQL"]["at"]
+            self.assertEqual(owner.post(url + f"/acknowledge?name=PostgreSQL&at={timestamp}", json={}, headers=headers).status_code, 200)
+            self.assertTrue(owner.get(url).json()["active"]["PostgreSQL"]["acknowledged"])
+
     def test_admin_storage_metadata_only(self):
         with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp)):
             owner = self.login(self.owner)
@@ -885,7 +917,7 @@ class DatabaseTests(unittest.TestCase):
             folder.mkdir(exist_ok=True)
             (folder / "example").write_text("private")
             with patch("rag_training.google_login.httpx.request", return_value=SimpleNamespace(status_code=503)):
-                result = user.post("/v1/privacy/delete", headers={**POST, "X-DocGems-Account": str(self.member)},
+                result = self.post_pending_deletion(user, headers={**POST, "X-DocGems-Account": str(self.member)},
                                    json={"confirmation": "DELETE ACCOUNT"})
             self.assertEqual(result.json(), {"cleanup_pending": True})
             self.assertFalse(folder.exists())
@@ -919,7 +951,7 @@ class DatabaseTests(unittest.TestCase):
             folder.mkdir(exist_ok=True)
             with patch("shutil.rmtree", side_effect=PermissionError), patch(
                     "rag_training.google_login.httpx.request", return_value=SimpleNamespace(status_code=204)):
-                result = user.post("/v1/privacy/delete", headers={**POST, "X-DocGems-Account": str(self.member)},
+                result = self.post_pending_deletion(user, headers={**POST, "X-DocGems-Account": str(self.member)},
                                    json={"confirmation": "DELETE ACCOUNT"})
             self.assertEqual(result.json(), {"cleanup_pending": True})
             remove = Mock()
@@ -1063,7 +1095,7 @@ class DatabaseTests(unittest.TestCase):
             self.assertIn('id="privacy"', owner.get("/admin").text)
             headers = {**POST, "X-DocGems-Account": str(self.member)}
             with patch("rag_training.google_login.httpx.request", return_value=SimpleNamespace(status_code=503)):
-                result = user.post("/v1/privacy/delete", headers=headers, json={"confirmation": "DELETE ACCOUNT"})
+                result = self.post_pending_deletion(user, headers=headers, json={"confirmation": "DELETE ACCOUNT"})
             self.assertEqual(result.json(), {"cleanup_pending": True})
             self.db.execute("UPDATE docgems.account_deletions SET requested_at=now()-interval '2 days' "
                             "WHERE user_id=%s", (self.member,))
@@ -1513,7 +1545,7 @@ class DatabaseTests(unittest.TestCase):
                 self.config["SUPABASE_SECRET_KEY"] = "sb_secret_fixture"
                 user = self.login(uid)
                 with patch("rag_training.google_login.httpx.request", return_value=SimpleNamespace(status_code=503)):
-                    result = user.post("/v1/privacy/delete", headers=headers, json={"confirmation": "DELETE ACCOUNT"})
+                    result = self.post_pending_deletion(user, headers=headers, json={"confirmation": "DELETE ACCOUNT"})
                 self.assertEqual(result.json(), {"cleanup_pending": True})
                 job = db.execute("SELECT email_digest FROM docgems.account_deletions WHERE user_id=%s", (uid,)).fetchone()
                 self.assertEqual(job["email_digest"], digest(f"{uid}@example.org"))
