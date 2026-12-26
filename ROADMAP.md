@@ -2,11 +2,11 @@
 
 ## Resume here
 
-**Current.** v1.19.2 on `feature/v1.19.2-advanced-retrieval` from main `8ed29f7`. [Selective hybrid ranking](ADVANCED_RETRIEVAL.md), paired recall benchmarks, CI checks and user guidance implemented locally. No migration, new environment settings or reindex required.
+**Current.** [v1.19.2](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.2) published at `d0eceb2` from `feature/v1.19.2-advanced-retrieval` from main `8ed29f7`. [Selective hybrid ranking](ADVANCED_RETRIEVAL.md), paired recall benchmarks, CI checks and user guidance are included. No migration, new environment settings or reindex required.
 
-**Verification.** 225 tests passed with disposable PostgreSQL (stopped). Eight focused tests passed after tightening identifier boundaries. Browser fixtures passed at 390 and 1280 pixels. Automatic quality and release checks passed, and all five PDF guides were rebuilt and opened. The paired comparison retained full line recall on existing fixtures and found all eight synthetic exact matches. HNSW recall@10 was 0.963. Policy p95 rose from 2.07 to 2.46 ms on the warmed sample. Live signed-in use, larger production corpora and hosted CI remain unverified.
+**Verification.** 225 tests passed with disposable PostgreSQL (stopped). Eight focused tests passed after tightening identifier boundaries. Browser fixtures passed at 390 and 1280 pixels. Automatic quality and release checks passed, and all five PDF guides were rebuilt and opened. The paired comparison retained full line recall on existing fixtures and found all eight synthetic exact matches. HNSW recall@10 was 0.963. Policy p95 rose from 2.07 to 2.46 ms on the warmed sample. Live signed-in use and larger production corpora remain unverified.
 
-**Next action.** Await release instructions. Keep docs/employee-handbook.pdf out of Git. The next planned phase is v1.19.3.
+**Next action.** [Publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51918925638) and [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51918925595) passed. Stay on main until requested. Keep docs/employee-handbook.pdf out of Git. The next planned phase is v1.19.3.
 
 ### Previous release
 
