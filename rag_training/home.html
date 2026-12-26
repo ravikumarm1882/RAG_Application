@@ -498,7 +498,7 @@ main{overflow-wrap:anywhere}
 <p><b>Local models.</b> In Customize answer, leave Local model on Automatic to let the server choose by task and available memory. If your administrator allows it, choose a specific model for one question. It may need more memory. Retries and follow-ups use automatic selection again. Direct evidence answers can skip generation entirely.</p>
 <p><b>Find a passage.</b> Choose Matching passages and press Send to search without generating an answer. Regenerate always asks for an answer. If an answer cannot be verified, Private AI may show up to three matching excerpts. Check the file and page before relying on them.</p>
 <p><b>Answer modes.</b> Choose Quick for a single fact, Balanced for everyday questions, or Deep Research to compare evidence across more passages. Deep Research uses your indexed documents only and may take longer. If any generated claim fails verification, it withholds the whole answer. Choose a mode in chat to override your saved default for one question.</p>
-<p><b>1. Choose how to search.</b> Try Hybrid for questions in your own words. Use Keyword for names or product codes. Select files in chat to narrow any search.</p>
+<p><b>1. Choose how to search.</b> Try Hybrid for questions in your own words. In Private AI, use double quotes around a phrase or type the complete product code to prioritize exact matches. Quick skips this extra ranking. Use Keyword to search by word. Select files in chat to narrow any search.</p>
 <p><b>2. Set a writing style.</b> For a quick briefing, choose Short and Bullets. For technical reviews, try Detailed and Technical. Save, then ask a new question. Your local model may vary in how closely it follows the style or language.</p>
 <p><b>3. Check the evidence.</b> Open a source under an answer to read the exact passage. Quotes stay in their original language. A writing preference cannot add facts to your documents.</p>
 <p><b>4. Control history.</b> Temporary replies stay on screen until you leave or reload. Usage still counts. Use Privacy and security below to manage older chats, retention and exports.</p>
@@ -851,7 +851,7 @@ function setupPersonal(){
   choice('writing','answer_mode','Default answer mode',answerLabels,
     'Quick checks fewer passages. Balanced uses workspace depth. Deep Research doubles depth up to 12 and checks every claim.');
   choice('writing','search','Search method',{...automatic,hybrid:'Hybrid',dense:'Semantic',bm25:'Keyword'},
-    'Automatic combines keywords and meaning for answers and uses keywords for regular passage searches.');
+    'Automatic uses Hybrid for answers and Keyword for regular passage searches. Choose Hybrid for both to prioritize quoted phrases and product codes outside Quick mode.');
   for(const [key,title,values,help] of presentationChoices){
     choice('writing',key,title,Object.fromEntries(['auto',...values].map(v=>[v,pretty(v)])),help);
   }

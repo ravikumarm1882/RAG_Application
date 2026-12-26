@@ -1,5 +1,9 @@
 # DocGems
 
+## Advanced retrieval (v1.19.2)
+
+In Private AI, choose **Hybrid** to prioritize quoted phrases and identifiers such as `PX-410`. Automatic already uses Hybrid for answers. Quick skips the extra ranking. See [examples and recall measurements](ADVANCED_RETRIEVAL.md).
+
 [Changelog](CHANGELOG.md) · [Release process](RELEASING.md)
 
 DocGems answers questions about Markdown, TXT, CSV, PDF, DOCX, XLSX, PPTX, PNG, JPEG and WebP files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.

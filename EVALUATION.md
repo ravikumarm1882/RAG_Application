@@ -1,5 +1,7 @@
 # RAG evaluation
 
+Run `python -m scripts.recall --check` to compare warmed hybrid retrieval on the same indexes with and without selective ranking. The [benchmark guide](ADVANCED_RETRIEVAL.md) covers fixtures, metrics, timing and CI limits.
+
 For [automatic model routing](MODEL_ROUTING.md), compare fixed and automatic policies with identical questions and evidence. Separate cold loads from warm runs. Report retrieval, ranking, first token and total latency alongside answer quality, fallback counts and abstentions per task.
 
 For v1.19.0.1 apply migration 012 to the disposable database after 011 and review [audit checks](SIGN_IN_AUDIT.md). Verify retention on disposable records, denied access, alert thresholds and CSV and Excel downloads. Then run unittest discovery with disposable PostgreSQL and `python -m scripts.check_answer_ui`. Check [sign-out](SESSION_MANAGEMENT.md) across roles, devices and tabs, including session expiry and isolation between usernames on the same tenant.

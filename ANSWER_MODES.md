@@ -1,5 +1,7 @@
 # Private AI answer modes
 
+Balanced and Deep Research can [prioritize quoted phrases and identifiers](ADVANCED_RETRIEVAL.md) in Hybrid searches before comparison or diversity ranking. Quick skips this step. File selection still limits the search.
+
 [Local model routing](MODEL_ROUTING.md) can use the answer mode as a task hint. A one-question model choice changes generation only. Retrieval depth and evidence checks still follow the answer mode.
 
 Use [Customize answer](ANSWER_CUSTOMIZATION.md) to choose a layout independently of depth. Supported direct comparisons and reporting deadlines can use exact retrieved lines without invoking Ollama. Generation timings are absent on these requests.

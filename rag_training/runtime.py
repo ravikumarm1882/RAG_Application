@@ -103,6 +103,11 @@ def event(name, **fields):
         if name in ("search", "ranking", "generation", "ttft", "embedding", "dense", "lexical"):
             key = name + "_ms"
             stats[key] = stats.get(key, 0) + fields["elapsed_ms"]
+        if name == "adaptive_rank":
+            for field in ("examined", "shortlisted"):
+                key = "adaptive_" + field
+                stats[key] = stats.get(key, 0) + fields[field]
+            stats["adaptive_calls"] = stats.get("adaptive_calls", 0) + 1
         if name in ("Gemini", "Groq"):
             stats["provider_calls"] += 1
         elif name == "usage":

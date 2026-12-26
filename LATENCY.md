@@ -1,5 +1,7 @@
 # Local latency measurements
 
+See [v1.19.2 paired retrieval measurements](ADVANCED_RETRIEVAL.md) for selective ranking costs. Measurements cover warmed retrieval only and exclude generation.
+
 ## v1.18.2 customization checks · December 24, 2026
 
 With local BGE, run `python -m scripts.latency --answer-mode deep --answer-start 9 --answers 5`. All three answerable cases matched all expected citation starts, including monthly prices and incident reporting. Both unsupported cases abstained. Reference token F1 averaged 0.493. Mean total time was 8 ms on these five cases. These specific requests used direct source lines or abstained without model inference. This result does not predict general chat latency.

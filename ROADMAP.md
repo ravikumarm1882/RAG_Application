@@ -2,6 +2,14 @@
 
 ## Resume here
 
+**Current.** v1.19.2 on `feature/v1.19.2-advanced-retrieval` from main `8ed29f7`. [Selective hybrid ranking](ADVANCED_RETRIEVAL.md), paired recall benchmarks, CI checks and user guidance implemented locally. No migration, new environment settings or reindex required.
+
+**Verification.** 225 tests passed with disposable PostgreSQL (stopped). Eight focused tests passed after tightening identifier boundaries. Browser fixtures passed at 390 and 1280 pixels. Automatic quality and release checks passed, and all five PDF guides were rebuilt and opened. The paired comparison retained full line recall on existing fixtures and found all eight synthetic exact matches. HNSW recall@10 was 0.963. Policy p95 rose from 2.07 to 2.46 ms on the warmed sample. Live signed-in use, larger production corpora and hosted CI remain unverified.
+
+**Next action.** Await release instructions. Keep docs/employee-handbook.pdf out of Git. The next planned phase is v1.19.3.
+
+### Previous release
+
 **Current - 26 December 2026.** [v1.19.1.1](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.1.1) published at `fbe8fc8` from `fix/v1.19.1.1-policy-retrieval` from main `2ec5d9d`. Conversational query cleanup, separate empty search and unverified answer messages, scoped excerpts for unverified answers and low model capacity, and test policy isolation. No migration or reindex required.
 
 **Verification.** 217 tests passed with disposable PostgreSQL (stopped). Browser fixtures passed at 390 and 1280 pixels. Both copied indexes passed the policy query in keyword and hybrid modes. A synthetic policy yielded a verified answer with explicit qwen2.5:3b. Automatic routing found insufficient memory. After adding a capacity fallback, all 217 tests passed again and the synthetic test returned a matching excerpt. Live signed-in chat remains unverified. No user configuration changed.
@@ -59,7 +67,7 @@ Private AI comes first. Keep inference local and external fallback disabled for 
 | 2 · Private AI intelligence | v1.19.0 | Published - Local model management, approved models and health monitoring |
 | | v1.19.0.1 | Implemented - Account navigation and session management |
 | | v1.19.1 | Implemented - Intelligent local model routing by task and available resources |
-| | v1.19.2 | Advanced retrieval, selective reranking and recall benchmarks |
+| | v1.19.2 | Implemented - Advanced retrieval, selective reranking and recall benchmarks |
 | | v1.19.3 | Multi-document reasoning, comparisons and contradiction detection |
 | | v1.19.4 | Answer quality, evidence verification and abstention calibration |
 | | v1.19.5 | Inference performance, concurrency and resource controls |

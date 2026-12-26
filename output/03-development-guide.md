@@ -1,5 +1,7 @@
 # Development guide
 
+After caching local evaluation models, run `python -m scripts.recall --check` to compare hybrid search rankings. See ADVANCED_RETRIEVAL.md for the benchmark design.
+
 Use Admin > Local models to enable routing after approving completion models. Review MODEL_ROUTING.md before choosing task preferences. Test on representative hardware. No new environment setting is required.
 
 ## First run on Windows

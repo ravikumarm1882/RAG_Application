@@ -49,6 +49,10 @@ jobs:
           mkdir -p .rag/ci
           python -m scripts.vector_latency --min-recall 0.90 > .rag/ci/vector-latency.txt
           cat .rag/ci/vector-latency.txt
+      - name: Compare hybrid recall with and without selective reranking
+        run: |
+          python -m scripts.recall --check > .rag/ci/hybrid-recall.json
+          cat .rag/ci/hybrid-recall.json
       - name: Run local benchmarks
         run: |
           rag-training evaluate --offline-docs docs --answers --mode hybrid --k 2 --results-dir .rag/ci > /dev/null

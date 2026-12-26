@@ -1,5 +1,7 @@
 # Personalize Private AI
 
+In Private AI, set **Search method** to **Hybrid** for [selective ranking](ADVANCED_RETRIEVAL.md) in both passage searches and answers. Automatic uses Hybrid for answers and Keyword for ordinary passage searches.
+
 Sign in to DocGems and open **My profile → Private AI preferences**. Expand **User guide** there for a quick walkthrough. These settings are available for signed-in Supabase accounts on Private AI deployments. They follow your account across workspaces. No provider key, download or reindex is required.
 
 ## Try it in two minutes

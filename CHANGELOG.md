@@ -2,6 +2,12 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.19.2 — Advanced retrieval and selective reranking
+
+- Private AI hybrid search now checks for stronger matches to quoted phrases, identifiers and related terms. Quick keeps its existing search path.
+- The quality workflow compares evidence recall with the previous ranking on public fixtures and saves a paired report.
+- No reindex, new API key, environment setting or database migration is required.
+
 ## v1.19.1.1 — Policy search and answer reliability
 
 - Policy search now ignores common introductory phrases and document references when checking whether a passage answers the question.

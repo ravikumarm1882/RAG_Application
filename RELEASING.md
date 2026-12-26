@@ -1,5 +1,7 @@
 # Releasing DocGems
 
+For v1.19.2 run `python -m scripts.recall --check` after caching evaluation models. Review the [paired benchmark](ADVANCED_RETRIEVAL.md), HNSW check and `python scripts/check_auto.py`. No migration, reindex or settings change is required.
+
 For v1.19.1.1 test "Ge me Policy details from the document" against a policy fixture. Check keyword and hybrid retrieval, a named group absent from the policy, empty results and unverified excerpts in chat. No migration, reindex or settings changes are needed.
 
 For v1.19.1 follow the [routing checklist](MODEL_ROUTING.md). Test existing policies with routing off, approved task preferences, changed digests, one-question selection and a failed generation. Run browser checks and the PostgreSQL suite. No additional migration or environment change is needed.

@@ -11,6 +11,7 @@ from .formats import IMAGES, office_text, check_office
 from .local_ai import LocalEmbedder, privacy_mode
 from .chunking import CHUNK_SIZE, chunk_document
 from .corrective import correct
+from .adaptive import candidate_depth, prioritize
 from .grounding import (conflicting_amounts, fit_context, grounded_claim, intact_quote,
                         quantities_supported, relevant, search_topic, terms)
 from .graph import PassageGraph, run_agent, named_seed, visible_text
@@ -169,6 +170,7 @@ class RAGPipeline:
             raise ValueError("Unknown retrieval strategy.")
         if strategy in ("agent", "auto") and corrective:
             raise ValueError("Use agent, auto or corrective retrieval separately.")
+        self.adaptive = strategy == "auto" and self.privacy == "private"
         self.strategy = strategy
         self.planner = planner
         self._graph_cache = None
@@ -348,14 +350,16 @@ class RAGPipeline:
                 return self._embed(question, query=True)
             return self._embed(f"task: question answering | query: {question}")
 
-        depth = self.top_k
+        adaptive = self.adaptive and mode == "hybrid" and self.answer_mode != "quick"
+        depth = candidate_depth(self.top_k) if adaptive else self.top_k
         if self.reranker is not None or self.mmr_lambda is not None:
             depth = max(depth, self.candidate_k)
         with stage("search"):
             candidates = self.store.search(embed_query, depth, question=question, mode=mode,
                                            include_vectors=self.mmr_lambda is not None, files=files)
         with stage("ranking"):
-            ranked = select_passages(question, candidates, self.top_k, self.reranker,
+            pool = prioritize(question, candidates, self.top_k) if adaptive else candidates
+            ranked = select_passages(question, pool, self.top_k, self.reranker,
                                      self.mmr_lambda, strict=self.strict_rerank)
         event("retrieval", mode=mode, candidates=len(candidates), selected=len(ranked))
         return [
