@@ -2,17 +2,17 @@
 
 ## Resume here
 
-**Current.** v1.19.12 implemented locally on `feature/v1.19.12-cloud-monitoring-backups`. [Operations](OPERATIONS.md) covers hosted super admin health, performance, alert thresholds and history, SMTP, coordinated encrypted archives, optional OCI upload, scheduling and isolated recovery. [Windows Docker lab](DOCKER_LAB.md) uses disposable loopback-only PostgreSQL and Qdrant. Keep docs/employee-handbook.pdf out of Git.
+**Current.** Published [v1.19.12](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.12) at `0959da8` via [PR #2](https://github.com/ravikumarm1882/RAG_Application/pull/2). On main. Release branch `feature/v1.19.12-cloud-monitoring-backups`. [Operations](OPERATIONS.md) covers hosted super admin health, performance, alert thresholds and history, SMTP, coordinated encrypted archives, optional OCI upload, scheduling and isolated recovery. [Windows Docker lab](DOCKER_LAB.md) uses disposable loopback-only PostgreSQL and Qdrant. Keep docs/employee-handbook.pdf out of Git.
 
-**Local verification.** All five Docker lab checks passed including 60 account tests and six operations tests. The lab restored PostgreSQL, files and a Qdrant snapshot and checked two workspace searches, member access, outsider denial and session exclusion. Desktop and mobile admin UI passed at 1280 and 390 pixels. 22 focused Windows checks passed after a Windows disk sampling fix. New CI recovery job has not run on GitHub. No migration required.
+**Local verification.** All five Docker lab checks passed including 60 account tests and six operations tests. The lab restored PostgreSQL, files and a Qdrant snapshot and checked two workspace searches, member access, outsider denial and session exclusion. Desktop and mobile admin UI passed at 1280 and 390 pixels. 22 focused Windows checks passed after a Windows disk sampling fix. On main, [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51991697737), [container compatibility and recovery](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51991697794) and [publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51991697856) passed. No migration required.
 
-**Remaining.** Verify SMTP delivery, cron operation and restart behavior, remote Qdrant snapshot permissions, Object Storage upload and download, and hosted restore with matching key rings on isolated infrastructure. No live settings changed. Release verification in progress.
+**Remaining.** Verify SMTP delivery, cron operation and restart behavior, remote Qdrant snapshot permissions, Object Storage upload and download, and hosted restore with matching key rings on isolated infrastructure. No live settings changed.
 
 **Previous.** Published [v1.19.11](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.11) at `d8461eb` via [PR #1](https://github.com/ravikumarm1882/RAG_Application/pull/1).
 
 **Verification.** 25 focused Python tests and 21 offline PowerShell checks passed. On main, [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51984878286), [AMD64 and ARM64 containers](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51984878345) and [publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51984878389) passed.
 
-**Live staging validation remains pending.** OCI CLI authentication, public subnet discovery and live preflight passed. Ingress and routes were reviewed. Hyderabad AD-1 rejected automated A1 attempts 1 and 2, latest observed at 18:11 UTC on 2026-12-26 due to capacity. Check the [retry log](tools/oracle-retry/README.md) and OCI console before starting another run. After allocation, follow the [staging runbook](ORACLE_STAGING.md) for public IP, SSH, DNS, mounted storage, HTTPS, Supabase sign-in, local inference, shared access and restart checks.
+**Live staging validation remains pending.** OCI CLI authentication, public subnet discovery and live preflight passed. Ingress and routes were reviewed. Hyderabad AD-1 rejected automated A1 attempts 1 through 3, latest observed at 18:42 UTC on 2026-12-26 due to capacity. Check the [retry log](tools/oracle-retry/README.md) and OCI console before starting another run. After allocation, follow the [staging runbook](ORACLE_STAGING.md) for public IP, SSH, DNS, mounted storage, HTTPS, Supabase sign-in, local inference, shared access and restart checks.
 
 **Previous.** Published [v1.19.10.1](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.10.1) at `fcdb2fd` from `fix/v1.19.10.1-readiness`. Released on main before the Oracle staging phase.
 
@@ -135,7 +135,7 @@ Private AI comes first. Keep inference local and external fallback disabled for 
 | | v1.19.10 | Released - Qdrant Cloud integration |
 | | v1.19.10.1 | Released - Profile-aware readiness and legacy migration |
 | | v1.19.11 | Released - Oracle Cloud deployment tooling and automated provisioning (live staging pending) |
-| | v1.19.12 | Implemented locally - Cloud monitoring, backup and recovery |
+| | v1.19.12 | Released - Cloud monitoring, backup and recovery |
 | 3 · Document productivity | v1.20.0 | Advanced document summarization |
 | | v1.20.1 | Structured information and timeline extraction |
 | | v1.20.2 | Classification, automatic tagging and duplicate detection |
