@@ -2,11 +2,11 @@
 
 ## Resume here
 
-**Current - 26 December 2026.** [v1.19.1.1](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.1.1) prepared on `fix/v1.19.1.1-policy-retrieval` from main `2ec5d9d`. Conversational query cleanup, separate empty search and unverified answer messages, scoped excerpts for unverified answers and low model capacity, and test policy isolation. No migration or reindex required.
+**Current - 26 December 2026.** [v1.19.1.1](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.1.1) published at `fbe8fc8` from `fix/v1.19.1.1-policy-retrieval` from main `2ec5d9d`. Conversational query cleanup, separate empty search and unverified answer messages, scoped excerpts for unverified answers and low model capacity, and test policy isolation. No migration or reindex required.
 
 **Verification.** 217 tests passed with disposable PostgreSQL (stopped). Browser fixtures passed at 390 and 1280 pixels. Both copied indexes passed the policy query in keyword and hybrid modes. A synthetic policy yielded a verified answer with explicit qwen2.5:3b. Automatic routing found insufficient memory. After adding a capacity fallback, all 217 tests passed again and the synthetic test returned a matching excerpt. Live signed-in chat remains unverified. No user configuration changed.
 
-**Next action.** Verify GitHub publication and quality checks. Keep docs/employee-handbook.pdf out of Git.
+**Next action.** [Publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51916429155) and [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51916429128) passed. Stay on main until the next branch is requested. The next planned phase is v1.19.2. Keep docs/employee-handbook.pdf out of Git.
 
 ### Previous release
 
