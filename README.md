@@ -1,5 +1,9 @@
 # DocGems
 
+## Private AI inference controls (v1.19.5)
+
+If DocGems is busy, wait a moment and retry. Operators can [configure local inference](INFERENCE.md) to balance response time and memory usage.
+
 ## Answer verification (v1.19.4)
 
 Private AI explains why an answer was withheld or some claims were omitted. Open citations to check reworded claims and conditions. See [how verification works](ANSWER_VERIFICATION.md).

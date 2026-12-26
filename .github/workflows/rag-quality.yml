@@ -61,6 +61,8 @@ jobs:
         run: |
           python -m scripts.check_verification > .rag/ci/verification.json
           cat .rag/ci/verification.json
+      - name: Exercise local inference capacity
+        run: python -m scripts.inference_load > .rag/ci/inference-load.json
       - name: Run local benchmarks
         run: |
           rag-training evaluate --offline-docs docs --answers --mode hybrid --k 2 --results-dir .rag/ci > /dev/null

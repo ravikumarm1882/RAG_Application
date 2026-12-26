@@ -2,6 +2,12 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.19.5 — Private AI inference controls
+
+- Text and vision share one generation slot per process by default. Busy requests wait up to two seconds before receiving a retry hint.
+- Operators can tune parallelism, wait time, generated tokens and model retention. Request metrics separate waiting from inference.
+- No required environment change, migration or reindex. Review [inference controls](https://github.com/ravikumarm1882/RAG_Application/blob/v1.19.5/INFERENCE.md) before increasing concurrency.
+
 ## v1.19.4 — Answer quality and evidence verification
 
 - Private AI checks dates, opposing policy terms, qualifying conditions and competing values in cited passages.

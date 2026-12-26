@@ -6,10 +6,10 @@ from functools import lru_cache
 from hashlib import sha256
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
-from threading import Lock
+from threading import BoundedSemaphore, Lock
 from urllib.request import urlopen
 
-from .runtime import active_privacy, check_time, event, remaining
+from .runtime import active_privacy, check_time, event, remaining, stage
 
 ROOT = Path(".rag/models")
 BGE = "bge-small-en-v1.5"
@@ -117,7 +117,52 @@ class LocalEmbedder:
         return np.mean(vectors, axis=0).tolist()
 
 
+class InferenceBusy(RuntimeError):
+    """Local inference capacity exhausted."""
+
+
+def _limit(key, default, minimum, maximum):
+    raw = os.getenv(key, str(default))
+    if not raw.isdecimal() or len(raw) > 6 or not minimum <= int(raw) <= maximum:
+        raise ValueError(f"{key} must be an integer from {minimum} to {maximum}.")
+    return int(raw)
+
+
+# Serialize first use so concurrent cold starts share exactly one pool.
+_POOL_LOCK = Lock()
+
+
+@lru_cache(maxsize=1)
+def _pool():
+    return BoundedSemaphore(_limit("DOCGEMS_INFERENCE_SLOTS", 1, 1, 32))
+
+
 def ollama_json(prompt, content, schema, *, image=None):
+    with _POOL_LOCK:
+        pool = _pool()
+    wait = _limit("DOCGEMS_INFERENCE_WAIT_MS", 2000, 0, 60000) / 1000
+    acquired = False
+    try:
+        with stage("inference_wait"):
+            deadline = time.monotonic() + wait
+            while True:
+                check_time()
+                left = max(0, deadline - time.monotonic())
+                acquired = pool.acquire(timeout=max(0, min(left, remaining(), 0.05)))
+                if acquired:
+                    break
+                check_time()
+                if time.monotonic() >= deadline:
+                    event("inference_busy")
+                    raise InferenceBusy("Local AI is busy. Retry shortly or use matching passages.")
+        with stage("inference"):
+            return _infer(prompt, content, schema, image)
+    finally:
+        if acquired:
+            pool.release()
+
+
+def _infer(prompt, content, schema, image):
     # No proxy environment, redirects or remote hosts for private inference.
     from .model_management import inference_model, port
     endpoint = port()
@@ -148,8 +193,10 @@ def _chat(endpoint, model, prompt, content, schema, image):
     fast_vision = image is not None and model.lower().split(":")[0] == "qwen3-vl"
     stream = image is None
     body = json.dumps({"model": model, "stream": stream, "format": schema,
+                       "keep_alive": f"{_limit('DOCGEMS_KEEP_ALIVE_MINUTES', 5, 0, 60)}m",
                        **({"think": False} if fast_vision else {}),
-                       "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 2048},
+                       "options": {"temperature": 0, "num_ctx": 8192, "num_predict": _limit(
+                           "DOCGEMS_OUTPUT_TOKENS", 2048, 128, 2048)},
                        "messages": [{"role": "system", "content": prompt},
                                     message]})
     check_time()

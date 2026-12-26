@@ -75,8 +75,14 @@ class RoutingTests(unittest.TestCase):
         self.chat.assert_called_once()
 
     def test_stop(self):
-        self.chat.side_effect = RuntimeError()
-        with patch.object(local_ai, "check_time", side_effect=[None, None, TimeoutError()]):
+        from rag_training.runtime import cancellation_scope
+
+        def cancel(*args):
+            stop.set()
+            raise RuntimeError()
+
+        self.chat.side_effect = cancel
+        with cancellation_scope() as stop:
             with self.assertRaises(TimeoutError):
                 self.run_task()
         self.chat.assert_called_once()

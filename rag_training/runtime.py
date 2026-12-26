@@ -118,9 +118,11 @@ def event(name, **fields):
             review["omitted"] = fields["generated"] - fields["accepted"]
     stats = _meter.get()
     if stats is not None:
-        if name in ("search", "ranking", "generation", "ttft", "embedding", "dense", "lexical"):
+        if name in ("search", "ranking", "generation", "ttft", "inference_wait", "inference", "embedding", "dense", "lexical"):
             key = name + "_ms"
             stats[key] = stats.get(key, 0) + fields["elapsed_ms"]
+        if name == "inference_busy":
+            stats[name] = stats.get(name, 0) + 1
         if name == "adaptive_rank":
             for field in ("examined", "shortlisted"):
                 key = "adaptive_" + field

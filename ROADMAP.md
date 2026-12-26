@@ -2,7 +2,9 @@
 
 ## Resume here
 
-**Current.** [v1.19.4](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.4) published at `5611065` from `feature/v1.19.4-answer-verification`. Implemented claim verification, request-local explanations, mixed-answer notices and a labeled CI benchmark. All 22 fixture decisions and existing offline quality checks passed. All 245 tests passed with disposable PostgreSQL (stopped). Desktop and mobile fixtures passed at 1280 and 390 pixels. Local qwen2.5:3b answered from a single policy and withheld an answer for two opposing policies. Release metadata passed and five PDF guides opened. See [verification guide](ANSWER_VERIFICATION.md). Live signed-in use and broader multilingual accuracy remain unverified. [Publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51924686195) and [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51924686067) passed. Stay on main until requested. Next phase is v1.19.5. Keep docs/employee-handbook.pdf out of Git.
+**Current.** v1.19.5 on feature/v1.19.5-inference-controls. Implemented [inference controls](INFERENCE.md), API retry hints and CI load simulation. PostgreSQL run passed except a cancellation mock fixed and retested in all nine routing tests. API, inference, browser (390 and 1280), automatic quality, metadata and PDF builds passed. Disposable PostgreSQL stopped. Hardware throughput and live signed-in use unverified. Publish and verify both workflows. Next phase is v1.20.0, advanced document summarization. Keep docs/employee-handbook.pdf out of Git.
+
+**Previous.** [v1.19.4](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.4) published at `5611065` from `feature/v1.19.4-answer-verification`. Implemented claim verification, request-local explanations, mixed-answer notices and a labeled CI benchmark. All 22 fixture decisions and existing offline quality checks passed. All 245 tests passed with disposable PostgreSQL (stopped). Desktop and mobile fixtures passed at 1280 and 390 pixels. Local qwen2.5:3b answered from a single policy and withheld an answer for two opposing policies. Release metadata passed and five PDF guides opened. See [verification guide](ANSWER_VERIFICATION.md). Live signed-in use and broader multilingual accuracy remain unverified. [Publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51924686195) and [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51924686067) passed. Stay on main until requested. Next phase is v1.19.5. Keep docs/employee-handbook.pdf out of Git.
 
 ### Previous release
 
@@ -14,7 +16,7 @@
 
 ### Previous release
 
-**Current.** [v1.19.2](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.2) published at `d0eceb2` from `feature/v1.19.2-advanced-retrieval` from main `8ed29f7`. [Selective hybrid ranking](ADVANCED_RETRIEVAL.md), paired recall benchmarks, CI checks and user guidance are included. No migration, new environment settings or reindex required.
+**Previous.** [v1.19.2](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.2) published at `d0eceb2` from `feature/v1.19.2-advanced-retrieval` from main `8ed29f7`. [Selective hybrid ranking](ADVANCED_RETRIEVAL.md), paired recall benchmarks, CI checks and user guidance are included. No migration, new environment settings or reindex required.
 
 **Verification.** 225 tests passed with disposable PostgreSQL (stopped). Eight focused tests passed after tightening identifier boundaries. Browser fixtures passed at 390 and 1280 pixels. Automatic quality and release checks passed, and all five PDF guides were rebuilt and opened. The paired comparison retained full line recall on existing fixtures and found all eight synthetic exact matches. HNSW recall@10 was 0.963. Policy p95 rose from 2.07 to 2.46 ms on the warmed sample. Live signed-in use and larger production corpora remain unverified.
 
@@ -82,7 +84,7 @@ Private AI comes first. Keep inference local and external fallback disabled for 
 | | v1.19.2 | Implemented - Advanced retrieval, selective reranking and recall benchmarks |
 | | v1.19.3 | Implemented - Multi-document reasoning, comparisons and contradiction detection |
 | | v1.19.4 | Implemented - Answer quality, evidence verification and abstention calibration |
-| | v1.19.5 | Inference performance, concurrency and resource controls |
+| | v1.19.5 | Implemented - Inference performance, concurrency and resource controls |
 | 3 · Document productivity | v1.20.0 | Advanced document summarization |
 | | v1.20.1 | Structured information and timeline extraction |
 | | v1.20.2 | Classification, automatic tagging and duplicate detection |

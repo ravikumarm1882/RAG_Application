@@ -145,6 +145,14 @@ class ApiTests(unittest.TestCase):
             with ThreadPoolExecutor(max_workers=12) as workers:
                 list(workers.map(request, range(100)))
 
+    def test_inference_busy(self):
+        from rag_training.local_ai import InferenceBusy
+        self.rag.ask = Mock(side_effect=InferenceBusy("sensitive"))
+        result = self.client.post("/v1/ask", headers=headers(), json=BODY)
+        self.assertEqual(result.status_code, 503)
+        self.assertEqual(result.headers["Retry-After"], "1")
+        self.assertNotIn("sensitive", result.text)
+
     def test_redacted_failures(self):
         for exc, code in [(TimeoutError, 504), (RuntimeError, 503)]:
             self.rag.ask = Mock(side_effect=exc("sensitive"))

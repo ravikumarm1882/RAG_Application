@@ -2009,6 +2009,10 @@ async function sendQuestion(retry){
       accountMenu.end();return;
     }
     if(!response.ok){
+      if(response.status===503&&response.headers.get('Retry-After')){
+        summary.textContent='DocGems is busy. Wait a moment and try again.';
+        return;
+      }
       if(accountId&&response.status===429){
         summary.textContent=(await response.json()).detail;
         return;

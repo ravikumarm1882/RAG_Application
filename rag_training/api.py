@@ -33,7 +33,7 @@ from .grounding import confidence
 from .pipeline import RAGPipeline
 from .pages import page_with_appearance
 from .runtime import answer_review, cancellation_scope
-from .local_ai import privacy_mode
+from .local_ai import InferenceBusy, privacy_mode
 from .admin import register_admin
 from .privacy import Privacy
 from .usage import Usage, plans
@@ -348,6 +348,8 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
                 return await run_in_threadpool(fn, *args, **kwargs)
             except TimeoutError:
                 raise HTTPException(504, "Query timed out.") from None
+            except InferenceBusy:
+                raise busy from None
             except (RuntimeError, ValueError, OSError):
                 raise HTTPException(503, "Index or provider unavailable.") from None
             finally:
