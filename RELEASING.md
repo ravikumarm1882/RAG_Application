@@ -1,5 +1,7 @@
 # Releasing DocGems
 
+**v1.20.0–5** Run [productivity verification](DOCUMENT_PRODUCTIVITY.md), including the hosted workspace export test and desktop/mobile downloads. Refresh the API extra for PDF generation. No new service or migration is needed.
+
 **v1.19.13** Run migration 017, notification isolation, mocked delivery and desktop/mobile inbox tests in the lab. Record live delivery status separately. See [notification rollout](NOTIFICATIONS.md).
 
 **v1.19.12.1–5** Verify migration 016 in the disposable lab, run the storage suite and encrypted restore, and record the [staging checklist](DOCUMENT_OPERATIONS.md). Keep live validation status explicit.

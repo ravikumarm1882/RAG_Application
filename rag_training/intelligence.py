@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from .comparison import compare
+from .productivity import TOOLS, analyze_text, insights
 from .formats import IMAGES, cells, tables
 from .grounding import intact_quote, quantities_supported
 from .local_ai import ollama_json
@@ -21,7 +22,8 @@ from .runtime import check_time, operation
 class Analysis(BaseModel):
     model_config = ConfigDict(extra="forbid")
     files: list[str] = Field(min_length=1, max_length=6)
-    task: Literal["matrix", "conflicts", "changes", "summary", "compare", "facts", "tables", "faq", "quiz", "cards", "translate", "visual"]
+    export_format: Literal["", "docx", "xlsx", "pdf"] = ""
+    task: Literal["brief", "detailed", "timeline", "records", "classify", "report", "insights", "matrix", "conflicts", "changes", "summary", "compare", "facts", "tables", "faq", "quiz", "cards", "translate", "visual"]
     language: str = Field(default="Source language", min_length=1, max_length=48,
                           pattern=r"^[\p{L}\p{M} ()-]+$")
     page: int = Field(default=1, ge=1)
@@ -109,6 +111,8 @@ def extract_tables(paths):
 
 
 def validate_request(query, paths):
+    if query.export_format and query.task not in TOOLS | {"tables"}:
+        raise HTTPException(422, "Select a local report or table tool for this export.")
     if query.task == "changes":
         if len(paths) != 1 or not query.version:
             raise HTTPException(422, "Choose one document and one previous version.")
@@ -155,8 +159,9 @@ def visual(query, paths):
 
 @operation
 def analyze(pipeline, query, paths, previous=None):
-    if query.task == "tables":
-        return extract_tables(paths)
+    if query.task in ("tables", "insights"):
+        result = extract_tables(paths)
+        return result if query.task == "tables" else insights(result)
     if query.task == "visual":
         return visual(query, paths)
     groups = {name: [] for name in paths}
@@ -172,6 +177,8 @@ def analyze(pipeline, query, paths, previous=None):
         if any(p.get("source_hash") != digest for p in parts):
             raise HTTPException(409, "Document changed. Reindex before analysis.")
         parts.sort(key=lambda p: (p["start"], p.get("child_index", 0)))
+    if query.task in TOOLS:
+        return analyze_text(groups, query)
     if query.task in ("matrix", "conflicts"):
         return compare(groups, conflicts=query.task == "conflicts", topic=query.topic.strip())
     if query.task == "changes":

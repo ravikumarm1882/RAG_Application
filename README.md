@@ -1,5 +1,7 @@
 # DocGems
 
+**v1.20.0–5** [Document productivity](DOCUMENT_PRODUCTIVITY.md) adds focused summaries, timelines, structured fields, automatic labels, overlap detection, numeric charts, PDF and Office exports and cited reports. Refresh the API extra for ReportLab or rebuild the container.
+
 **v1.19.13** [Business email and notifications](NOTIFICATIONS.md) adds the personal inbox, notification preferences and optional Resend delivery. Apply migration 017 after 016.
 
 **v1.19.12.1–5** [Document storage and indexing](DOCUMENT_OPERATIONS.md) covers OCI replicas, migration 016, queue configuration, upload recovery and offline lifecycle policies. These features are opt-in.
@@ -265,7 +267,7 @@ Keep this service on loopback for local use. Embedded Qdrant and process-local l
 
 ## Document intelligence
 
-Open the active workspace’s document library. **Quick summary** selects up to two representative sentences locally from the beginning of each indexed file. Choose **Analyze** beside one file or check up to six files and expand **Document intelligence**. Pick a tool and output language, then select **Run tool**.
+Open the active workspace’s document library. **Quick summary** selects up to two representative sentences locally from the beginning of each indexed file. Choose **Analyze** beside one file or check up to six files and expand **Document intelligence**. Pick a tool and an output language where available, then select **Run tool**. The [local productivity tools](DOCUMENT_PRODUCTIVITY.md) operate on the server without a model call, retain source wording and support file downloads.
 
 | Tool | What to expect |
 | --- | --- |

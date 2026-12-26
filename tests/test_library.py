@@ -311,6 +311,67 @@ class LibraryTests(unittest.TestCase):
         claim = self.client.post("/v1/ask", json=query).json()["claims"][0]
         self.assertEqual(claim["citations"][0]["page"], 2)
 
+    def test_productivity_and_exports(self):
+        from io import BytesIO
+        from docx import Document
+        from openpyxl import load_workbook
+        from pypdf import PdfReader
+        files = {"policy.txt": b"Policy: Travel coverage\nPremium: 250 USD\nDue 2027-03-05.\nSubmit by 12 January 2027.\nExclusions: Flood",
+                 "private.txt": b"Hidden: other workspace fixture"}
+        self.assertEqual(self.upload(files)[0], 200)
+        name = "policy.txt"
+        doc = next(d for d in self.listing()["documents"] if d["name"] == name)
+        self.assertEqual(doc["labels"]["category"], "Policy")
+        self.assertTrue(doc["automatic"])
+        for task in ("brief","detailed","report","timeline","records","classify"):
+            response = self.analyze(task, name)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertNotIn("Hidden", response.text)
+            items = response.json()["items"]
+            self.assertTrue(items, task)
+            for item in items:
+                self.assertTrue(item["citations"])
+                for ref in item["citations"]:
+                    self.assertEqual(ref["file"],name)
+                    self.assertIn(ref["quote"],files[name].decode())
+        self.assertEqual([i["date"] for i in self.analyze("timeline",name).json()["items"]],
+                         ["2027-01-12","2027-03-05"])
+        self.assertEqual(self.analyze("brief",name,topic="absent").json()["items"],[])
+        self.assertEqual(self.analyze("report","../other.txt",export_format="pdf").status_code,422)
+        for fmt in ("pdf","docx","xlsx"):
+            result = self.analyze("report",name,export_format=fmt)
+            self.assertEqual(result.status_code,200)
+            self.assertIn("no-store",result.headers["cache-control"])
+            stream = BytesIO(result.content)
+            if fmt=="pdf":
+                text = " ".join(page.extract_text() for page in PdfReader(stream).pages)
+            elif fmt=="docx":
+                text = " ".join(p.text for p in Document(stream).paragraphs)
+            else:
+                text = str(list(load_workbook(stream).active.values))
+            self.assertIn("policy.txt",text)
+            self.assertIn("250 USD",text)
+            self.assertNotIn("Hidden",text)
+        (self.root / name).write_text("Changed")
+        self.assertEqual(self.analyze("report",name,export_format="docx").status_code,409)
+
+    def test_numeric_series_and_duplicates(self):
+        from io import BytesIO
+        from openpyxl import load_workbook
+        a = "Project schedule includes a deadline for every team and each milestone has an owner."
+        self.assertEqual(self.upload({"a.txt":a.encode(),"b.txt":(a+" Today.").encode(),
+                         "chart.csv":b"Name,Sales\nA,10\nB,15\nC,unknown\nD,20",
+                         "unsafe.txt":b"Field: =1+1"})[0],200)
+        hits = self.analyze("classify","a.txt","b.txt").json()["items"]
+        self.assertTrue(any(i.get("similarity",0)>.65 for i in hits))
+        stats = self.analyze("insights","chart.csv").json()["series"][0]
+        self.assertEqual((stats["mean"],stats["change"],stats["skipped"]),("15","10",1))
+        self.assertEqual((stats["median"],stats["percent_change"],stats["largest_step"]),("15","100","5"))
+        raw = self.analyze("records","unsafe.txt",export_format="xlsx")
+        sheet = load_workbook(BytesIO(raw.content)).active
+        self.assertEqual(sheet["B4"].value,"=1+1")
+        self.assertEqual(sheet["B4"].data_type,"s")
+
     def analyze(self, task, *names, **options):
         return self.client.post("/v1/documents/analyze", json=dict(task=task, files=names, **options))
 

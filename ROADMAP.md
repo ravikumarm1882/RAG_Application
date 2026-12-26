@@ -2,7 +2,13 @@
 
 ## Resume here
 
-**Current.** Published [v1.19.13](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.13) business email and notifications. Tagged commit `82a4166` merged to main at `8b8a8b5` via [PR #4](https://github.com/ravikumarm1882/RAG_Application/pull/4). [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52002793207), [AMD64 and ARM64 containers](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52002793222) and [publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52002793296) passed. Live delivery validation pending. [User and operator guide](NOTIFICATIONS.md). Covers Resend, invitations, welcome and security messages, document results, personal inbox, preferences and privacy export.
+**Current.** Phase 3, v1.20.0 through v1.20.5, implemented locally on `feature/v1.20.0-advanced-summarization` fast-forwarded to 5db970c. One combined v1.20.5 package covers extractive summaries, dated events and fields, automatic tags, duplicate review, numeric charts, PDF and Office exports, and cited reports. [User and deployment guide](DOCUMENT_PRODUCTIVITY.md). Publication authorized.
+
+**Verified.** Python discovery ran 310 tests with 48 skips. All 76 Docker lab integration tests passed using mounted source, including isolated exports of same-name files. Desktop and mobile Chromium downloads, chart rendering, answer controls and workspace route checks passed. Release metadata and whitespace checks passed.
+
+**Resume here.** Refresh the API extra for ReportLab on other installations. No new accounts, SQL changes or environment variables. Rules are English-oriented and approximate. Use browser print for multilingual PDFs. Hosted deployment and live cloud validation are pending. Preserve unrelated untracked files.
+
+**Previous.** Published [v1.19.13](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.13) business email and notifications. Tagged commit `82a4166` merged to main at `8b8a8b5` via [PR #4](https://github.com/ravikumarm1882/RAG_Application/pull/4). [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52002793207), [AMD64 and ARM64 containers](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52002793222) and [publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52002793296) passed. Live delivery validation pending. [User and operator guide](NOTIFICATIONS.md). Covers Resend, invitations, welcome and security messages, document results, personal inbox, preferences and privacy export.
 
 **Verified.** Python discovery ran 308 tests with 48 skips. All 76 Docker lab integration tests passed, including repeatable migration 017, tenant isolation and mocked Resend retries. Browser checks passed at 1280 and 390 pixels. Compose secret overlay, deployment shell syntax, release metadata and whitespace checks passed.
 
@@ -50,7 +56,7 @@
 - **v1.19.11** Deploy a staging instance on Oracle Cloud. Verify persistent storage, HTTPS, Supabase sign-in, local inference, shared library permissions and restart recovery.
 - **v1.19.12** Add cloud monitoring, alerts and coordinated backups. Rehearse an isolated restore and verify tenant access and retrieval after recovery.
 
-**Deferred.** Retain `feature/v1.20.0-advanced-summarization` at d0a21e7. Resume Phase 3 after the cloud milestones. Bring the branch up to date with main before starting work and review Quick summary and generated summary coverage in README.md and rag_training/intelligence.py.
+**Phase 3 baseline.** Existing Quick summary and generated summary tools remain available.
 
 **Released.** [v1.19.9](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.9) at `953eb75` cloud infrastructure readiness on `feature/v1.19.9-cloud-readiness` from main after the v1.19.8 release. Implemented [single-host deployment templates and preflight](CLOUD_READINESS.md) and shared library encryption migration. Disposable PostgreSQL suite passed (266 tests, server stopped). All four focused cloud tests passed after adding proxy coverage and strengthening the encryption test. Wheel, release metadata and PDF checks passed. Local preflight flags localhost as expected. Linux service, Caddy, live Supabase checks and restore drill remain unverified. No cloud resources provisioned. [Publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51949713304) and [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51949713111) passed. Keep docs/employee-handbook.pdf out of Git.
 

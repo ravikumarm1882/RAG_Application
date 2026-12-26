@@ -1482,7 +1482,10 @@ class DatabaseTests(unittest.TestCase):
             user = self.login(self.member)
             user.headers.update(POST)
             root = Path(tmp) / str(self.member)
-            key = user.post("/v1/workspaces", json={"name": "Projects"}).json()["id"]
+            # Creating the workspace also initializes the default pipeline. Match both test indexes.
+            with patch("rag_training.api.RAGPipeline", side_effect=lambda path, **kw:
+                       RAGPipeline(path, embedding_model="test", **kw)):
+                key = user.post("/v1/workspaces", json={"name": "Projects"}).json()["id"]
             for folder, value in [(root, "General"), (root / "workspaces" / key, "Project")]:
                 docs = folder / "documents"
                 docs.mkdir(parents=True)
@@ -1498,7 +1501,21 @@ class DatabaseTests(unittest.TestCase):
                 self.assertEqual(result.status_code, 200, result.text)
                 self.assertIn("Project", model.call_args.args[1])
                 self.assertNotIn("General", model.call_args.args[1])
+                import io
+                from docx import Document
+                export = dict(args, task="report", export_format="docx")
+                def report_text():
+                    response = user.post(endpoint, json=export)
+                    if response.status_code != 200:
+                        self.fail(response.text)
+                    return " ".join(p.text for p in Document(io.BytesIO(response.content)).paragraphs)
+                project = report_text()
+                self.assertIn("Project", project)
+                self.assertNotIn("General", project)
                 del user.headers["X-DocGems-Workspace"]
+                personal = report_text()
+                self.assertIn("General", personal)
+                self.assertNotIn("Project", personal)
                 self.assertEqual(user.post(endpoint, json=args).status_code, 429)
                 self.assertEqual(model.call_count, 1)
                 result = user.post(endpoint, json={**args, "task": "tables"})
