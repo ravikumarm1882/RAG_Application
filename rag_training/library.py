@@ -21,6 +21,7 @@ from .index_worker import identity, Writer, spool
 import shutil
 from .media import fingerprint, pdf_preview, image_preview
 from .formats import IMAGES
+from .productivity import TOOLS, labels as automatic_labels
 from .intelligence import Analysis, analyze, overview, validate_request
 from .pipeline import FORMATS, documents, read_document
 
@@ -67,13 +68,28 @@ def inventory(root, pipeline, search="", compact=False, page_size=None, offset=0
         summaries = cached[2] if cached and cached[0] == generation else {}
         # Never share metadata between pipeline stores. Read labels and source state fresh.
         store._library_metadata = (generation, counts, summaries, chunks) if generation and chunks else None
+    auto = getattr(store, "_auto_labels", (None, {}))
+    if points is not None and (not generation or auto[0] != generation):
+        excerpts = {}
+        for point in points:
+            p = point.payload
+            if len(excerpts.get(p["file"], "")) < 6000:
+                excerpts[p["file"]] = (excerpts.get(p["file"], "") + " " + p["text"])[:6000]
+        inferred = {}
+        for name, excerpt in excerpts.items():
+            kind, tags = automatic_labels(excerpt)
+            inferred[name] = dict(category=kind, tags=", ".join(tags), folder="")
+        auto = (generation, inferred)
+        store._auto_labels = auto if generation and store.cache_size else (None, {})
+    def effective(name, saved):
+        return saved or auto[1].get(name, {})
     names = sorted(set(files) | set(counts))
     extra = {}
     if page_size:
         options = {k: set() for k in ("folder", "category")}
         selected = []
         for name in names:
-            labels = catalog.labels(root, files[name]) if name in files else {}
+            labels = effective(name, catalog.labels(root, files[name])) if name in files else {}
             for k in options:
                 if labels.get(k):
                     options[k].add(labels[k])
@@ -112,6 +128,9 @@ def inventory(root, pipeline, search="", compact=False, page_size=None, offset=0
         if name in files:
             info = ({"size": logical_size(files[name])} if compact else catalog.describe(root, files[name]))
         if name in files:
+            if not compact:
+                info["automatic"] = not info["labels"] and name in auto[1]
+                info["labels"] = effective(name, info["labels"])
             info["modified"] = files[name].stat().st_mtime
         fields = [name, *info.get("labels", {}).values()]
         if not query or name in matches or any(query in field.casefold() for field in fields):
@@ -417,7 +436,15 @@ def register_library(app, local_root, access, job_access, execute, limits):
                 previous = next((v for v in versions if v.name == query.version), None)
                 if previous is None:
                     raise HTTPException(404, "Version not found.")
-            if local_root is None and query.task != "tables":
+            if query.task in TOOLS or query.task == "tables":
+                def local_analysis():
+                    result = analyze(pipeline, query, paths, previous)
+                    if query.export_format:
+                        from .productivity_export import attachment
+                        return attachment(result, query)
+                    return result
+                return await execute(local_analysis)
+            if local_root is None:
                 return await execute(pipeline.usage.run, analyze, pipeline, query, paths, previous, question=True)
             return await execute(analyze, pipeline, query, paths, previous)
         finally:

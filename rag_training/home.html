@@ -637,7 +637,13 @@ main{overflow-wrap:anywhere}
 <p class="hint" id="studioFiles">Select up to six files below, then choose a tool.</p>
 <form id="studioForm" class="flex">
 <label>Tool<select id="studioTask">
-<option value="summary">Summarize</option><option value="compare">Compare documents</option>
+<optgroup label="Local document tools">
+<option value="brief">Executive summary</option><option value="detailed">Detailed summary</option>
+<option value="records">Structured fields</option><option value="timeline">Timeline</option>
+<option value="classify">Classify, tag and find duplicates</option>
+<option value="insights">Analyze tables and chart series</option>
+<option value="report">Citation-backed report</option></optgroup>
+<option value="summary" selected>Summarize</option><option value="compare">Compare documents</option>
 <option value="facts">Extract key facts</option><option value="tables">Extract tables &amp; chart data</option>
 <option value="faq">Create FAQs</option><option value="quiz">Practice quiz</option>
 <option value="cards">Study flashcards</option><option value="translate">Translate excerpts</option>
@@ -648,11 +654,18 @@ main{overflow-wrap:anywhere}
 <option>Bengali</option><option>Gujarati</option><option>Punjabi</option><option>Urdu</option>
 <option>Spanish</option><option>French</option><option>German</option><option>Portuguese</option>
 <option>Arabic</option><option>Chinese</option><option>Japanese</option><option>Korean</option></select></label>
+<label id="studioFocusLabel" hidden>Focus phrase (optional)<input id="studioFocus" maxlength="120" placeholder="e.g. renewal"></label>
 <label id="studioPageLabel" hidden>Page<input type="number" id="studioPage" min="1" value="1"></label>
 <button class="btn" id="studioRun" disabled>Run tool</button>
 </form>
 <p class="hint" id="studioNote"></p>
 <p role="status" id="studioStatus"></p>
+<div id="studioExports" hidden><div class="flex">
+<button type="button" class="link" data-format="pdf">Download PDF</button>
+<button type="button" class="link" data-format="docx">Download Word</button>
+<button type="button" class="link" data-format="xlsx">Download Excel</button>
+<button type="button" class="link" id="studioPrint">Print / Save PDF</button>
+</div><p class="hint">Downloads use the current selected files. For multilingual text use Print / Save PDF.</p></div>
 <div id="studioOutput"></div>
 <button id="studioDownload" class="link" hidden>Download results as JSON</button>
 </details>
@@ -2266,7 +2279,7 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
       append(head,'small',!doc.present?'Missing from folder':doc.chunks?doc.chunks+' chunks':'Not indexed');
       const tags=(labels.tags||'').split(',').map(t=>t.trim()).filter(Boolean);
       const meta=[labels.folder||'Unfiled',labels.category,...tags.map(t=>'#'+t)].filter(Boolean);
-      append(row,'small',meta.join(' · '));
+      append(row,'small',(doc.automatic?'Auto · ':'')+meta.join(' · '));
       if(doc.summary){
         const overview=append(row,'p','');
         overview.className='overview';
@@ -2342,16 +2355,29 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
   }
   const task=byId('studioTask'),language=byId('studioLanguage');
   const output=byId('studioOutput'),download=byId('studioDownload'),report=byId('studioStatus');
+  const localHelp={
+    brief:'Two representative excerpts from each file. Add a focus phrase to filter the source sentences.',
+    detailed:'Read up to eight key passages per file, with actions and constraints flagged separately.',
+    records:'Extract labeled values such as Owner, Amount and Deadline. Download Excel to filter the results.',
+    timeline:'Sort explicit dates chronologically. Use year-first numeric dates or English month names. Ambiguous dates are skipped.',
+    classify:'Suggest a category and five keywords. Select multiple files to compare wording. Overlap of 65% or more is flagged for review. Edit labels on the document to override automatic tags.',
+    report:'Combine cited highlights, actions, constraints, fields and dated events. Review the quotes before sharing.',
+    insights:'The first row supplies headers. Inspect numeric columns in source order, grouped by currency and percent. Verify units and totals before use.',
+    tables:'Read CSV, Excel, Word, PowerPoint and ruled PDF tables.'
+  };
+  const focused=()=>['brief','detailed','records','timeline','report'].includes(task.value);
   let analysisVersion=0,analyzing=false;
   function configureTool(){
     analysisVersion++;
     output.replaceChildren();download.hidden=true;download.onclick=null;report.textContent='';
-    const local=task.value==='tables',visual=task.value==='visual';
+    byId('studioExports').hidden=true;
+    byId('studioFocusLabel').hidden=!focused();
+    const local=Boolean(localHelp[task.value]),visual=task.value==='visual';
     byId('studioLanguageLabel').hidden=local;
     byId('studioPageLabel').hidden=!visual;
     byId('studioPage').disabled=!visual;
     const quota=accountId?' Each run uses one question.':'';
-    byId('studioNote').textContent=local?'Read CSV, Excel, Word, PowerPoint and ruled PDF tables locally. No AI call.':
+    byId('studioNote').textContent=local?localHelp[task.value]+' Local processing · No AI call.':
       visual?(state?.vision?'Select one image or PDF page. Local Ollama interprets the image. Verify visual estimates.'+quota:
       'Visual interpretation requires a local vision model. Set OLLAMA_VISION_MODEL and restart. PowerPoint chart data is available under Extract tables.'):
       (document.body.dataset.privacy==='private'?'Ollama processes selected excerpts locally.':'Selected excerpts and answer preferences go to Groq.')+quota+
@@ -2370,7 +2396,59 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
   };
   language.onchange=configureTool;
   byId('studioPage').oninput=configureTool;
+  byId('studioFocus').oninput=configureTool;
+  function showSeries(s){
+    const card=append(output,'article','');
+    append(card,'strong',s.column+' '+s.unit+' · '+s.file+' · '+s.label);
+    append(card,'p',s.count+' values · '+s.skipped+' skipped · Min '+s.minimum+' · Max '+s.maximum+
+      ' · Mean '+Number(s.mean).toLocaleString(undefined,{maximumSignificantDigits:8})+' · Median '+s.median+' · Sum '+s.total+' · First to last change '+s.change+
+      (s.percent_change===null?'':' ('+Number(s.percent_change).toFixed(2)+'%)'));
+    append(card,'small','Largest step '+s.largest_step+' · rows '+s.from_row+' to '+s.to_row+' · Chart shows valid values in row order.');
+    const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+    svg.setAttribute('viewBox','0 0 600 130');svg.setAttribute('role','img');
+    svg.setAttribute('aria-label',s.column+' in source order. Values listed below.');
+    const line=document.createElementNS(ns,'polyline'),low=Number(s.minimum),high=Number(s.maximum);
+    line.setAttribute('points',s.points.map((p,i)=>(10+580*i/(s.points.length-1))+','+
+      (high===low?65:120-110*((Number(p[2])-low)/(high-low)))).join(' '));
+    line.setAttribute('stroke','currentColor');line.setAttribute('stroke-width','3');line.setAttribute('fill','none');
+    svg.append(line);card.append(svg);
+    const detail=append(card,'details','');append(detail,'summary','Show source rows');
+    const box=append(detail,'div','');box.className='sheet';box.tabIndex=0;
+    const table=append(box,'table',''),head=table.createTHead().insertRow();
+    for(const title of ['Row','Label',s.column+' '+s.unit])append(head,'th',title).scope='col';
+    const body=table.createTBody();
+    for(const p of s.points){const tr=body.insertRow();for(const v of p)tr.insertCell().textContent=v}
+  }
+  function exportsFor(query){
+    const panel=byId('studioExports'),version=analysisVersion;
+    panel.hidden=false;
+    for(const b of panel.querySelectorAll('[data-format]')){
+      b.disabled=false;
+      b.onclick=async()=>{
+        b.disabled=true;
+        try{
+          const response=await fetch('/v1/documents/analyze',{method:'POST',headers:{'Content-Type':'application/json',...accountHeaders()},
+            body:JSON.stringify({...query,export_format:b.dataset.format})});
+          if(response.status===401){accountMenu.end();return}
+          if(!response.ok)throw Error((await response.json()).detail||'Export failed.');
+          const file=await response.blob();
+          if(version!==analysisVersion)return;
+          const a=document.createElement('a');a.href=URL.createObjectURL(file);
+          a.download='DocGems-'+query.task+'.'+b.dataset.format;a.click();
+          setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+        }catch(e){if(version===analysisVersion)report.textContent=e.message}
+        finally{b.disabled=false}
+      };
+    }
+    byId('studioPrint').onclick=()=>{
+      const copy=append(document.body,'pre',task.selectedOptions[0].textContent+'\n'+report.textContent+'\n\n'+
+        Array.from(output.querySelectorAll('strong,p,summary,blockquote,tr'),el=>el.cells?Array.from(el.cells,c=>c.textContent).join(' | '):el.textContent).join('\n'));
+      copy.id='printCopy';document.body.classList.add('printChat');
+      try{window.print()}finally{copy.remove();document.body.classList.remove('printChat')}
+    };
+  }
   function showAnalysis(data,query){
+    for(const s of data.series||[])showSeries(s);
     const study=['cards','quiz','faq'].includes(query.task);
     if(data.description){
       const card=append(output,'article','');
@@ -2403,10 +2481,11 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
       for(const ref of item.citations)cite(answer,ref);
     }
     if(!output.childElementCount){
-      report.textContent=data.tables?'No supported tables found.':'No answer with sufficient cited evidence. Try a smaller selection.';
+      report.textContent=data.series?'No numeric series with at least two values found.':data.tables?'No supported tables found.':'No answer with sufficient cited evidence. Try a smaller selection.';
       return;
     }
-    report.textContent=data.partial?(data.tables?'Partial table results. The display limit was reached.':
+    if(localHelp[query.task])exportsFor(query);
+    report.textContent=data.partial&&localHelp[query.task]?'Partial results. A processing or display limit was reached.':data.partial?(data.tables?'Partial table results. The display limit was reached.':
       'Based on sampled excerpts · '+data.characters_used+' of '+data.characters_total+' indexed characters.'):'Results ready.';
     download.hidden=false;
     download.onclick=()=>{
@@ -2422,6 +2501,7 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
     configureTool();
     const version=analysisVersion;
     const query={files:Array.from(chosen),task:task.value,language:language.value,
+      topic:focused()?byId('studioFocus').value.trim():'',
       page:task.value==='visual'?byId('studioPage').valueAsNumber:1};
     analyzing=true;byId('studioRun').disabled=true;report.textContent='Analyzing selected documents…';
     try{

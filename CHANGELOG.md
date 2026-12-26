@@ -2,6 +2,16 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.20.5 — Document productivity and citation-backed reports
+
+- v1.20.0 adds focused executive and detailed summaries while retaining Quick summary and model-generated summaries.
+- v1.20.1 extracts labeled fields and creates chronological timelines from explicit dates.
+- v1.20.2 adds automatic categories, keyword tags and possible duplicate review for selected files.
+- v1.20.3 adds numeric analysis, interactive charts with source rows and trend statistics.
+- v1.20.4 adds PDF, Word and Excel attachments for local tools. Use browser printing for multilingual PDF output.
+- v1.20.5 assembles cited reports with key findings, actions, constraints, fields and dates.
+- Refresh the API dependencies or rebuild the container for ReportLab. No new accounts, database migration or environment settings are required. See [document productivity](DOCUMENT_PRODUCTIVITY.md).
+
 ## v1.19.13 — Business email and notifications
 
 - Added a personal notification center with unread counts, read controls, history and account-specific delivery preferences.
