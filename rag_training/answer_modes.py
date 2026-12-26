@@ -11,7 +11,7 @@ AnswerMode = Literal["quick", "balanced", "deep"]
 # Approximate budgets for serialized evidence including question and instructions.
 # The Ollama model still controls its own token window and completion limit.
 INPUT_BYTES = {"quick": 6000, "balanced": 12000, "deep": 18000}
-COMPARISON = re.compile(r"\b(compare|versus|vs|differences?|contrast|both|across)\b", re.I)
+COMPARISON = re.compile(r"\b(compare|comparison|comparing|versus|vs|differences?|contrast|both|across|conflicts?|contradictions?|disagree)\b", re.I)
 
 
 def coverage_scores(question, texts):

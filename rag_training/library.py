@@ -306,9 +306,15 @@ def register_library(app, local_root, access, job_access, execute, limits):
                 raise HTTPException(422, "Choose distinct documents from this workspace.")
             paths = {name: files[name] for name in query.files}
             validate_request(query, paths)
+            previous = None
+            if query.task == "changes":
+                versions = await run_in_threadpool(catalog.versions, root, paths[query.files[0]])
+                previous = next((v for v in versions if v.name == query.version), None)
+                if previous is None:
+                    raise HTTPException(404, "Version not found.")
             if local_root is None and query.task != "tables":
-                return await execute(pipeline.usage.run, analyze, pipeline, query, paths, question=True)
-            return await execute(analyze, pipeline, query, paths)
+                return await execute(pipeline.usage.run, analyze, pipeline, query, paths, previous, question=True)
+            return await execute(analyze, pipeline, query, paths, previous)
         finally:
             state.writer.release()
 

@@ -53,6 +53,10 @@ jobs:
         run: |
           python -m scripts.recall --check > .rag/ci/hybrid-recall.json
           cat .rag/ci/hybrid-recall.json
+      - name: Check document coverage, comparison citations and conflict flags
+        run: |
+          python -m scripts.compare_documents > .rag/ci/document-comparison.json
+          cat .rag/ci/document-comparison.json
       - name: Run local benchmarks
         run: |
           rag-training evaluate --offline-docs docs --answers --mode hybrid --k 2 --results-dir .rag/ci > /dev/null

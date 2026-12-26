@@ -67,6 +67,46 @@ class LibraryTests(unittest.TestCase):
     def upload(self, files):
         return self.finish(self.send_files(files))
 
+    def test_matrix_scope_and_conflicts(self):
+        docs = {"a.txt": b"Leave: 10 days\nOffice: North\nTravel: Allowed",
+                "b.txt": b"Leave: 20 days\nTravel: Not allowed",
+                "other.txt": b"Private: Secret"}
+        self.assertEqual(self.upload(docs)[0], 200)
+        names = ["a.txt", "b.txt"]
+        result = self.analyze("matrix", *names)
+        self.assertEqual(result.status_code, 200, result.text)
+        data = result.json()
+        self.assertEqual(data["columns"], names)
+        self.assertNotIn("Secret", result.text)
+        rows = {r["topic"]: r for r in data["rows"]}
+        self.assertEqual(rows["Office"]["cells"][1], [])
+        for row in rows.values():
+            for name, cell in zip(names, row["cells"]):
+                for ref in cell:
+                    self.assertEqual(ref["file"], name)
+                    self.assertEqual(docs[name].decode().splitlines()[ref["start"]-1], ref["quote"])
+        self.assertEqual(len(self.analyze("conflicts", *names).json()["rows"]), 2)
+        self.assertEqual(len(self.analyze("matrix", *names, topic="leave").json()["rows"]), 1)
+        for selection in (names[:1], names*2, ["../a.txt", "b.txt"]):
+            self.assertEqual(self.analyze("matrix", *selection).status_code, 422)
+        (self.root / "a.txt").write_text("Updated")
+        self.assertEqual(self.analyze("matrix", *names).status_code, 409)
+
+    def test_version_review_is_read_only(self):
+        for text in [b"Leave: 18 days\nTravel: Allowed", b"Leave: 21 days\nBonus: 150"]:
+            self.assertEqual(self.upload({"policy.txt": text})[0], 200)
+        before = self.listing()
+        version = before["documents"][0]["versions"][0]["id"]
+        data = self.analyze("changes", "policy.txt", version=version)
+        self.assertEqual(data.status_code, 200, data.text)
+        rows = data.json()["rows"]
+        self.assertEqual({r["topic"]: r["status"] for r in rows},
+                         {"Leave": "Modified", "Travel": "Removed", "Bonus": "Added"})
+        self.assertNotEqual(rows[0]["cells"][0][0]["source_hash"], rows[0]["cells"][1][0]["source_hash"])
+        self.assertEqual(self.listing()["revision"], before["revision"])
+        self.assertEqual(self.analyze("changes", "policy.txt", version="../bad").status_code, 404)
+        self.assertEqual(self.analyze("changes", "policy.txt").status_code, 422)
+
     def test_configurable_limits(self):
         self.assertEqual(self.listing()["limits"], {"file": 50 << 20, "batch": 200 << 20, "files": 50})
         self.configure(MAX_FILE_SIZE_MB="1", MAX_UPLOAD_SIZE_MB="1", MAX_UPLOAD_FILES="2")

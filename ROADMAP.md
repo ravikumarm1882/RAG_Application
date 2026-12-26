@@ -2,6 +2,14 @@
 
 ## Resume here
 
+**Current - 26 December 2026.** v1.19.3 on `feature/v1.19.3-multi-document-reasoning` from main `420f553`. [Comparison guide](MULTI_DOCUMENT.md). Chat uploads persist in the active workspace. Two to six selected documents support per-file retrieval and independent cited line selection. Local table and conflict checks, read-only version review, CSV export and print are implemented. No migration, reindex or new environment setting required.
+
+**Verification.** Mobile and desktop fixtures passed at 390 and 1280 pixels. Synthetic benchmark covered 6/6 documents, verified 24/24 references and detected 6/6 labeled conflicts without extra flags. Local qwen2.5:3b selected both sources for approval rules and different leave allowances. An initial free-form comparison omitted a file and was replaced by one required line selection per document. All five PDFs built and opened. Live signed-in use, real-world conflict accuracy, browser PDF output and hosted CI are unverified.
+
+**Next action.** All 236 tests passed with disposable PostgreSQL (now stopped). Automatic answer-quality and release metadata checks passed. Keep docs/employee-handbook.pdf out of Git. Await release instructions. Next planned phase is v1.19.4.
+
+### Previous release
+
 **Current.** [v1.19.2](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.2) published at `d0eceb2` from `feature/v1.19.2-advanced-retrieval` from main `8ed29f7`. [Selective hybrid ranking](ADVANCED_RETRIEVAL.md), paired recall benchmarks, CI checks and user guidance are included. No migration, new environment settings or reindex required.
 
 **Verification.** 225 tests passed with disposable PostgreSQL (stopped). Eight focused tests passed after tightening identifier boundaries. Browser fixtures passed at 390 and 1280 pixels. Automatic quality and release checks passed, and all five PDF guides were rebuilt and opened. The paired comparison retained full line recall on existing fixtures and found all eight synthetic exact matches. HNSW recall@10 was 0.963. Policy p95 rose from 2.07 to 2.46 ms on the warmed sample. Live signed-in use and larger production corpora remain unverified.
@@ -68,7 +76,7 @@ Private AI comes first. Keep inference local and external fallback disabled for 
 | | v1.19.0.1 | Implemented - Account navigation and session management |
 | | v1.19.1 | Implemented - Intelligent local model routing by task and available resources |
 | | v1.19.2 | Implemented - Advanced retrieval, selective reranking and recall benchmarks |
-| | v1.19.3 | Multi-document reasoning, comparisons and contradiction detection |
+| | v1.19.3 | Implemented - Multi-document reasoning, comparisons and contradiction detection |
 | | v1.19.4 | Answer quality, evidence verification and abstention calibration |
 | | v1.19.5 | Inference performance, concurrency and resource controls |
 | 3 · Document productivity | v1.20.0 | Advanced document summarization |

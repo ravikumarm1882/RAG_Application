@@ -1,5 +1,7 @@
 # Local latency measurements
 
+The [v1.19.3 comparison benchmark](MULTI_DOCUMENT.md) reports table construction time separately. Natural-language comparison can issue up to six scoped searches and should be timed separately from pooled search.
+
 See [v1.19.2 paired retrieval measurements](ADVANCED_RETRIEVAL.md) for selective ranking costs. Measurements cover warmed retrieval only and exclude generation.
 
 ## v1.18.2 customization checks · December 24, 2026

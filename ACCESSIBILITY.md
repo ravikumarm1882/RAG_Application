@@ -1,5 +1,7 @@
 # Appearance and accessibility
 
+In chat, use **Attach files** as a keyboard alternative to dragging files. The [comparison table](MULTI_DOCUMENT.md) has row and column headings, a focusable scroll area and written conflict labels.
+
 Open **Appearance** in the workspace or admin header. Changes preview immediately. Save to keep them, or press Escape to cancel. Reset previews the defaults. Save the preview to apply it.
 
 | Control | What it changes |

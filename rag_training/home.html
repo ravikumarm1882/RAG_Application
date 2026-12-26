@@ -220,6 +220,19 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 #pageBody img{width:100%;display:block}
 #pageBody pre{white-space:pre-wrap;overflow-wrap:anywhere}
 #chatScope{padding:10px 14px;background:#e6f7f1;border-radius:12px}
+#attachBar{padding:10px 12px;border:1px solid var(--line);border-radius:14px;overflow-wrap:anywhere}
+#attachBar .turnTools,#chatScope .turnTools{margin-top:4px}
+#attachBar button,#chatScope button{max-width:100%;overflow-wrap:anywhere}
+#attachBar small{display:block;color:var(--muted);margin:6px 0}
+#indexedChoices{max-height:13rem;overflow:auto}
+#indexedChoices input{width:auto}
+#reviewTopic{max-width:100%;width:100%;padding:8px;border:1px solid var(--line);border-radius:8px}
+.comparisonScroll{overflow:auto;max-height:60vh;max-width:100%;margin-top:10px}
+.comparisonScroll table{border-collapse:collapse;font-size:.92rem;width:100%}
+.comparisonScroll th,.comparisonScroll td{min-width:9rem;text-align:left;vertical-align:top;padding:10px;border:1px solid var(--line);overflow-wrap:anywhere;max-width:18rem}
+.comparisonScroll th{background:var(--tint)}
+.comparisonScroll thead th{position:sticky;top:0}
+.conflictFlag{color:#802d07;background:#ffe5ca;padding:3px}
 #results .link{margin-top:8px}
 #history input,#history select{width:100%;min-width:0;margin-top:10px;padding:9px}
 .turnTools{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
@@ -496,6 +509,7 @@ main{overflow-wrap:anywhere}
 <p><b>Customize one answer.</b> In chat choose Answer with citations, then Customize answer. Ask for steps, bullets or a table. Saved defaults return after sending. Use a numbered reference to open the exact source. Copy answer includes the sources. Copy table copies tab-separated cells.</p>
 <p><b>Try another version.</b> Regenerate, Simplify and More detail send a new question using the original file selection against the current index. Each uses your allowance. Temporary answers stay temporary. Verified prices and deadlines can be quoted verbatim even if you choose another language.</p>
 <p><b>Local models.</b> In Customize answer, leave Local model on Automatic to let the server choose by task and available memory. If your administrator allows it, choose a specific model for one question. It may need more memory. Retries and follow-ups use automatic selection again. Direct evidence answers can skip generation entirely.</p>
+<p><b>Compare files.</b> Attach and upload files or choose existing ones. Select two to six and open Compare documents. Use Compare side by side for matching fields or Find conflicts for potential disagreements. Check every source, date and eligibility condition. For prose, ask a question such as "Compare the leave rules across these files." A comparison needs citations from every selected file. Use Previous versions in Manage my documents for a read-only change review.</p>
 <p><b>Find a passage.</b> Choose Matching passages and press Send to search without generating an answer. Regenerate always asks for an answer. If an answer cannot be verified, Private AI may show up to three matching excerpts. Check the file and page before relying on them.</p>
 <p><b>Answer modes.</b> Choose Quick for a single fact, Balanced for everyday questions, or Deep Research to compare evidence across more passages. Deep Research uses your indexed documents only and may take longer. If any generated claim fails verification, it withholds the whole answer. Choose a mode in chat to override your saved default for one question.</p>
 <p><b>1. Choose how to search.</b> Try Hybrid for questions in your own words. In Private AI, use double quotes around a phrase or type the complete product code to prioritize exact matches. Quick skips this extra ranking. Use Keyword to search by word. Select files in chat to narrow any search.</p>
@@ -610,6 +624,7 @@ main{overflow-wrap:anywhere}
 <select id="folderFilter" aria-label="Folder"></select><select id="categoryFilter" aria-label="Category"></select>
 <button class="btn">Search</button><button type="button" class="link" id="clearFilters">Clear</button></form>
 <button id="askSelected" class="btn" disabled>Chat with selected (0)</button>
+<div id="versionOutput" aria-live="polite"></div>
 <details id="studio">
 <summary>Document intelligence</summary>
 <p class="hint" id="studioFiles">Select up to six files below, then choose a tool.</p>
@@ -669,6 +684,22 @@ main{overflow-wrap:anywhere}
 <div id="chatMain">
 <p class="hint" hidden id="temporaryNote">Temporary replies are on. New messages will not be saved.</p>
 <div id="chatScope" hidden><span id="scopeNames"></span> <button class="link" id="allFiles">Use all documents</button></div>
+<div id="attachBar" hidden>
+<div class="turnTools">
+<input type="file" id="attachFiles" hidden multiple>
+<button id="attachPick">Attach files</button><button id="chooseIndexed">Choose indexed files</button>
+<button id="attachSubmit" hidden>Upload and attach</button>
+</div>
+<small>Drop files here or choose them above. Uploads stay in this workspace, even in temporary chat. Removing a selection keeps the file.</small>
+<div id="pendingFiles" class="turnTools"></div><div id="indexedChoices" hidden></div>
+<details id="reviewControls"><summary>Compare documents</summary>
+<label>Filter by topic (optional)<input id="reviewTopic" maxlength="120" placeholder="Annual leave"></label>
+<small>Select 2–6 files. Compare matching labels and values locally or flag possible conflicts. Each run uses one question in signed-in workspaces.</small>
+<div class="turnTools"><button id="matrix" disabled>Compare side by side</button><button id="conflicts" disabled>Find conflicts</button></div>
+</details>
+<div role="status" id="attachmentStatus"></div>
+</div>
+<div id="reviewOutput" aria-live="polite"></div>
 <h3 id="currentTitle" hidden></h3>
 <div id="results" role="log" aria-label="Chat history" tabindex="0"></div>
 <form id="queryForm" autocomplete="off">
@@ -998,6 +1029,7 @@ async function refreshUsage(){
 }
 byId('refreshUsage').onclick=refreshUsage;
 function personalReady(ready){
+  byId('attachBar').hidden=false;
   byId('open').hidden=false;
   form.hidden=!ready;
   byId('accessHint').textContent=ready?'Search your personal document index.':'View saved chats or upload a document to ask new questions.';
@@ -1426,7 +1458,14 @@ function append(parent,tag,text){
 const chosen=new Set();
 function syncScope(){
   byId('chatScope').hidden=!chosen.size;
-  byId('scopeNames').textContent='Searching only '+Array.from(chosen).join(', ');
+  const names=byId('scopeNames');names.replaceChildren();names.className='turnTools';
+  for(const file of chosen){
+    const remove=append(names,'button',file+' ×');remove.setAttribute('aria-label','Remove '+file+' from chat');
+    remove.onclick=()=>{chosen.delete(file);syncScope()};
+  }
+  for(const box of byId('indexedChoices').querySelectorAll('input'))box.checked=chosen.has(box.value);
+  byId('matrix').disabled=byId('conflicts').disabled=chosen.size<2||chosen.size>6;
+  byId('reviewOutput').replaceChildren();
   byId('askSelected').disabled=!chosen.size;
   byId('askSelected').textContent='Chat with selected ('+chosen.size+')';
   byId('studioFiles').textContent=chosen.size?'Selected · '+Array.from(chosen).join(', '):'Select up to six files below, then choose a tool.';
@@ -1556,7 +1595,10 @@ function renderResponse(reply,summary,action,data){
     for(const item of items){
       const row=append(container,tag,'');
       const cell=tag==='tr'?row.insertCell():row;
-      richText(cell,item.text);
+      if(data.replay?.files?.length>1&&data.evidence_confidence==='direct'&&item.citations?.length===1){
+        append(cell,'strong',item.citations[0].file);
+        append(cell,'p',item.text);
+      }else richText(cell,item.text);
       const evidence=tag==='tr'?row.insertCell():row;
       for(const ref of item.citations||[]){
         const detail=cite(evidence,ref);
@@ -1877,6 +1919,9 @@ byId('deleteChat').onclick=()=>{
 form.onsubmit=e=>{e.preventDefault();sendQuestion()};
 async function sendQuestion(retry){
   if(active||submit.disabled)return;
+  if(!retry&&!byId('attachSubmit').hidden){
+    statusLine.textContent='Upload and attach the pending files or remove them before sending.';return;
+  }
   if(!retry&&chosen.size>250){statusLine.textContent='Select up to 250 documents.';return}
   const question=retry?retry.question:terms.value.trim(),token=key.value.trim(),action=retry?'ask':kind.value;
   statusLine.textContent='';
@@ -2012,6 +2057,7 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
   }
   async function refresh(){
     state=await requestLibrary();
+    byId('versionOutput').replaceChildren();
     const limits=state.limits;
     byId('uploadLimits').textContent='PDF, Word, Excel, PowerPoint, CSV, text, PNG, JPEG and WebP • Max '+limits.file/1048576+' MB per file';
     byId('selection').textContent=picker.files.length?selectionText():
@@ -2112,6 +2158,8 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
           append(line,'span',new Date(v.date).toLocaleString()+' · '+v.size.toLocaleString()+' bytes');
           const oldView=append(line,'button','Preview version');
           oldView.onclick=()=>preview(doc.name,1,'',oldView,v.id);
+          const diff=append(line,'button','Compare with current');
+          diff.onclick=()=>run(()=>compareFiles('changes',[doc.name],byId('versionOutput'),v.id));
           const restore=append(line,'button','Restore');
           restore.onclick=()=>{
             if(confirm('Restore this version of '+doc.name+' and keep the current copy in history?'))
@@ -2291,15 +2339,15 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
   };
   byId('refresh').onclick=()=>run(resume);
   byId('reindex').onclick=()=>run(()=>change('index'));
-  byId('upload').onclick=()=>run(async()=>{
-    const selected=Array.from(picker.files);
+  byId('upload').onclick=()=>run(()=>submitFiles(Array.from(picker.files),false));
+  async function submitFiles(selected,chat){
     if(!selected.length)return 'Choose files first.';
     const limits=state.limits;
     if(selected.length>limits.files)return 'Choose fewer files.';
     if(selected.some(f=>!f.size||f.size>limits.file))return 'Check for empty or oversized files.';
     if(selected.reduce((n,f)=>n+f.size,0)>limits.batch)return 'Batch exceeds the total upload limit.';
-    const target=accountId?destination.value:workspaceId;
-    const label=accountId?destination.selectedOptions[0]?.textContent:'your library';
+    const target=chat?workspaceId:accountId?destination.value:workspaceId;
+    const label=chat?workspaceName:accountId?destination.selectedOptions[0]?.textContent:'your library';
     if(accountId&&(!target||!label))return 'Select a destination workspace.';
     const current=accountId?await requestLibrary(null,false,target):state;
     const form=new FormData(), names=new Set(),replacements=[];
@@ -2316,10 +2364,140 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
       return 'Upload cancelled.';
     const job=await uploadFiles(form,target,current.revision);
     const result=await waitForJob(job,target);
+    if(chat){
+      const attached=state.documents.filter(d=>d.present&&d.chunks&&names.has(d.name.toLowerCase()));
+      for(const doc of attached)chosen.add(doc.name);
+      showQueue([]);syncScope();
+      return attached.length===selected.length?'Indexed and attached '+attached.length+' file(s).':'Check the indexed files before asking.';
+    }
     if(!accountId)return result;
     sessionStorage.setItem(destinationKey(),target);
     return 'Uploaded '+count+' to “'+label+'”. '+result;
+  }
+  const attach=byId('attachFiles'),pending=byId('pendingFiles'),attachmentStatus=byId('attachmentStatus');
+  const review=byId('reviewOutput'),attachBar=byId('attachBar');
+  attachBar.hidden=mode!=='development'&&!accountId;
+  attach.accept=picker.accept;
+  let queued=[];
+  function showQueue(files){
+    queued=Array.from(files);
+    pending.replaceChildren();
+    for(const [index,file] of queued.entries()){
+      const remove=append(pending,'button','Remove '+file.name);
+      remove.onclick=()=>showQueue(queued.filter((_,i)=>i!==index));
+    }
+    byId('attachSubmit').hidden=!queued.length;
+  }
+  byId('attachPick').onclick=()=>attach.click();
+  attach.onchange=()=>{showQueue(attach.files);attach.value=''};
+  byId('chatMain').ondragover=e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault()};
+  byId('chatMain').ondrop=e=>{
+    if(!e.dataTransfer.files.length)return;
+    e.preventDefault();
+    if(!busy&&!active)showQueue(e.dataTransfer.files);
+  };
+  async function chatTask(work){
+    if(active||busy){attachmentStatus.textContent='Finish the current request first.';return}
+    const mirror=()=>{attachmentStatus.textContent=info.textContent};
+    const observer=new MutationObserver(mirror);
+    observer.observe(info,{childList:true});
+    attachBar.inert=true;byId('chatScope').inert=true;
+    submit.disabled=true;
+    try{await run(work)}
+    finally{
+      observer.disconnect();mirror();attachBar.inert=false;byId('chatScope').inert=false;submit.disabled=Boolean(active);
+    }
+  }
+  byId('attachSubmit').onclick=()=>chatTask(async()=>{
+    await refresh();
+    if(queued.length+chosen.size>250)return 'Select up to 250 files.';
+    return submitFiles(queued,true);
   });
+  byId('chooseIndexed').onclick=()=>chatTask(async()=>{
+    await refresh();
+    const box=byId('indexedChoices');
+    box.replaceChildren();box.hidden=false;
+    for(const doc of state.documents.filter(d=>d.present&&d.chunks)){
+      const label=append(box,'label',''),input=append(label,'input','');
+      input.type='checkbox';input.value=doc.name;input.checked=chosen.has(doc.name);
+      label.append(document.createTextNode(' '+doc.name));
+      input.onchange=()=>{if(input.checked)chosen.add(doc.name);else chosen.delete(doc.name);syncScope()};
+    }
+    if(!box.childElementCount)return 'No indexed files yet. Attach a document to begin.';
+    const done=append(box,'button','Done');
+    done.className='link';done.onclick=()=>{box.hidden=true};
+  });
+
+  function renderComparison(container,data,heading){
+    container.replaceChildren();
+    append(container,'h3',heading);
+    append(container,'p','Review effective dates, eligibility, exceptions and source authority before deciding which rule applies. A blank cell only means no matching field was extracted.').className='hint';
+    if(data.partial)append(container,'strong','Partial results. Some content exceeded the comparison limits.');
+    if(!data.rows.length){
+      append(container,'p','No matching fields found for this view. Review the original sources or try Document tools for a narrative comparison.');
+      return;
+    }
+    const scroll=append(container,'div','');scroll.className='comparisonScroll';scroll.tabIndex=0;
+    const table=append(scroll,'table',''),header=table.createTHead().insertRow(),body=table.createTBody();
+    const records=[['Topic','Finding',...data.columns]];
+    for(const title of records[0])append(header,'th',title).scope='col';
+    for(const row of data.rows){
+      const tr=body.insertRow();append(tr,'th',row.topic).scope='row';
+      const badge=append(tr.insertCell(),'strong',row.status);
+      if(row.status==='Possible conflict')badge.className='conflictFlag';
+      const record=[row.topic,row.status];
+      for(const refs of row.cells){
+        const cell=tr.insertCell(),values=[];
+        if(!refs.length)cell.textContent='Not found';
+        for(const ref of refs){
+          append(cell,'p',ref.value);cite(cell,ref);
+          values.push(ref.quote+' ['+ref.file+', '+(ref.page?'p. '+ref.page:'line '+ref.start)+']');
+        }
+        record.push(values.join(' / ')||'Not found');
+      }
+      records.push(record);
+    }
+    const actions=append(container,'div','');actions.className='turnTools';
+    append(actions,'button','Download CSV').onclick=()=>{
+      const safe=value=>'"'+(/^[\s\u0000-\u001f]*[=+@-]/.test(value)?"'":'')+value.replaceAll('"','""')+'"';
+      const csv=records.map(row=>row.map(safe).join(',')).join('\r\n');
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}));
+      link.download='DocGems-comparison.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+    };
+    append(actions,'button','Print / Save PDF').onclick=()=>{
+      const text=records.slice(1).map(row=>row.map((value,i)=>records[0][i]+': '+value).join('\n')).join('\n\n');
+      const copy=append(document.body,'pre',heading+(data.partial?' (partial)':'')+'\n\n'+text);
+      copy.id='printCopy';document.body.classList.add('printChat');
+      try{window.print()}finally{copy.remove();document.body.classList.remove('printChat')}
+    };
+    append(actions,'button','Close comparison').onclick=()=>container.replaceChildren();
+  }
+  async function compareFiles(tool,files,container,version=''){
+    const heading=tool==='changes'?'Version changes · '+files[0]:tool==='matrix'?'Document comparison':'Possible conflicts';
+    container.textContent='Checking documents…';
+    const query={files,task:tool,version,topic:version?'':byId('reviewTopic').value.trim()};
+    try{
+      const response=await fetch('/v1/documents/analyze',{method:'POST',
+        headers:{'Content-Type':'application/json',...accountHeaders()},body:JSON.stringify(query)});
+      if(response.status===401){accountMenu.end();return}
+      const data=await response.json();
+      if(!response.ok)throw Error(typeof data.detail==='string'?data.detail:'Unable to compare. Check indexed files and try again.');
+      if(!version&&JSON.stringify(files)!==JSON.stringify(Array.from(chosen))){
+        container.replaceChildren();return;
+      }
+      renderComparison(container,data,heading);
+      container.scrollIntoView({block:'nearest'});
+    }catch(error){container.textContent=error.message}
+    finally{refreshUsage()}
+  }
+  for(const tool of ['matrix','conflicts']){
+    byId(tool).onclick=()=>{
+      if(queued.length){attachmentStatus.textContent='Upload or remove queued files before comparing.';return}
+      chatTask(()=>compareFiles(tool,Array.from(chosen),review));
+    };
+  }
+  byId('reviewTopic').oninput=()=>review.replaceChildren();
   setInterval(async()=>{
     if(!watch.checked||busy||library.hidden||!state)return;
     try{

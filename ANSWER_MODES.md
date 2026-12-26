@@ -1,5 +1,7 @@
 # Private AI answer modes
 
+Private AI comparison questions with two to six selected files [retrieve across each file](MULTI_DOCUMENT.md) and require citations from all selections. Use Deep Research for more context. A six-file comparison may show up to six related excerpts if the answer is withheld.
+
 Balanced and Deep Research can [prioritize quoted phrases and identifiers](ADVANCED_RETRIEVAL.md) in Hybrid searches before comparison or diversity ranking. Quick skips this step. File selection still limits the search.
 
 [Local model routing](MODEL_ROUTING.md) can use the answer mode as a task hint. A one-question model choice changes generation only. Retrieval depth and evidence checks still follow the answer mode.

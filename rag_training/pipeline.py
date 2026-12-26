@@ -4,7 +4,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from .document_crypto import binary, text_stream
-from .answer_modes import fit_evidence
+from .answer_modes import COMPARISON, fit_evidence
 from .evidence import direct_evidence
 from .media import fingerprint, recognize, image_text
 from .formats import IMAGES, office_text, check_office
@@ -367,13 +367,28 @@ class RAGPipeline:
             for number, chunk in enumerate(ranked, 1)
         ]
 
+    def _comparison_sources(self, question, mode, selected):
+        """Give each explicitly selected file a turn before taking a second passage."""
+        from itertools import zip_longest
+        generation = self.store.generation()
+        ranked = [self._search(search_topic(question), mode, [name]) for name in selected]
+        if generation != self.store.generation():
+            raise RuntimeError("Index changed during comparison. Retry the question.")
+        ordered = [p for group in zip_longest(*ranked) for p in group if p is not None]
+        return [dict(p, id=f"S{i}", _comparison=True) for i, p in enumerate(
+            ordered[:max(self.top_k, len(selected))], 1)]
+
     @operation
     def ask(self, question, *, mode="fallback", files=None):
         """Generate claims and keep only those with verifiable quotes."""
         question = question.strip()
         from .routing import NoModelCapacity, for_question
         with for_question(question, self.answer_mode):
-            passages = self.retrieve(question, mode=mode, files=files)
+            selected = list(dict.fromkeys(files or []))
+            comparing = (self.privacy == "private" and 2 <= len(selected) <= 6
+                         and COMPARISON.search(question))
+            passages = (self._comparison_sources(question, mode, selected) if comparing
+                        else self.retrieve(question, mode=mode, files=files))
             if self.answer_sources is not None:
                 # Only the request-local chat copy collects excerpts. Never widen file scope.
                 topic = search_topic(question)
@@ -381,7 +396,16 @@ class RAGPipeline:
                 if terms(topic):
                     self.answer_sources.extend(p for p in passages if relevant(topic, visible_text(p["text"])))
             try:
-                return self.answer_passages(question, passages)
+                if comparing and {p["file"] for p in passages} != set(selected):
+                    event("abstain", reason="missing_document")
+                    return []
+                claims = self.answer_passages(question, passages)
+                if comparing and claims:
+                    cited = {ref["file"] for claim in claims for ref in claim["citations"]}
+                    if cited != set(selected):
+                        event("abstain", reason="incomplete_comparison")
+                        return []
+                return claims
             except NoModelCapacity:
                 if not self.answer_sources:
                     raise
@@ -397,12 +421,17 @@ class RAGPipeline:
         if self.instructions:
             prompt = json.dumps({"question": question, "workspace_preferences": self.instructions},
                                 ensure_ascii=False)
-        direct = direct_evidence(question, passages) if self.answer_mode and not chain else None
+        comparison = any(p.get("_comparison") for p in passages)
+        direct = direct_evidence(question, passages) if self.answer_mode and not chain and not comparison else None
         if self.answer_mode and direct is None:
+            required = {p["file"] for p in passages} if comparison else set()
             passages = fit_evidence(prompt, passages, self.answer_mode, question=question)
+            if required and required != {p["file"] for p in passages}:
+                event("abstain", reason="comparison_context")
+                return []
         if passages and self.context_tokens is not None:
             fitted = fit_context(question, passages, self.context_tokens)
-            if (chain or self.corrective or self.strategy == "agent") and len(fitted) != len(passages):
+            if (chain or comparison or self.corrective or self.strategy == "agent") and len(fitted) != len(passages):
                 event("abstain", reason="context_limit")
                 return []
             passages = fitted
@@ -433,7 +462,19 @@ class RAGPipeline:
             claims = [c for c, label in zip(claims, labels, strict=True) if label == "supported"]
         if self.strategy == "auto":
             citations = [ref for c in claims for ref in c["citations"]]
-            if citations and conflicting_amounts(citations, passages):
+            if comparison:
+                # Verbatim, attributed lines may differ between files. A conflict
+                # inside one source still prevents an unqualified comparison.
+                if any(len(c["citations"]) != 1 or c["text"] != c["citations"][0]["quote"]
+                       for c in claims):
+                    return []
+                conflicting = any(conflicting_amounts(
+                    [ref for ref in citations if ref["file"] == file],
+                    [p for p in passages if p["file"] == file])
+                    for file in {ref["file"] for ref in citations})
+            else:
+                conflicting = citations and conflicting_amounts(citations, passages)
+            if conflicting:
                 event("abstain", reason="conflicting_amounts")
                 return []
             if chain and any(not any(

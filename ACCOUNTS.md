@@ -1,5 +1,7 @@
 # DocGems v1.18 accounts, workspaces and document management
 
+[Chat attachments and comparison](MULTI_DOCUMENT.md) use the active workspace. Uploads persist even in temporary chat. The local `matrix`, `conflicts` and `changes` tasks each use one question. Version review is read-only.
+
 Only super admins can enable [local model routing](MODEL_ROUTING.md). When permitted, signed-in users can select an approved text model for one question in Customize answer. This choice is independent of saved profile and workspace preferences.
 
 **v1.19.0.1 upgrade.** Stop workers, back up PostgreSQL and apply [012_session_audit.sql](migrations/012_session_audit.sql) after 011. See [sign-in auditing](SIGN_IN_AUDIT.md) for filters, export, super admin lookups, retention, optional masked network recording and alerts.

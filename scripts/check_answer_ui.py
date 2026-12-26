@@ -7,6 +7,7 @@ html = page_with_appearance('home.html').replace('data-mode="development"', 'dat
 state = dict(preferences=Preferences().model_dump(), version=0, instructions_enabled=True)
 review_id='00000000-0000-4000-8000-000000000004'
 sent=[]
+indexed=[]
 session=dict(id='user',role='user',display_name='Demo User',session_id='browser-id',expires_in=3600)
 signouts=[]
 models=dict(error='',revision=0,generation='test:1',vision='',embedding='bge',active_embedding='bge',
@@ -71,12 +72,31 @@ def handle(route):
         return route.fulfill(json=state)
     if path=='/ready':
         return route.fulfill(json={'ready':True})
+    if path=='/v1/documents':
+        return route.fulfill(json=dict(revision='fixture',limits=dict(files=6,file=100000,batch=300000),
+            chunks=len(indexed),documents=[dict(name=n,present=True,chunks=1,versions=[]) for n in indexed]))
+    if path=='/v1/documents/upload':
+        assert req.headers['x-docgems-workspace']=='default' and req.headers['x-document-upload']=='1'
+        indexed[:]=['first.txt','second.txt']
+        return route.fulfill(status=202,json=dict(id='job'))
+    if path=='/v1/documents/job':
+        return route.fulfill(json=dict(id='job',percent=100,state='complete',stats=dict(embedded=2,reused=0)))
+    if path=='/v1/documents/analyze':
+        assert req.post_data_json['files']==indexed
+        cells=[[dict(file=n,quote='Leave: '+v,value=v,start=1,end=1)] for n,v in zip(indexed,['10 days','20 days'])]
+        return route.fulfill(json=dict(columns=indexed,rows=[dict(topic='Leave',status='Possible conflict',cells=cells)]))
     if path=='/v1/models':
         return route.fulfill(json={'models':['test:1']})
     if path=='/v1/chats':
         return route.fulfill(json=[])
     if path=='/v1/chats/send':
         sent.append(req.post_data_json)
+        if sent[-1]['question']=='Compare leave':
+            assert sent[-1]['files']==indexed
+            claims=[dict(text=v,citations=[dict(id='S'+str(i),file=f,start=1,end=1,quote=v)])
+                    for i,(f,v) in enumerate(zip(indexed,['Leave: 18 days','Leave: 21 days']),1)]
+            return route.fulfill(json=dict(chat_id=None,turn_id=None,temporary=True,
+                response=dict(status='answered',claims=claims,evidence_confidence='direct',replay=dict(files=indexed))))
         if sent[-1]['question']=='policy regression':
             result={'claims':[], 'status':'insufficient_evidence',
                     'passages':[dict(id='S1',file='a.txt',start=1,end=1,text='Policy requires approval.')]}
@@ -203,7 +223,33 @@ with sync_playwright() as pw:
             p.locator('#personalPanel > summary').click()
         expect(p.locator('[name=tone]')).to_have_value('simple')
         p.locator('#open').click()
+        indexed.clear()
+        p.locator('#attachFiles').set_input_files([dict(name=name,mimeType='text/plain',buffer=b'fixture')
+            for name in ('first.txt','second.txt','skip.txt')])
+        p.get_by_text('Remove skip.txt',exact=True).click()
+        p.locator('#attachSubmit').click()
+        expect(p.locator('#attachmentStatus')).to_contain_text('Indexed and attached 2')
+        p.locator('#reviewControls summary').click()
+        for button in ('matrix','conflicts'):
+            p.locator('#'+button).click()
+            expect(p.locator('#reviewOutput .conflictFlag')).to_have_text('Possible conflict')
+            expect(p.locator('#reviewOutput details')).to_have_count(2)
+        with p.expect_download() as comparison:
+            p.get_by_text('Download CSV',exact=True).click()
+        assert 'Leave: 10 days' in comparison.value.path().read_text(encoding='utf8')
+        assert p.locator('#chatMain').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+        p.get_by_label('Remove second.txt from chat').click()
+        expect(p.locator('#matrix')).to_be_disabled()
+        p.locator('#chooseIndexed').click()
+        p.locator('#indexedChoices input').last.check()
+        p.get_by_text('Done',exact=True).last.click()
+        expect(p.locator('#matrix')).to_be_enabled()
         p.locator('#kind').select_option('ask')
+        p.locator('#terms').fill('Compare leave')
+        p.locator('#submit').click()
+        expect(p.locator('.answerBody strong').first).to_have_text('first.txt')
+        expect(p.locator('.answerBody strong').last).to_have_text('second.txt')
+        p.locator('#allFiles').click()
         expect(p.locator('[name=answerMode][value=deep]')).to_be_checked()
         assert p.locator('#answerModes').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
         p.locator('#answerModes label').first.click()
@@ -222,9 +268,9 @@ with sync_playwright() as pw:
         p.get_by_text('Copy table',exact=True).click()
         expect(p.locator('#status')).to_have_text('Table copied.')
         assert 'Finding' in p.evaluate("navigator.clipboard.readText()")
-        p.locator('.inlineRef').click()
+        p.locator('.answerTable .inlineRef').click()
         expect(p.locator('.answerTable blockquote')).to_be_visible()
-        p.get_by_text("Simplify",exact=True).click()
+        p.get_by_text("Simplify",exact=True).last.click()
         expect(p.locator('.answerTable')).to_have_count(2)
         assert sent[-1]['temporary'] and sent[-1]['files']==['a.txt'] and sent[-1]['presentation']['tone']=='simple'
         assert sent[-1]['question']=='Who approves remote work?'

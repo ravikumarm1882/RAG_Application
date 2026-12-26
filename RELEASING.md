@@ -1,5 +1,7 @@
 # Releasing DocGems
 
+For v1.19.3 run `python -m scripts.compare_documents`, browser checks and PostgreSQL tests. Review [comparison limitations](MULTI_DOCUMENT.md), file replacement confirmation, quota enforcement, version isolation, CSV export and mobile controls. No migration or new environment setting is needed.
+
 For v1.19.2 run `python -m scripts.recall --check` after caching evaluation models. Review the [paired benchmark](ADVANCED_RETRIEVAL.md), HNSW check and `python scripts/check_auto.py`. No migration, reindex or settings change is required.
 
 For v1.19.1.1 test "Ge me Policy details from the document" against a policy fixture. Check keyword and hybrid retrieval, a named group absent from the policy, empty results and unverified excerpts in chat. No migration, reindex or settings changes are needed.

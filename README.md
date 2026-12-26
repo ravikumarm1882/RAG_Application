@@ -1,5 +1,9 @@
 # DocGems
 
+## Compare documents (v1.19.3)
+
+Use **Attach files** in chat or select two to six indexed files. Open **Compare documents** to check fields and possible conflicts with source references. Uploads persist in the active workspace, including in temporary chat. See [comparison and version review](MULTI_DOCUMENT.md).
+
 ## Advanced retrieval (v1.19.2)
 
 In Private AI, choose **Hybrid** to prioritize quoted phrases and identifiers such as `PX-410`. Automatic already uses Hybrid for answers. Quick skips the extra ranking. See [examples and recall measurements](ADVANCED_RETRIEVAL.md).

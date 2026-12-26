@@ -1,5 +1,7 @@
 # Advanced hybrid retrieval in v1.19.2
 
+[Multi-document comparisons](MULTI_DOCUMENT.md) use separate scoped searches for two to six selected files, then alternate sources to prevent one file from occupying every result.
+
 ## Using search
 
 Open **My profile → Private AI preferences → Search method** and select **Hybrid** to use keyword and semantic search for both answers and passage searches. Check workspace preferences if they override the profile. Automatic already uses Hybrid for answers and Keyword for ordinary passage searches.

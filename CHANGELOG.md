@@ -2,6 +2,13 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.19.3 — Multi-document reasoning and comparison
+
+- Attach files directly in chat or select indexed documents. Uploads persist in the active workspace, including in temporary chat.
+- Compare fields across two to six files, review possible conflicts and missing values with source citations, and compare saved versions without restoring them. Export results as CSV or print to PDF.
+- Private AI comparison questions check every selected file for supporting citations. Rule-based conflict flags require human review.
+- No new database migration, model, environment variable or reindex is required.
+
 ## v1.19.2 — Advanced retrieval and selective reranking
 
 - Private AI hybrid search now checks for stronger matches to quoted phrases, identifiers and related terms. Quick keeps its existing search path.

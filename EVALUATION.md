@@ -1,5 +1,7 @@
 # RAG evaluation
 
+Run `python -m scripts.compare_documents` for [selected-file coverage, conflict flags and source fidelity](MULTI_DOCUMENT.md). The synthetic cases use deterministic vectors and exclude generation. CI includes the JSON report in the RAG quality artifact.
+
 Run `python -m scripts.recall --check` to compare warmed hybrid retrieval on the same indexes with and without selective ranking. The [benchmark guide](ADVANCED_RETRIEVAL.md) covers fixtures, metrics, timing and CI limits.
 
 For [automatic model routing](MODEL_ROUTING.md), compare fixed and automatic policies with identical questions and evidence. Separate cold loads from warm runs. Report retrieval, ranking, first token and total latency alongside answer quality, fallback counts and abstentions per task.

@@ -1,10 +1,12 @@
 # Testing overview
 
+Run `python -m scripts.compare_documents` to check field citations, file coverage and possible conflicts.
+
 Use `python -m scripts.recall --check` to compare hybrid evidence recall. CI publishes hybrid-recall.json with the RAG quality artifact.
 
 Verify automatic routing with fixed hardware fixtures and a local Ollama request. Check manual selection resets after submission at both browser widths.
 
-Python unittest discovery includes 225 tests in v1.19.2. Of these, 32 require an isolated PostgreSQL instance. Verify preference persistence, account isolation, export and key rotation before release.
+Python unittest discovery includes 236 tests in v1.19.3. Of these, 33 require an isolated PostgreSQL instance. Verify preference persistence, account isolation, export and key rotation before release.
 
 ## Run locally
 
@@ -36,18 +38,19 @@ Remove-Item Env:DOCGEMS_TEST_DSN
 
 ## Test inventory by responsibility
 
-Test counts under `tests/` for v1.19.2.
+Test counts under `tests/` for v1.19.3.
 
 | Module | Tests | Representative checks |
 | --- | ---: | --- |
-| `test_accounts.py` | 47 | Google identity, PKCE, user isolation, administration, privacy, preferences, cleanup, encryption and workspace chats |
+| `test_accounts.py` | 48 | Identity, isolation, privacy, quotas and workspace chats |
+| `test_comparison.py` | 8 | Conflict checks, source coverage and isolation |
 | `test_customization.py` | 6 | Subject-specific prices, conflicting sources, deadlines and style isolation |
 | `test_adaptive.py` | 8 | Literal boundaries, scope, stable ranking, limits and mode isolation |
 | `test_answer_modes.py` | 11 | Depth, ranking, file scope, conversational questions, excerpt fallback and strict validation |
 | `test_api.py` | 11 | Tenant access, invalid requests, admission limits, recovery and redacted failures |
 | `test_auth.py` | 8 | Browser credentials, password history and session isolation |
 | `test_document_crypto.py` | 4 | Rotation, tampering, migration recovery and workspace isolation |
-| `test_library.py` | 17 | Uploads, extraction, file handling, previews, versions and analysis |
+| `test_library.py` | 19 | Uploads, extraction, file handling, previews, versions and analysis |
 | `test_launcher.py` | 6 | Local URLs, reuse, startup rollback, readiness and shutdown |
 | `test_chunking.py` | 4 | Passage splitting and source locations |
 | `test_incremental.py` | 7 | Reuse of indexed content and safe updates |
@@ -64,8 +67,6 @@ Test counts under `tests/` for v1.19.2.
 | `test_evaluation.py` | 7 | Dataset handling, answer and retrieval metrics |
 | `test_release_tags.py` | 1 | Stable version filtering and numeric maintenance tag ordering |
 | `test_quality.py` | 6 | Report aggregation, dashboard and threshold gates |
-
-Mock providers isolate application behavior. Database tests exercise grants and row policies.
 
 ---
 

@@ -1,5 +1,7 @@
 # Supabase, PostgreSQL and Google Auth
 
+Chat attachments share workspace storage and version history. Each comparison uses one question. Version 1.19.3 needs no database migration.
+
 Routing is stored in the server model policy. Only super admins change it. A signed-in user can choose a model for one question if permitted. Version 1.19.1 adds no database migration.
 
 This guide follows `APP_ENV=supabase`. Use a dedicated project and Google as the only enabled identity provider. DocGems authenticates through Supabase Auth, then connects to PostgreSQL with psycopg. Self-service deletion requires a server-only Supabase secret key.

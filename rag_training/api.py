@@ -521,7 +521,8 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         if not claims:
             result = {"status": "insufficient_evidence", "claims": []}
             if ai_mode == "private" and isinstance(query, ChatQuery) and pipeline.answer_sources:
-                result["passages"] = pipeline.answer_sources[:3]
+                limit = 6 if query.files and 2 <= len(query.files) <= 6 and answer_modes.COMPARISON.search(query.question) else 3
+                result["passages"] = pipeline.answer_sources[:limit]
             return result
         return {"status": "answered", "claims": claims, "evidence_confidence": confidence(claims)}
 

@@ -1,8 +1,6 @@
 # Design and concepts
 
-Hybrid retrieval scopes candidates by file before selective ranking. A stronger literal or term match can move ahead of the original leaders. Citation validation still runs separately.
-
-Request-local routing preserves the answer mode and grounding rules. The router checks installed digests, estimates memory needs and can attempt one approved backup. Vision and embedding use separate settings.
+Comparisons search each selected file and require citations from all of them. Field and version review run locally. Hybrid ranking can prioritize literal matches within the selected files. The model router checks digests and available memory, with one optional backup. Vision and embeddings use separate settings.
 
 ## Two linked stores
 
