@@ -2,7 +2,15 @@
 
 ## Resume here
 
-**Current.** v1.20.0 advanced document summarization on `feature/v1.20.0-advanced-summarization`. Phase 3, document productivity. Implementation has not started. Review Quick summary and generated summary coverage in README.md and rag_training/intelligence.py. Keep docs/employee-handbook.pdf out of Git.
+**Current.** v1.19.10 Qdrant Cloud integration on `feature/v1.19.10-qdrant-cloud` from main at d0a21e7. Implementation has not started. Review [cloud readiness](CLOUD_READINESS.md) and [organization isolation](ORGANIZATIONS.md) before connecting external storage. Keep docs/employee-handbook.pdf out of Git.
+
+**Cloud infrastructure before Phase 3**
+
+- **v1.19.10** Add opt-in Qdrant Cloud storage. Keep embedded Qdrant as the default. Document which data leaves the host, protect credentials, and test tenant isolation, migration, deletion and rollback with synthetic documents.
+- **v1.19.11** Deploy a staging instance on Oracle Cloud. Verify persistent storage, HTTPS, Supabase sign-in, local inference, shared library permissions and restart recovery.
+- **v1.19.12** Add cloud monitoring, alerts and coordinated backups. Rehearse an isolated restore and verify tenant access and retrieval after recovery.
+
+**Deferred.** Retain `feature/v1.20.0-advanced-summarization` at d0a21e7. Resume Phase 3 after the cloud milestones. Bring the branch up to date with main before starting work and review Quick summary and generated summary coverage in README.md and rag_training/intelligence.py.
 
 **Released.** [v1.19.9](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.9) at `953eb75` cloud infrastructure readiness on `feature/v1.19.9-cloud-readiness` from main after the v1.19.8 release. Implemented [single-host deployment templates and preflight](CLOUD_READINESS.md) and shared library encryption migration. Disposable PostgreSQL suite passed (266 tests, server stopped). All four focused cloud tests passed after adding proxy coverage and strengthening the encryption test. Wheel, release metadata and PDF checks passed. Local preflight flags localhost as expected. Linux service, Caddy, live Supabase checks and restore drill remain unverified. No cloud resources provisioned. [Publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51949713304) and [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51949713111) passed. Keep docs/employee-handbook.pdf out of Git.
 
@@ -99,6 +107,9 @@ Private AI comes first. Keep inference local and external fallback disabled for 
 | | v1.19.7 | Implemented - Performance and stability |
 | | v1.19.8 | Implemented - Organization management and tenant isolation |
 | | v1.19.9 | Implemented - Cloud infrastructure readiness |
+| | v1.19.10 | Planned - Qdrant Cloud integration |
+| | v1.19.11 | Planned - Oracle Cloud deployment |
+| | v1.19.12 | Planned - Cloud monitoring, backup and recovery |
 | 3 · Document productivity | v1.20.0 | Advanced document summarization |
 | | v1.20.1 | Structured information and timeline extraction |
 | | v1.20.2 | Classification, automatic tagging and duplicate detection |
