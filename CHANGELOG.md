@@ -2,6 +2,13 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.19.6 — Document workspace redesign and faster page loading
+
+- Sign in from a dialog on Home and return to the page you requested. Navigate between Dashboard, Documents, Upload, AI Chat, History and account pages using the desktop sidebar or mobile menu.
+- Start a chat with selected files and reopen saved conversations with their document context. DocGems flags missing files before you send a question.
+- The Private AI dashboard fixture now makes four startup API calls, down from ten. Home checks file counts without loading the search index. Live performance depends on your deployment.
+- No new environment variables, database migration or reindex are required. Restart DocGems after updating. See the [workspace guide and screenshots](https://github.com/ravikumarm1882/RAG_Application/blob/v1.19.6/SAAS_REDESIGN.md).
+
 ## v1.19.5 — Private AI inference controls
 
 - Text and vision share one generation slot per process by default. Busy requests wait up to two seconds before receiving a retry hint.

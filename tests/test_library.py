@@ -41,6 +41,15 @@ class LibraryTests(unittest.TestCase):
     def listing(self):
         return self.client.get("/v1/documents").json()
 
+    def test_initial_listing_and_fast_home_count(self):
+        self.root.mkdir(exist_ok=True)
+        (self.root / "notes.txt").write_text("sample")
+        with patch.object(self.rag.store, "snapshot", side_effect=AssertionError("index read")):
+            self.assertEqual(self.client.get("/v1/documents?count_only=true").json(), {"count": 1})
+        initial = self.client.get("/v1/documents?initial=true").json()
+        self.assertEqual(initial.pop("job"), {})
+        self.assertEqual(initial, self.listing())
+
     def finish(self, response):
         if response.status_code != 202:
             return response.status_code, response.json()

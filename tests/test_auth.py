@@ -78,6 +78,22 @@ class AccessTests(unittest.TestCase):
         users = {"alex": {"tenant": "default", "password_hash": password_hash(LOGIN["password"])}}
         return self.build({"APP_ENV": "production", "RAG_API_KEY": KEY, "RAG_USERS": json.dumps(users)})
 
+    def test_workspace_routes(self):
+        with TestClient(self.production(), base_url="https://example.org") as client:
+            for url in ("/dashboard", "/chat", "/chat/history", "/documents/upload", "/settings"):
+                result = client.get(url, follow_redirects=False)
+                self.assertEqual(result.status_code, 303)
+                self.assertTrue(result.headers["location"].startswith("/login?next="))
+            self.assertEqual(client.post("/auth/login", json=LOGIN).status_code, 200)
+            chat = client.get("/chat")
+            self.assertEqual(chat.status_code, 200)
+            self.assertNotIn("<footer", chat.text)
+            self.assertNotIn('id="landing"', chat.text)
+            self.assertIn('<footer', client.get("/").text)
+            self.assertEqual(client.get("/missing", headers={"accept": "text/html"}).status_code, 404)
+            client.post("/auth/logout", json={})
+            self.assertEqual(client.get("/chat", follow_redirects=False).status_code, 303)
+
     def test_logout_all_is_per_username_even_on_shared_tenant(self):
         users = {name: {"tenant": "default", "password_hash": password_hash(LOGIN["password"])}
                  for name in ("alex", "sam")}

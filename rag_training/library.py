@@ -57,9 +57,11 @@ def inventory(root, pipeline, search=""):
     rows = []
     for name in sorted(set(files) | set(counts)):
         info = catalog.describe(root, files[name]) if name in files else {}
+        if name in files:
+            info["modified"] = files[name].stat().st_mtime
         fields = [name, *info.get("labels", {}).values()]
         if not query or name in matches or any(query in field.casefold() for field in fields):
-            rows.append(dict(name=name, present=name in files, chunks=counts[name],
+            rows.append(dict(name=name, id=sha256(name.encode()).hexdigest(), present=name in files, chunks=counts[name],
                              summary=overview(parts.get(name, [])), **info))
     return {
         "revision": revision(files),
@@ -323,13 +325,21 @@ def register_library(app, local_root, access, job_access, execute, limits):
         return library(pipeline).latest.copy()
 
     @app.get("/v1/documents")
-    async def listing(check: bool = False, search: str = "", pipeline=Depends(access)):
+    async def listing(check: bool = False, search: str = "", initial: bool = False,
+                      count_only: bool = False, pipeline=Depends(access)):
         state = library(pipeline)
+        if (initial or count_only) and state.latest.get("state") == "running":
+            return {"job": state.latest.copy()}
         root = state.acquire()
         try:
+            if count_only:
+                return await execute(lambda: {"count": len(sources(root))})
             if check:
                 return await execute(lambda: {"revision": revision(sources(root))})
-            return {**await execute(inventory, root, pipeline, search), "limits": limits}
+            listing = {**await execute(inventory, root, pipeline, search), "limits": limits}
+            if initial:
+                listing["job"] = state.latest.copy()
+            return listing
         finally:
             state.writer.release()
 

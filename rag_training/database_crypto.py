@@ -41,6 +41,8 @@ class DatabaseCrypto:
 
     def protect(self, table, uid, identity, row):
         fields = {k: row[k] for k in FIELDS[table]}
+        if table == "turns" and row.get("selected_files"):
+            fields["response"] = {"selected_files": row["selected_files"], "payload": fields["response"]}
         if not self.ring:
             return dict(fields, protected=None)
         data = json.dumps(fields, ensure_ascii=False, allow_nan=False).encode()
@@ -74,4 +76,9 @@ class DatabaseCrypto:
         return row
 
     def turn(self, uid, chat_id, row):
-        return self.reveal("turns", uid, f"{chat_id}/{row['id']}", row)
+        self.reveal("turns", uid, f"{chat_id}/{row['id']}", row)
+        response = row.get("response")
+        if isinstance(response, dict) and "selected_files" in response and "payload" in response:
+            row["selected_files"] = response["selected_files"]
+            row["response"] = response["payload"]
+        return row

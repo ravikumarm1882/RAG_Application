@@ -62,6 +62,12 @@
 const accountMenu=(()=>{
   const get=id=>document.getElementById(id),tools=get('accountTools'),toggle=get('accountToggle'),sheet=get('accountSheet');
   const admin=Boolean(get('role')),password=document.body.dataset.mode==='production';
+  if(admin||document.body.dataset.page){
+    get('menuProfile').href='/profile';
+    get('menuPreferences').href='/preferences';
+    get('menuPrivacy').href='/settings';
+    get('menuPrivacy').textContent='Settings';
+  }
   let user=null,leaving=false,busy=false,checking=false,expected=null;
   const eventKey='docgems.session-ended',noticeKey='docgems.session-message';
   function message(text){
@@ -137,6 +143,7 @@ const accountMenu=(()=>{
   function jump(){
     if(admin||!user)return;
     const id=location.hash.slice(1);
+    if(document.body.dataset.page)return;
     if(!['account','personalPanel','privacyCenter'].includes(id))return;
     const target=get(id);
     if(!target||target.hidden)return;
@@ -151,6 +158,10 @@ const accountMenu=(()=>{
     if(leaving)return;
     leaving=true;
     document.body.hidden=true;
+    for(const key of Object.keys(sessionStorage)){
+      if(key.startsWith('docgems.draft.')||key.startsWith('docgems.upload.')||
+         key.startsWith('docgems.workspace.'))sessionStorage.removeItem(key);
+    }
     try{sessionStorage.setItem(noticeKey,note)}catch{}
     location.replace('/');
   }
@@ -167,14 +178,17 @@ const accountMenu=(()=>{
     // The API reports whole seconds rounded down. Avoid a reload before cookie expiry.
     setTimeout(()=>end('Your DocGems session expired. Sign in again.'),(seconds+1)*1000);
   }
-  async function check(){
+  async function check(initial=null){
     if(checking||leaving||busy)return;
     checking=true;
     try{
-      const response=await fetch('/auth/session',{cache:'no-store',redirect:'error'});
-      if(response.status===401){end();return}
-      if(!response.ok)throw Error();
-      const data=await response.json();
+      let data=initial;
+      if(!data){
+        const response=await fetch('/auth/session',{cache:'no-store',redirect:'error'});
+        if(response.status===401){end();return}
+        if(!response.ok)throw Error();
+        data=await response.json();
+      }
       if(!data.session_id||!Number.isFinite(data.expires_in))throw Error();
       if((expected&&data.id!==expected)||(user&&user.session_id!==data.session_id)){
         end('Account or session changed. Workspace refreshed.');return;
@@ -198,9 +212,9 @@ const accountMenu=(()=>{
       if(!user)message('Account menu unavailable. Refresh to retry.');
     }finally{checking=false}
   }
-  function start(id){
+  function start(id,initial){
     expected=id;
-    return check();
+    return check(initial);
   }
   async function signOut(all=false){
     if(busy||leaving)return;

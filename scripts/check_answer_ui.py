@@ -1,4 +1,5 @@
 """Browser regression fixture. All requests are intercepted, including chat and sign-in."""
+from hashlib import sha256
 from pathlib import Path
 from rag_training.pages import page_with_appearance
 from playwright.sync_api import sync_playwright, expect
@@ -74,7 +75,7 @@ def handle(route):
         return route.fulfill(json={'ready':True})
     if path=='/v1/documents':
         return route.fulfill(json=dict(revision='fixture',limits=dict(files=6,file=100000,batch=300000),
-            chunks=len(indexed),documents=[dict(name=n,present=True,chunks=1,versions=[]) for n in indexed]))
+            chunks=len(indexed),documents=[dict(name=n,id=sha256(n.encode()).hexdigest(),present=True,chunks=1,versions=[],size=2048,modified=1760000000) for n in indexed]))
     if path=='/v1/documents/upload':
         assert req.headers['x-docgems-workspace']=='default' and req.headers['x-document-upload']=='1'
         indexed[:]=['first.txt','second.txt']
@@ -118,7 +119,8 @@ def handle(route):
         return route.fulfill(json=[dict(id=key,name=name,top_k=6,chunk_size=1400,instructions='')
                                    for key,name in [('default','Default'),(review_id,'Contracts')]])
     return route.fulfill(status=503,json={})
-with sync_playwright() as pw:
+if __name__ == "__main__":
+    pw=sync_playwright().start()
     b=pw.chromium.launch(**({} if Path(pw.chromium.executable_path).exists() else {'channel':'chrome'}))
     context=b.new_context()
     p=context.new_page()
@@ -385,3 +387,5 @@ with sync_playwright() as pw:
         assert not errors
     context.close()
     b.close()
+
+    pw.stop()

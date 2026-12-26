@@ -19,7 +19,7 @@ from dotenv import load_dotenv
 from fastapi import Query as QueryParam
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
@@ -434,13 +434,49 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict", path="/")
             return {"signed_in": False}
 
+    from .pages import workspace_page
+    public_page = workspace_page(home_page, "/")
+    application_page = workspace_page(home_page, "/dashboard")
+
+    @app.get("/login", include_in_schema=False)
+    @app.get("/dashboard", include_in_schema=False)
+    @app.get("/documents", include_in_schema=False)
+    @app.get("/documents/upload", include_in_schema=False)
+    @app.get("/documents/{document}", include_in_schema=False)
+    @app.get("/chat", include_in_schema=False)
+    @app.get("/chat/history", include_in_schema=False)
+    @app.get("/chat/{conversation}", include_in_schema=False)
+    @app.get("/profile", include_in_schema=False)
+    @app.get("/preferences", include_in_schema=False)
+    @app.get("/settings", include_in_schema=False)
+    @app.get("/403", include_in_schema=False)
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     async def home(request: Request):
         signed_in = bool(sessions and sessions.resolve(request.cookies.get(COOKIE)))
-        page = home_page.replace('data-mode="development"', f'data-mode="{mode}"')
+        path = request.url.path
+        session_data = None
+        if google and request.cookies.get(COOKIE):
+            try:
+                session_data = await run_in_threadpool(google.accounts.session_info, request.cookies[COOKIE], page=True)
+                signed_in = True
+            except HTTPException as exc:
+                if exc.status_code not in (401, 403):
+                    raise
+        if path not in ("/", "/login", "/403") and (google or sessions) and not signed_in:
+            from urllib.parse import quote
+            return RedirectResponse("/login?next=" + quote(path, safe=""), status_code=303)
+        template = public_page if path in ("/", "/login") else application_page
+        page = template.replace('data-mode="development"', f'data-mode="{mode}"')
         if signed_in:
             page = page.replace('data-session="no"', 'data-session="yes"')
-        return HTMLResponse(page, headers={
+        if session_data:
+            # This is the same non-credential identity available via /auth/session.
+            from html import escape
+            import json
+            initial = escape(json.dumps(session_data, default=str), quote=True)
+            page = page.replace("<body ", f'<body data-identity="{initial}" ', 1)
+        return HTMLResponse(page, status_code=403 if path == "/403" else 200, headers={
+            "Cache-Control": "no-store",
             "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; "
                                        "style-src 'unsafe-inline'; img-src data:; connect-src 'self'; "
                                        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
@@ -569,5 +605,13 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             chat_id, turn_id = await run_in_threadpool(chats.save, request, query, result)
             return {"chat_id": chat_id, "turn_id": turn_id, "response": result,
                     **({"temporary": True} if getattr(request.state, "temporary", False) else {})}
+
+    @app.exception_handler(404)
+    async def not_found(request: Request, error):
+        from fastapi.exception_handlers import http_exception_handler
+        if request.scope.get("route") is None and "text/html" in request.headers.get("accept", ""):
+            from .pages import error_page
+            return error_page(404)
+        return await http_exception_handler(request, error)
 
     return app

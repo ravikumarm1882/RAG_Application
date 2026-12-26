@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
 <meta name="description" content="Ask questions across your PDFs, notes, and reports with DocGems and check the sources behind each answer.">
 <title>DocGems · Answers with sources</title>
 <style>
@@ -365,16 +365,16 @@ main{overflow-wrap:anywhere}
 <a data-skip href="#mainContent">Skip to main content</a>
 <header><div class="wrap flex between">
 <a href="#top" class="brand"><svg aria-hidden="true"><use href="#logo"/></svg>DocGems</a>
-<nav aria-label="Page sections"><a href="#examples">Examples</a><a href="#how">How it works</a><a href="#evaluation">Evaluation</a></nav>
-<button type="button" id="displayOpen" aria-haspopup="dialog" aria-controls="displayDialog">Appearance</button>
-<a class="btn outline" href="/docs">API docs <svg class="icon"><use href="#external"/></svg></a>
+<!-- route:navigation --><nav aria-label="Page sections"><a href="#examples">Examples</a><a href="#how">How it works</a><a href="#evaluation">Evaluation</a></nav>
+<!-- route:appearance-button --><button type="button" id="displayOpen" aria-haspopup="dialog" aria-controls="displayDialog">Appearance</button>
+<!-- route:docs --><a class="btn outline" href="/docs">API docs <svg class="icon"><use href="#external"/></svg></a><!-- route:docs-end -->
 </div></header>
-<div class="hero"><div class="wrap">
+<!-- route:hero --><div class="hero"><div class="wrap">
 <div>
 <div class="eyebrow">Document Q&amp;A</div>
 <h1>Upload your files.<br><span>Uncover the gems.</span></h1>
 <p>Ask questions across your PDFs, notes, and reports—and get exact answers pulled straight from your own documents in seconds.</p>
-<div class="flex actions">
+<!-- route:actions --><div class="flex actions">
 <button class="btn primary" id="manage" hidden aria-controls="library">Upload Your First Doc <svg class="icon"><use href="#arrow"/></svg></button>
 <a class="btn primary" id="google" hidden href="/auth/google">Sign in with Google</a>
 <a class="btn outline" id="adminLink" hidden href="/admin">Admin portal</a>
@@ -384,7 +384,7 @@ main{overflow-wrap:anywhere}
 <p id="signinMessage" role="status" hidden></p>
 <p class="reassure" hidden id="privacy">No credit card required • Your files stay private</p>
 </div>
-<svg class="art" viewBox="0 0 610 448" role="img" aria-labelledby="arttitle" xmlns="http://www.w3.org/2000/svg">
+<!-- route:art --><svg class="art" viewBox="0 0 610 448" role="img" aria-labelledby="arttitle" xmlns="http://www.w3.org/2000/svg">
 <title id="arttitle">A magnifying glass over highlighted evidence in a stack of documents</title>
 <defs>
 <pattern id="grid" width="23" height="23" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#86d6c5" opacity=".4"/></pattern>
@@ -444,9 +444,9 @@ main{overflow-wrap:anywhere}
 <path d="M296 170a68 68 0 0 1 49-46" fill="none" stroke="white" stroke-width="6" opacity=".85" stroke-linecap="round"/>
 </g></g>
 <g fill="#b8ffdb"><path d="M475 70q2 17 17 19-15 2-17 19-2-17-17-19 15-2 17-19"/><path d="M100 280q2 13 13 15-11 2-13 15-2-13-13-15 11-2 13-15"/><path d="M506 55q1 9 9 10-8 1-9 10-1-9-9-10 8-1 9-10"/></g>
-</svg>
+</svg><!-- route:art-end -->
 </div></div></div>
-<main id="mainContent" tabindex="-1">
+<!-- route:modules --><main id="mainContent" tabindex="-1">
 <section class="wrap" id="workspaces" hidden aria-labelledby="spaceTitle">
 <div class="flex between"><h2 id="spaceTitle">Knowledge bases</h2>
 <button class="btn outline" type="button" id="newSpace">+ New workspace</button></div>
@@ -711,7 +711,7 @@ main{overflow-wrap:anywhere}
 <button type="button">Find specific dates, numbers, or clauses</button>
 <button type="button">Compare details across my uploaded files</button>
 </div>
-<label>Search terms or question<input id="terms" required maxlength="2000" placeholder="Ask a specific question about your uploaded files..."></label>
+<label>Search terms or question<textarea id="terms" rows="2" required maxlength="2000" placeholder="Ask about your documents…"></textarea></label>
 <label id="keyLabel" hidden>DocGems API key<input id="key" type="password" autocomplete="off" disabled maxlength="256" placeholder="Enter your server key"></label>
 <label>Show<select id="kind"><option value="retrieve">Matching passages</option><option value="ask">Answer with citations</option></select></label>
 <fieldset id="answerModes" hidden aria-describedby="modeHelp">
@@ -735,7 +735,7 @@ main{overflow-wrap:anywhere}
 <p class="hint" role="status" id="status"></p>
 </div></div>
 </section>
-<section class="wrap" id="examples" aria-labelledby="examples-title">
+<!-- route:examples --><section class="wrap" id="examples" aria-labelledby="examples-title">
 <div class="flex between">
 <div><div class="eyebrow">Sample policy guide</div><h2 id="examples-title">See it in action</h2></div>
 <div class="tabs" role="group" aria-label="Example topic">
@@ -755,7 +755,7 @@ main{overflow-wrap:anywhere}
 </div>
 <p class="hint">These examples use the bundled Acme Cloud Services guide. Choose a topic to see another question and its source.</p>
 </section>
-<div class="white">
+<!-- route:steps --><div class="white">
 <section class="wrap" id="how" aria-labelledby="how-title">
 <div class="eyebrow">How it works</div><h2 id="how-title">Three steps to your answer</h2>
 <div class="steps">
@@ -767,7 +767,7 @@ main{overflow-wrap:anywhere}
 <h3>Get exact gems</h3><p>Receive clear answers backed by clickable citations from your own pages.</p></article>
 </div>
 </section></div>
-<section class="wrap evaluate" id="evaluation" aria-labelledby="eval-title">
+<!-- route:evaluation --><section class="wrap evaluate" id="evaluation" aria-labelledby="eval-title">
 <div><div class="eyebrow">Evaluation</div><h2 id="eval-title">Test what the system finds</h2>
 <p>Compare search methods on the same questions. The local evaluation dashboard shows which passages were missed, where answers lacked support, and how results changed over time.</p>
 <a class="link" href="https://github.com/ravikumarm1882/RAG_Application/blob/main/EVALUATION.md">Read the evaluation guide <svg class="icon"><use href="#external"/></svg></a>
@@ -780,12 +780,12 @@ main{overflow-wrap:anywhere}
 <footer class="dark"><div class="wrap flex between">
 <a class="brand" href="#top"><svg aria-hidden="true"><use href="#logo"/></svg>DocGems</a>
 <div class="flex"><a href="https://github.com/ravikumarm1882/RAG_Application#readme">Setup guide</a><a href="/docs">API docs</a><a href="https://github.com/ravikumarm1882/RAG_Application">GitHub</a></div>
-</div></footer>
+</div></footer><!-- route:scripts -->
 
 <!-- appearance -->
 <script>
 const byId=id=>document.getElementById(id);
-const samples=[
+/* examples:start */const samples=[
   [byId('question').textContent,byId('answer').textContent,byId('quote').textContent,10],
   ['When is my invoice due?','Payment is due within 15 days. Invoices are issued on the first day of each month.','Invoices are generated on the 1st of each month and are due within 15 days.',16],
   ['How quickly does Pro support respond?','The Pro plan includes live chat and a 4-hour response time under its service agreement.','Pro Plan ($149/month) includes live chat and a 4-hour response SLA with 99.9% uptime guarantee.',20]
@@ -799,7 +799,7 @@ topics.forEach((button,i)=>button.onclick=()=>{
   byId('quote').textContent=quote;
   byId('location').textContent='observatory.md · Line '+line;
 });
-const panel=byId('chat-panel'), form=byId('queryForm'), results=byId('results'), statusLine=byId('status');
+/* examples:end */const panel=byId('chat-panel'), form=byId('queryForm'), results=byId('results'), statusLine=byId('status');
 const key=byId('key'), kind=byId('kind'), terms=byId('terms'), submit=byId('submit');
 const mode=document.body.dataset.mode,login=byId('login'),logout=byId('logout');
 byId('ai-label').textContent={
@@ -1322,18 +1322,26 @@ if(mode==='supabase'){
   };
   async function session(){
     try{
-      const me=await accountRequest('/auth/me');
+      const initial=JSON.parse(document.body.dataset.identity||'null');
+      delete document.body.dataset.identity;
+      const routed=Boolean(window.workspace), path=location.pathname;
+      const me=initial&&path!=='/profile'?initial:await accountRequest('/auth/me');
+      if(initial&&initial.id!==me.id){accountMenu.end();return}
       google.hidden=true;
       byId('account').hidden=byId('profileLink').hidden=false;
-      byId('identity').textContent=me.email+' / '+me.role.replace('_',' ');
+      if(me.email)byId('identity').textContent=me.email+' / '+me.role.replace('_',' ');
       byId('displayName').value=me.display_name;
       message.textContent='Welcome, '+me.display_name;
       byId('accessHint').textContent='Search your personal document index.';
       accountId=me.id;
-      const menuReady=accountMenu.start(accountId);
-      await initializeSpaces();
-      await setupPersonal();
-      if(document.body.dataset.privacy==='private'){
+      const menuReady=accountMenu.start(accountId,initial);
+      const needsChat=!routed||path==='/chat'||(path.startsWith('/chat/')&&path!=='/chat/history');
+      const remembered=sessionStorage.getItem(spaceKey());
+      const globalPage=['/settings','/profile','/preferences'].includes(path);
+      const needsSpaces=path==='/dashboard'||path==='/documents/upload'||(remembered&&remembered!=='default');
+      if(!routed||(!globalPage&&needsSpaces))await initializeSpaces();
+      const preferencesReady=setupPersonal();
+      if(needsChat&&document.body.dataset.privacy==='private'){
         fetch('/v1/models',{headers:accountHeaders()}).then(r=>r.ok?r.json():null).then(data=>{
           const select=byId('localModel');
           select.replaceChildren(new Option('Automatic',''));
@@ -1341,19 +1349,27 @@ if(mode==='supabase'){
           byId('modelChoice').hidden=select.options.length<2;
         }).catch(()=>{byId('modelChoice').hidden=true;});
       }
-      await menuReady;accountMenu.jump();
+      if(!routed||path==='/preferences')await preferencesReady;
+      if(!routed)await menuReady;
+      accountMenu.jump();
       setHistoryMode(me.history_enabled);
       byId('adminLink').hidden=!['admin','super_admin'].includes(me.role);
-      refreshUsage();
+      if(!routed||path==='/profile')refreshUsage();
       byId('manage').hidden=false;
       byId('libraryTitle').textContent='Documents · '+workspaceName;
       byId('chat-title').textContent='Chat · '+workspaceName;
       byId('watch').parentElement.hidden=true;
       byId('reindex').textContent='Reindex my documents';
+      if(routed){
+        window.workspace.start(me,preferencesReady);
+        return;
+      }
       const ready=await fetch('/ready',{headers:accountHeaders()});
       if(ready.status===401){accountMenu.end();return}
       personalReady(ready.ok);
+
     }catch{
+      window.workspace?.failed();
       if(google.hidden)byId('personalIndex').textContent='Could not load workspace or index. Please refresh.';
     }
   }
@@ -1368,7 +1384,8 @@ if(mode==='supabase'){
   };
   byId('viewActivity').onclick=accountMenu.activity;
   byId('googleLogout').onclick=()=>accountMenu.signOut();
-  session();
+  if(!document.body.dataset.page)session();
+  else if(document.body.dataset.session==='yes')document.addEventListener('DOMContentLoaded',session,{once:true});
 }
 async function signInWithPassword(){
   if(active)return;
@@ -1386,6 +1403,7 @@ async function signInWithPassword(){
         response.status===429?'Too many attempts. Try again in one minute.':'Could not update your session.';
       return;
     }
+    if(window.workspace){location.replace(workspace.destination());return}
     form.reset();login.reset();notice();updateAccess(true);
     terms.focus();
   }catch{
@@ -1435,6 +1453,7 @@ if(location.protocol==='file:'){
 }
 byId('open').onclick=()=>{
   if(location.protocol==='file:'){location.href='http://127.0.0.1:8000/';return}
+  if(window.workspace){workspace.openChat();return}
   if(panel.hidden&&accountId)loadChats();
   panel.hidden=false;
   byId('open').setAttribute('aria-expanded','true');
@@ -1460,6 +1479,7 @@ function append(parent,tag,text){
 }
 const chosen=new Set();
 function syncScope(){
+  window.workspace?.scope();
   byId('chatScope').hidden=!chosen.size;
   const names=byId('scopeNames');names.replaceChildren();names.className='turnTools';
   for(const file of chosen){
@@ -1659,6 +1679,7 @@ sessionChat.onclick=()=>{
   if((results.childElementCount||terms.value)&&!confirm('Start a new chat? Unsaved messages and draft text will be cleared.'))return;
   const next=!sessionTemporary;
   resetChat();
+  window.workspace?.activeChat(null);
   sessionTemporary=next;
   setHistoryMode(saving);
   terms.focus();
@@ -1674,6 +1695,7 @@ window.addEventListener('keydown',e=>{
   if(k==='c'){e.preventDefault();byId('open').click()}
   if(k==='f'&&accountId&&!active){
     e.preventDefault();expandHistory(true);
+    if(window.workspace&&panel.hidden){location.assign('/chat/history');return}
     if(panel.hidden)byId('open').click();
     if(historyPanel.inert)focusSearch=true;else findChats.focus();
   }
@@ -1726,8 +1748,8 @@ async function loadChats(restore=true,selected=null,mutation=null){
     if(changed?.branch)selected=changed.branch;
     if(version!==historyVersion)return;
     if(mutation&&restore)resetChat();
-    const all=await historyRequest('?q='+encodeURIComponent(findChats.value.trim()));
-    const chats=all.filter(c=>c.archived===(chatFilter.value==='archived'));
+    const all=await historyRequest((location.pathname==='/chat/history'?'?context=true&q=':'?q=')+encodeURIComponent(findChats.value.trim()));
+    const chats=all.filter(c=>c.archived===(chatFilter.value==='archived')&&(!window.workspace||workspace.includeChat(c)));
     if(version!==historyVersion)return;
     const soon=chat=>chat.expires_at&&Date.parse(chat.expires_at)-Date.now()<=7*86400000;
     const count=all.filter(soon).length,warning=byId('expiryWarning');
@@ -1745,7 +1767,8 @@ async function loadChats(restore=true,selected=null,mutation=null){
         button.title+=' · '+date.toLocaleString();
       }
       button.dataset.id=chat.id;
-      button.onclick=()=>loadChats(true,chat.id);
+      window.workspace?.historyRow(button,chat);
+      button.onclick=()=>window.workspace?location.assign('/chat/'+chat.id):loadChats(true,chat.id);
     }
     if(restore){
       const id=selected||chats[0]?.id;
@@ -1754,6 +1777,7 @@ async function loadChats(restore=true,selected=null,mutation=null){
       results.replaceChildren();
       sessionTemporary=false;setHistoryMode(saving);
       chatId=chat?.id||null;
+      window.workspace?.restore(chat);
       for(const turn of chat?.turns||[]){
         const {reply}=addQuestion(turn.question);
         displayTurn(reply,turn);
@@ -1764,6 +1788,7 @@ async function loadChats(restore=true,selected=null,mutation=null){
     byId('pinChat').textContent=currentChat?.pinned?'Unpin':'Pin';
     byId('archiveChat').textContent=currentChat?.archived?'Unarchive':'Archive';
     showTitle(chatId?currentChat?.title:null);
+    window.workspace?.activeChat(chatId);
     statusLine.textContent='';
     return true;
   }catch(error){
@@ -1810,7 +1835,7 @@ function displayTurn(reply,turn){
     const button=append(bar,'button',label);
     button.type='button';
     button.onclick=async()=>{
-      if(active||submit.disabled)return;
+      if(active||submit.disabled||window.workspace?.blocked())return;
       try{await run()}catch(error){statusLine.textContent=error.message}
     };
     return button;
@@ -2045,7 +2070,7 @@ async function sendQuestion(retry){
       historyPanel.inert=false;
       stopChat.hidden=true;
       active=null;setHistoryMode(saving);submit.disabled=false;key.readOnly=false;
-      if(reply.isConnected)results.scrollTop=Math.max(message.offsetTop,reply.offsetTop-results.clientHeight/3);
+      if(reply.isConnected&&(!window.workspace||workspace.follow()))results.scrollTop=Math.max(message.offsetTop,reply.offsetTop-results.clientHeight/3);
     }
   }
 };
@@ -2054,8 +2079,8 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
   const library=byId('library'), info=byId('libraryStatus'), watch=byId('watch');
   const picker=byId('uploads'), list=byId('documents');
   let state, busy=false;
-  async function requestLibrary(body,check=false,target=workspaceId){
-    const response=await fetch('/v1/documents'+(check?'?check=true':''),body?
+  async function requestLibrary(body,check=false,target=workspaceId,query=''){
+    const response=await fetch('/v1/documents'+(check?'?check=true':query),body?
       {method:'POST',headers:{'Content-Type':'application/json',...accountHeaders(target)},body:JSON.stringify(body)}:
       {headers:accountHeaders(target)});
     if(response.status===401)accountMenu.end();
@@ -2091,18 +2116,20 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
     }
   }
   async function resume(){
-    const job=await jobStatus();
+    const initial=await requestLibrary(null,false,workspaceId,'?initial=true');
+    const job=initial.job||{};
     if(job.state==='running')return waitForJob(job.id);
-    await refresh();
+    await refresh(initial);
     if(job.state==='failed')return 'Last job failed. '+job.detail;
   }
-  async function refresh(){
-    state=await requestLibrary();
+  async function refresh(initial){
+    state=initial||await requestLibrary();
+    window.workspace?.documents(state);
     byId('versionOutput').replaceChildren();
     const limits=state.limits;
-    byId('uploadLimits').textContent='PDF, Word, Excel, PowerPoint, CSV, text, PNG, JPEG and WebP • Max '+limits.file/1048576+' MB per file';
+    byId('uploadLimits').textContent='PDF, Word, Excel, PowerPoint, CSV, text, PNG, JPEG and WebP • Max '+Number((limits.file/1048576).toFixed(3))+' MB per file';
     byId('selection').textContent=picker.files.length?selectionText():
-      'Markdown also supported • Up to '+limits.files+' files, '+limits.batch/1048576+' MB total';
+      'Markdown also supported • Up to '+limits.files+' files, '+Number((limits.batch/1048576).toFixed(3))+' MB total';
     list.replaceChildren();
     const count=state.documents.filter(d=>d.chunks).length;
     if(accountId){
@@ -2133,16 +2160,18 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
     }
     list.replaceChildren();
     for(const doc of docs){
+      if(window.workspace&&!workspace.matches(doc))continue;
       const labels=doc.labels||{};
       if((folder&&labels.folder!==folder)||(category&&labels.category!==category))continue;
       const row=append(list,'article','');
       const head=append(row,'div','');head.className='flex between';
       const label=append(head,'label','');
-      if(doc.chunks){
+      if(doc.present&&doc.chunks){
         const box=append(label,'input','');box.type='checkbox';box.value=doc.name;
         box.onchange=()=>{if(box.checked)chosen.add(doc.name);else chosen.delete(doc.name);syncScope()};
       }
       append(label,'strong',doc.name);
+      window.workspace?.row(row,doc);
       append(head,'small',!doc.present?'Missing from folder':doc.chunks?doc.chunks+' chunks':'Not indexed');
       const tags=(labels.tags||'').split(',').map(t=>t.trim()).filter(Boolean);
       const meta=[labels.folder||'Unfiled',labels.category,...tags.map(t=>'#'+t)].filter(Boolean);
@@ -2372,6 +2401,7 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
     byId('privacy').hidden=false;
     byId('manage').hidden=false;
   }
+  window.libraryActions={resume:()=>run(resume),filter:filterDocs,requestLibrary,jobStatus};
   byId('manage').onclick=()=>{
     library.hidden=false;library.scrollIntoView();run(resume);
   };
@@ -2385,7 +2415,18 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
     if(!selected.length)return 'Choose files first.';
     const limits=state.limits;
     if(selected.length>limits.files)return 'Choose fewer files.';
-    if(selected.some(f=>!f.size||f.size>limits.file))return 'Check for empty or oversized files.';
+    const errors=selected.flatMap(file=>{
+      const valid=picker.accept.split(',').some(ext=>file.name.toLowerCase().endsWith(ext));
+      const issue=!valid?'unsupported format':!file.size?'empty file':file.size>limits.file?'file too large':'';
+      return issue?[file.name+' — '+issue]:[];
+    });
+    if(errors.length){
+      if(!window.workspace||chat)return errors.join(' · ');
+      const valid=selected.filter(file=>picker.accept.split(',').some(ext=>file.name.toLowerCase().endsWith(ext))
+        &&file.size&&file.size<=limits.file);
+      if(!valid.length||!confirm(errors.join('\n')+'\nUpload only the remaining '+valid.length+' valid files?'))return errors.join(' · ');
+      selected=valid;
+    }
     if(selected.reduce((n,f)=>n+f.size,0)>limits.batch)return 'Batch exceeds the total upload limit.';
     const target=chat?workspaceId:accountId?destination.value:workspaceId;
     const label=chat?workspaceName:accountId?destination.selectedOptions[0]?.textContent:'your library';
@@ -2404,7 +2445,9 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
     if((accountId||replacements.length)&&!confirm('Upload and index '+count+' in “'+label+'”?'+warning))
       return 'Upload cancelled.';
     const job=await uploadFiles(form,target,current.revision);
+    info.textContent='Transfer complete. Processing documents…';
     const result=await waitForJob(job,target);
+    if(!chat&&window.workspace)workspace.uploaded(target,names,target===workspaceId?state:await requestLibrary(null,false,target));
     if(chat){
       const attached=state.documents.filter(d=>d.present&&d.chunks&&names.has(d.name.toLowerCase()));
       for(const doc of attached)chosen.add(doc.name);

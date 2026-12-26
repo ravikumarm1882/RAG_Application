@@ -1,5 +1,7 @@
 # DocGems
 
+Open **Dashboard** to switch workspaces, **Documents** to select indexed files or **AI Chat** to ask questions. See the [workspace guide, route map and screenshots](SAAS_REDESIGN.md).
+
 ## Private AI inference controls (v1.19.5)
 
 If DocGems is busy, wait a moment and retry. Operators can [configure local inference](INFERENCE.md) to balance response time and memory usage.

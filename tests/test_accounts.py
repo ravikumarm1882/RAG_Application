@@ -1023,6 +1023,10 @@ class DatabaseTests(unittest.TestCase):
         for route in ("/admin", "/admin/overview", path + "/usage"):
             self.assertEqual(member.get(route).status_code, 403)
             self.assertEqual(owner.get(route).status_code, 200)
+        forbidden = member.get("/admin", headers={"Accept": "text/html"})
+        self.assertEqual(forbidden.status_code, 403)
+        self.assertIn("Access denied", forbidden.text)
+        self.assertNotIn("modelPanel", forbidden.text)
         self.assertIn("Admin portal", owner.get("/admin").text)
         found = owner.get("/admin/users", params={"search": str(self.member)}).json()
         self.assertEqual([r["id"] for r in found], [str(self.member)])
@@ -1347,6 +1351,33 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(data["response"]["review"], {"reason": "no_passages"})
         turns = user.get("/v1/chats/" + data["chat_id"]).json()["turns"]
         self.assertEqual(turns[0]["response"]["review"], {"reason": "no_passages"})
+
+    def test_signed_in_page_identity(self):
+        import json
+        from html import unescape
+        import re
+        user = self.login(self.member)
+        page = user.get("/dashboard")
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page.headers["cache-control"], "no-store")
+        identity = json.loads(unescape(re.search(r'data-identity="([^"]+)"', page.text)[1]))
+        self.assertEqual(identity.pop("history_enabled"), user.get("/auth/me").json()["history_enabled"])
+        self.assertNotIn("email", identity)
+        self.assertEqual(identity["id"], str(self.member))
+        self.assertEqual(identity["session_id"], user.get("/auth/session").json()["session_id"])
+
+    def test_document_context(self):
+        user = self.login(self.member)
+        with patch("rag_training.api.RAGPipeline.retrieve", return_value=[]):
+            result = user.post("/v1/chats/send", headers=POST, json={
+                "action": "retrieve", "question": "Check this", "files": ["notes.txt"]})
+        self.assertEqual(result.status_code, 200, result.text)
+        url = "/v1/chats/" + result.json()["chat_id"]
+        turn = user.get(url).json()["turns"][0]
+        self.assertEqual(turn["selected_files"], ["notes.txt"])
+        self.assertEqual(turn["response"], [])
+        self.assertEqual(user.get("/v1/chats?context=true&q=notes").json()[0]["selected_files"], ["notes.txt"])
+        self.assertEqual(self.login(self.other).get(url).status_code, 404)
 
     def test_saved_chats(self):
         user = self.login(self.member)

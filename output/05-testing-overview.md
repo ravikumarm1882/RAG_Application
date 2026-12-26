@@ -8,7 +8,7 @@ Use `python -m scripts.recall --check` to compare hybrid evidence recall. CI pub
 
 Verify automatic routing with fixed hardware fixtures and a local Ollama request. Check manual selection resets after submission at both browser widths.
 
-Python unittest discovery includes 251 tests in v1.19.5. Of these, 34 require an isolated PostgreSQL instance. Verify preference persistence, account isolation, export and key rotation before release.
+Python unittest discovery includes 255 tests in v1.19.6. Of these, 36 require an isolated PostgreSQL instance. Verify preference persistence, account isolation, export and key rotation before release.
 
 ## Run locally
 

@@ -1,0 +1,39 @@
+<button id="drawer" aria-expanded="false" aria-controls="rail">Menu</button>
+<nav id="rail" aria-label="Workspace" hidden></nav>
+<div id="shade" hidden></div>
+<div id="stage">
+<div id="heading"><h1 id="pageTitle"></h1><div class="links" id="actions"></div></div>
+<p id="feedback" role="status"></p>
+<div id="summaryView"></div>
+</div>
+<!-- public -->
+<nav id="publicLinks" aria-label="Home">
+<a href="/">Home</a><a href="#features">Features</a><a href="#how">How It Works</a><a href="#about">About</a>
+</nav>
+<dialog id="signinDialog" aria-labelledby="signinTitle">
+  <button type="button" id="dismissLogin" aria-label="Close sign in">×</button>
+  <svg width="40" height="40" aria-hidden="true"><use href="#logo"/></svg>
+  <h2 id="signinTitle">Sign in to DocGems</h2>
+  <div id="signinControls"></div>
+</dialog>
+<div id="landing">
+<section class="intro"><div><small>DOCUMENT INTELLIGENCE</small>
+<h1>Ask questions about <em>your documents.</em></h1>
+<p>Upload your files. Compare what they say and trace answers back to the source.</p>
+<div class="links" id="heroLinks" aria-live="polite">Checking access…</div></div>
+<!-- illustration --></section>
+<section id="features"><small>FEATURES</small><h2>From files to evidence</h2><div class="cards">
+<article><svg aria-hidden="true"><use href="#search"/></svg><h3>Find the right passage</h3>Search notes and reports for a specific date, clause or figure.</article>
+<article><svg aria-hidden="true"><use href="#chat"/></svg><h3>Ask across files</h3>Compare policies and check how requirements differ.</article>
+<article><svg aria-hidden="true"><use href="#check"/></svg><h3>Verify answers</h3>Read cited excerpts before making a decision.</article></div></section>
+<!-- demo -->
+<section id="how"><small>HOW IT WORKS</small><h2>Start with a question</h2>
+<ol class="cards"><li>Upload a file and follow indexing.</li><li>Organize and select ready files.</li><li>Ask about the selection.</li><li>Review findings and sources.</li></ol></section>
+<!-- evaluation -->
+<section id="about"><small>ABOUT DOCGEMS</small><h2>Review the details that matter</h2>
+<p>DocGems helps people check contracts, explore research and compare reports against original passages. Available tools depend on your deployment and access.</p>
+<details><summary>Which files can I use?</summary>Document libraries support PDF, Word, Excel, PowerPoint, CSV, Markdown, text, PNG, JPEG and WebP. The upload page shows your server’s limits.</details>
+<details><summary>Where are questions processed?</summary><span id="processing"></span> Check your organization’s rules before adding sensitive material.</details>
+<details><summary>Can an answer miss information?</summary>Yes. Check cited passages and use matching passages to inspect the underlying text.</details>
+<div class="links" id="closing"></div></section></div>
+<footer id="fullFooter"><strong>DocGems</strong><div>Product<a href="#features">Features</a><a href="#how">How It Works</a></div><div>Resources<a href="#about">About &amp; FAQ</a><a href="#examples">Example questions</a><a href="#evaluation">Evaluation</a><a href="/docs">API docs</a></div><div id="footLinks">Workspace</div></footer>

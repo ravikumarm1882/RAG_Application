@@ -131,12 +131,12 @@ class Conversations:
                     "UPDATE docgems.conversations SET updated_at=clock_timestamp() "
                     "WHERE user_id=%s AND id=%s RETURNING id", (uid, chat_id)).fetchone())
             turn_id = self.append(db, uid, chat_id, dict(question=query.question, action=query.action,
-                                                        response=response, revision=None))
+                                                        response=response, revision=None, selected_files=query.files))
             return chat_id, turn_id
 
     def register(self, app):
         @app.get("/v1/chats")
-        def recent(request: Request, q: str = Query("", max_length=200)):
+        def recent(request: Request, q: str = Query("", max_length=200), context: bool = False):
             with self.scope(request) as (db, uid):
                 chats = db.execute("""
                     SELECT id,title,protected,updated_at,pinned,archived,
@@ -144,11 +144,25 @@ class Conversations:
                                                 WHERE id=%s), 0) * interval '1 day' AS expires_at
                     FROM docgems.conversations WHERE user_id=%s ORDER BY pinned DESC,updated_at DESC,id
                 """, (uid, uid)).fetchall()
+                if context and chats:
+                    # The same workspace-scoped transaction and encryption policy apply to titles and turns.
+                    latest = db.execute("""
+                        SELECT DISTINCT ON (conversation_id) id,conversation_id,protected,response
+                        FROM docgems.turns WHERE user_id=%s ORDER BY conversation_id,id DESC
+                    """, (uid,))
+                    by_id = {chat["id"]: chat for chat in chats}
+                    for row in latest:
+                        cid = row["conversation_id"]
+                        if cid in by_id:
+                            self.crypto.turn(uid, cid, row)
+                            response = row["response"]
+                            replay = response.get("replay") if isinstance(response, dict) else None
+                            by_id[cid]["selected_files"] = row.get("selected_files") or (replay or {}).get("files")
                 term = q.casefold()
                 matches = set()
                 for chat in chats:
                     self.crypto.reveal("conversations", uid, chat["id"], chat)
-                    if term in chat["title"].casefold():
+                    if term in chat["title"].casefold() or any(term in name.casefold() for name in chat.get("selected_files") or []):
                         matches.add(chat["id"])
                 if len(matches) != len(chats):
                     with db.cursor(name="chat_search") as cursor:

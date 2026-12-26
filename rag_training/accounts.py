@@ -128,7 +128,7 @@ class Accounts:
                            (fields["display_name"], fields["protected"], user["id"]))
             return user
 
-    def session_info(self, token):
+    def session_info(self, token, *, page=False):
         with self.connection() as db:
             user = self.current(db, token)
             row = db.execute("SELECT session_id, floor(extract(epoch FROM expires_at-now()))::int AS expires_in "
@@ -140,7 +140,7 @@ class Accounts:
                                "(SELECT audit_alias FROM docgems.profiles WHERE id=%s) LIMIT 1",
                                (user["id"],)).fetchone()
             return dict(**row, id=user["id"], display_name=user["display_name"], role=user["role"],
-                        sign_in_alert=bool(alert))
+                        sign_in_alert=bool(alert), **({"history_enabled": user["history_enabled"]} if page else {}))
 
     def logout(self, token, expected=None):
         with self.connection() as db:

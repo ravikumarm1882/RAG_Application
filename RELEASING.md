@@ -1,5 +1,7 @@
 # Releasing DocGems
 
+For v1.19.6 run the PostgreSQL suite, `python -m scripts.check_answer_ui` and `python -m scripts.check_workspace`. Check [sign-in, saved context, route access and dashboard requests](SAAS_REDESIGN.md). Restart the application after updating. No migration or reindex is required.
+
 For v1.19.5 run the PostgreSQL suite and browser checks. Review [local inference limits](INFERENCE.md) and verify busy responses, cancellation and recovery before tuning capacity.
 
 For v1.19.4 run `python -m scripts.check_verification`, `python scripts/check_auto.py`, the PostgreSQL suite and browser checks. Review [false answers and false abstentions](ANSWER_VERIFICATION.md). No migration or reindex is required.

@@ -86,9 +86,20 @@ def register_admin(app, accounts, plan, root, privacy, *, private=False):
 
     @app.get("/admin", response_class=HTMLResponse, include_in_schema=False)
     def portal(request: Request):
-        with accounts.connection() as db:
-            authorize(db, request)
-        return HTMLResponse(page, headers={"Content-Security-Policy":
+        try:
+            with accounts.connection() as db:
+                authorize(db, request)
+        except HTTPException as error:
+            if "text/html" not in request.headers.get("accept", ""):
+                raise
+            if error.status_code == 401:
+                from fastapi.responses import RedirectResponse
+                return RedirectResponse("/login?next=/admin", status_code=303)
+            if error.status_code == 403:
+                from .pages import error_page
+                return error_page(403)
+            raise
+        return HTMLResponse(page, headers={"Cache-Control": "no-store", "Content-Security-Policy":
             "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
             "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
 

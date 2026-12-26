@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rag-training"
-version = "1.19.5"
+version = "1.19.6"
 description = "A training project for citation-backed retrieval and answer generation"
 requires-python = ">=3.10"
 dynamic = ["dependencies"]
@@ -25,7 +25,7 @@ rag-training = "rag_training.cli:main"
 packages = ["rag_training"]
 
 [tool.setuptools.package-data]
-rag_training = ["admin.html", "dashboard.html", "home.html", "appearance.html", "account_menu.html", "thresholds.json"]
+rag_training = ["admin.html", "dashboard.html", "home.html", "workspace.html", "workspace.js", "workspace.css", "appearance.html", "account_menu.html", "thresholds.json"]
 
 [tool.setuptools.dynamic]
 dependencies = {file = ["requirements.txt"]}
