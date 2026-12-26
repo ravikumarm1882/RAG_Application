@@ -58,9 +58,9 @@ class Sessions:
         candidate = password_hash(password, stored.split(":")[0])
         return tenant if hmac.compare_digest(candidate, stored) else None
 
-    def issue(self, tenant):
+    def issue(self, tenant, username):
         token = secrets.token_urlsafe(32)
-        self.tokens[token] = (tenant, time.monotonic() + LIFETIME)
+        self.tokens[token] = (tenant, time.monotonic() + LIFETIME, username, secrets.token_hex(16))
         if len(self.tokens) > 4096:
             self.tokens.popitem(last=False)
         return token

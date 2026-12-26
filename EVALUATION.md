@@ -1,5 +1,7 @@
 # RAG evaluation
 
+For v1.19.0.1 apply migration 012 to the disposable database after 011 and review [audit checks](SIGN_IN_AUDIT.md). Verify retention on disposable records, denied access, alert thresholds and CSV and Excel downloads. Then run unittest discovery with disposable PostgreSQL and `python -m scripts.check_answer_ui`. Check [sign-out](SESSION_MANAGEMENT.md) across roles, devices and tabs, including session expiry and isolation between usernames on the same tenant.
+
 For v1.19.0 run unittest discovery with disposable PostgreSQL and `python -m scripts.check_answer_ui`. Verify [local model management](LOCAL_MODELS.md) with a temporary policy, including offline handling, digest replacement, role restrictions and embedding restart. Keep production model settings unchanged.
 
 For v1.18.4 run `python -m scripts.check_answer_ui` and unittest discovery with disposable PostgreSQL. Check workspace isolation, explicit Automatic, stale writes, inherited changes and single-question precedence. Review [upgrade compatibility](WORKSPACE_PREFERENCES.md) before deployment.

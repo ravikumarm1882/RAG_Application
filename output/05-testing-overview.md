@@ -1,6 +1,6 @@
 # Testing overview
 
-Python unittest discovery includes 198 tests in v1.19.0. Of these, 28 require an isolated PostgreSQL instance. Verify preference persistence, account isolation, export and key rotation before release.
+Python unittest discovery includes 204 tests in v1.19.0.1. Of these, 31 require an isolated PostgreSQL instance. Verify preference persistence, account isolation, export and key rotation before release.
 
 ## Run locally
 
@@ -32,15 +32,15 @@ Remove-Item Env:DOCGEMS_TEST_DSN
 
 ## Test inventory by responsibility
 
-All files below are under `tests/`. Counts are test methods in v1.19.0. Start with the module closest to the change and run the full suite before release.
+All files below are under `tests/`. Counts are test methods in v1.19.0.1. Start with the module closest to the change and run the full suite before release.
 
 | Module | Tests | Representative checks |
 | --- | ---: | --- |
-| `test_accounts.py` | 43 | Google identity, PKCE, user isolation, administration, privacy, preferences, cleanup, encryption and workspace chats |
+| `test_accounts.py` | 46 | Google identity, PKCE, user isolation, administration, privacy, preferences, cleanup, encryption and workspace chats |
 | `test_customization.py` | 6 | Subject-specific prices, conflicting sources, deadlines and style isolation |
 | `test_answer_modes.py` | 8 | Depth, ranking, request isolation, file filters, input budgets and strict validation |
 | `test_api.py` | 11 | Tenant access, invalid requests, admission limits, recovery and redacted failures |
-| `test_auth.py` | 6 | Browser credentials, login and authentication boundaries |
+| `test_auth.py` | 8 | Browser credentials, password history and session isolation |
 | `test_document_crypto.py` | 4 | Rotation, tampering, migration recovery and workspace isolation |
 | `test_library.py` | 17 | Uploads, extraction, file handling, previews, versions and analysis |
 | `test_launcher.py` | 6 | Local URLs, reuse, startup rollback, readiness and shutdown |
@@ -56,6 +56,7 @@ All files below are under `tests/`. Counts are test methods in v1.19.0. Start wi
 | `test_model_management.py` | 4 | Inventory, approved digests, capabilities and staged embedding changes |
 | `test_runtime.py` | 8 | Retry timing, circuit recovery, deadlines, cancellation, caches and trace privacy |
 | `test_evaluation.py` | 7 | Dataset handling, answer and retrieval metrics |
+| `test_release_tags.py` | 1 | Stable version filtering and numeric maintenance tag ordering |
 | `test_quality.py` | 6 | Report aggregation, dashboard and threshold gates |
 
 Tests combine direct Python calls, temporary files, mock providers and FastAPI's in-process TestClient. Mocking the provider keeps assertions focused on application behavior. Database integration tests additionally exercise actual grants and row policies.

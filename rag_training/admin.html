@@ -62,6 +62,14 @@ html[data-theme=dark] #notice{color:var(--sea)}
 #modelList article>div{min-width:0;flex:1 1 220px}
 #modelPanel .fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
 #modelResult,#modelHealth{font-weight:600;margin-top:12px}
+#auditFilters .fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));margin-block:14px}
+#auditFilters small{display:block;margin-top:5px}
+#auditFilters details{background:var(--tint);padding:12px;border-radius:10px;margin-block:14px}
+#auditFilters summary{cursor:pointer;font-weight:600}
+#alertCount,.auditWarning{color:var(--danger);font-weight:650}
+#directory .auditWarning{display:block;margin:6px 0}
+#directory article small{display:block}
+#directory article button{margin:6px 6px 0 0}
 </style></head><body>
 <a data-skip href="#mainContent">Skip to main content</a>
 <header><div class="row between"><strong>◇ DocGems</strong><span id="role"></span><button type="button" id="displayOpen" aria-haspopup="dialog" aria-controls="displayDialog">Appearance</button>
@@ -96,6 +104,24 @@ html[data-theme=dark] #notice{color:var(--sea)}
 </section>
 <div id="workspace">
 <section class="box"><form id="search" class="row"><input type="search" id="term" aria-label="Search users" placeholder="Name, email or user ID" maxlength="254"><button class="primary">Search</button></form>
+<form id="auditFilters" hidden>
+<h2>Audit log</h2>
+<p id="auditPolicy" class="muted"></p>
+<div class="fields">
+<label>From (UTC)<input type="date" name="start"><small>Include this day.</small></label>
+<label>Through (UTC)<input type="date" name="end"><small>Include this day.</small></label>
+<label>Account alias<input name="alias" maxlength="36" placeholder="Actor or target"><small>Use an alias from an event below.</small></label>
+<label>Event<input name="event" list="auditActions" placeholder="All events" maxlength="256"><small>Choose or enter the exact action.</small></label>
+<datalist id="auditActions"><option value="login"><option value="logout"><option value="logout_all"><option value="session_revoked"><option value="session_expired"><option value="audit_identity"></datalist>
+<label>Outcome<select name="outcome"><option value="">Any outcome</option><option value="allowed">Allowed</option><option value="denied">Denied</option></select><small>Includes denied attempts.</small></label>
+<label>Alerts<select name="alerts"><option value="">All events</option><option value="true">Alerts only</option></select><small>Review sign-in patterns.</small></label>
+</div>
+<div class="row"><button class="primary">Apply filters</button><button type="button" id="clearAudit">Clear</button>
+<button type="button" id="auditCSV">Export CSV</button><button type="button" id="auditXLSX">Export Excel</button></div>
+<details><summary>Reading the audit log</summary>
+<p>Times below use your device time zone. Filters use UTC. Device labels are estimates from the sign-in request. Alerts flag a changed browser or device, or five or more failed sign-ins across the server in ten minutes. Review the evidence before taking action.</p>
+<p>Exports include up to 10,000 matching events and keep aliases. Narrow the filters for larger results. Sign in within 15 minutes to export. Only recently signed-in super admins can look up a current identity. Lookups and exports are logged.</p>
+</details></form>
 <div id="summary"></div>
 <div id="directory"></div>
 <div class="row between"><button id="prev">Previous</button><small id="page"></small><button id="next">Next</button></div>
@@ -136,7 +162,8 @@ async function api(path,body){
     const detail=(await res.json().catch(()=>({}))).detail;
     throw Error(typeof detail==='string'?detail:'Check model settings and refresh the dashboard.');
   }
-  if(res.status===401){location.replace('/');throw Error('Sign in again.')}
+  if(res.status===401){accountMenu.end();throw Error('Sign in again.')}
+  if(path.startsWith('audit/identity/')&&!res.ok)throw Error(res.status===404?'No current identity for this alias.':'Super admin sign-in within 15 minutes required.');
   if(res.status===403)throw Error(path.startsWith('privacy/')?'Super admin access and a sign-in within 15 minutes are required.':'Access denied. Check your permissions.');
   if(!res.ok)throw Error(res.status===422?'Check the form values.':'Request failed. Refresh and try again.');
   return res.json();
@@ -305,8 +332,49 @@ async function showModels(){
     });
   };
 }
+let appliedAudit='';
+function auditQuery(){
+  const params=new URLSearchParams();
+  for(const [k,v] of new FormData(el('auditFilters')))if(v.trim())params.set(k,v.trim());
+  return params.toString();
+}
+el('auditFilters').onsubmit=e=>{e.preventDefault();appliedAudit=auditQuery();start('audit')};
+el('clearAudit').onclick=()=>{el('auditFilters').reset();appliedAudit='';start('audit')};
+for(const kind of ['csv','xlsx']){
+  el('audit'+kind.toUpperCase()).onclick=()=>run(async()=>{
+    if(!el('auditFilters').reportValidity())return;
+    const r=await fetch('/admin/audit/export?kind='+kind+'&'+auditQuery(),{method:'POST',redirect:'error',
+      headers:{'Content-Type':'application/json','X-DocGems-Account':overview.actor},body:'{}'});
+    if(r.status===401){accountMenu.end();return}
+    if(!r.ok)throw Error(r.status===413?'Narrow your filters to 10,000 events.':r.status===403?'Sign in again to export.':'Check your filters and retry.');
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(await r.blob());link.download='docgems-audit.'+kind;
+    link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+  });
+}
+function auditItem(item,row){
+  const info=row.details||{};
+  if(info.alert)add(item,'span',info.alert,'auditWarning');
+  const description=[info.browser,info.platform,info.device,info.network,info.reason,
+    info.duration_seconds!=null?info.duration_seconds+' seconds':''].filter(Boolean).join(' / ');
+  if(description)add(item,'small',description);
+  for(const [key,alias] of [['actor',row.actor],['target',row.target]]){
+    if(key==='target'&&row.actor===alias)continue;
+    const filter=add(item,'button','Filter '+key);
+    filter.onclick=()=>{el('auditFilters').elements.alias.value=alias;el('auditFilters').requestSubmit()};
+    if(overview.role!=='super_admin')continue;
+    const identity=add(item,'button','Identify '+key);
+    identity.onclick=()=>run(async()=>{
+      if(!confirm('Look up this account? This action is audited.'))return;
+      const data=await api('audit/identity/'+encodeURIComponent(alias),{});
+      const note=add(item,'p',data.display_name+' / '+data.email);
+      note.setAttribute('role','status');setTimeout(()=>note.remove(),30000);
+    });
+  }
+}
 async function load(){
   const log=section==='audit',directory=section==='people';
+  el('auditFilters').hidden=!log;
   el('summary').replaceChildren();
   el('detail').replaceChildren();el('directory').replaceChildren();
   el('workspace').classList.toggle('audit',!directory);
@@ -314,6 +382,10 @@ async function load(){
   for(const id of ['people','audit','privacy','models'])el(id).setAttribute('aria-pressed',String(section===id));
   el('health').textContent='Checking services…';
   overview=await api('overview');
+  accountMenu.start(overview.actor);
+  el('audit').textContent=overview.alerts?'Audit log ('+overview.alerts+' alerts in 24h)':'Audit log';
+  el('auditPolicy').textContent='Retention: '+(overview.audit_days?overview.audit_days+' days':'indefinite')+
+    ' / IP recording: '+(overview.audit_ip||'off')+'.';
   if(overview.display)displaySettings.attach(overview.actor,overview.display.appearance,overview.display.version);
   el('models').hidden=!overview.local_models;
   if(section==='models'&&!overview.local_models){section='people';return load()}
@@ -332,7 +404,7 @@ async function load(){
   if(section==='models')return showModels();
   if(section==='privacy')return showPrivacy();
   if(log)add(el('summary'),'p','Actor and target are audit aliases. They cannot be used as user IDs.','muted');
-  const rows=await api((log?'audit?':'users?search='+encodeURIComponent(query)+'&')+'offset='+offset);
+  const rows=await api((log?'audit?'+appliedAudit+'&':'users?search='+encodeURIComponent(query)+'&')+'offset='+offset);
   el('prev').disabled=!offset;el('next').disabled=rows.length<50;
   el('page').textContent='Page '+(1+offset/50);
   if(!rows.length)add(el('directory'),'p','No results on this page.');
@@ -341,6 +413,7 @@ async function load(){
       const item=add(el('directory'),'article','');
       add(item,'strong',row.action+' · '+row.outcome);
       add(item,'small',date(row.occurred_at));
+      auditItem(item,row);
       add(item,'small','Actor '+row.actor+' → Target '+row.target);
     }else{
       const b=add(el('directory'),'button','','person');
@@ -359,6 +432,6 @@ el('refresh').onclick=()=>run(load);
 for(const id of ['people','audit','privacy','models'])el(id).onclick=()=>start(id);
 el('prev').onclick=()=>{offset=Math.max(0,offset-50);run(load)};
 el('next').onclick=()=>{offset+=50;run(load)};
-window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+
 run(load);
 </script></body></html>

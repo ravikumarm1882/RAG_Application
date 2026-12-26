@@ -1,0 +1,231 @@
+<style>
+#accountTools{display:flex;position:relative;align-items:center;gap:8px;margin-left:auto;max-width:100%;width:auto;z-index:20}
+#accountTools button{font:inherit;cursor:pointer}
+#accountTools :is(#accountToggle,#headerLogout){display:flex;align-items:center;gap:8px;min-height:44px;color:white;background:transparent;border:1px solid #8eafac;border-radius:12px;padding:6px 12px;font-size:.9rem;font-weight:600}
+#accountTools #accountToggle{padding-left:6px}
+#accountTools :is(#accountToggle,#headerLogout):hover,#accountTools #accountToggle[aria-expanded=true]{background:#205955}
+#accountInitials{display:grid;place-items:center;border-radius:50%;width:32px;height:32px;background:#b9f3db;color:#103b37;font-size:.8rem}
+#accountLabel{max-width:10rem;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#accountSheet{position:absolute;right:0;top:calc(100% + 8px);width:min(19rem,88vw);max-height:65vh;overflow:auto;overflow-wrap:anywhere;border-radius:14px;padding:12px;background:var(--surface);border:1px solid var(--line);color:var(--ink);box-shadow:0 14px 36px #021d2938}
+#accountSheet :is(a,button,summary){display:block;min-height:44px;padding:10px;border-radius:8px;cursor:pointer;text-align:left;color:var(--sea);font-size:.95rem;font-weight:600}
+#accountSheet button{background:transparent;border:0;width:100%}
+#accountSheet #logoutEverywhere{color:var(--danger)}
+#accountSheet :is(a,button,summary):hover{background:var(--tint)}
+#accountSheet strong,#accountSheet small{display:block;padding:2px 10px}
+#accountSheet small,#accountSheet p{font-size:.875rem;color:var(--muted)}
+#accountSheet details{border-block:1px solid var(--line)}
+#accountSheet p{padding:6px 10px;margin:0}
+#accountSheet summary::before{content:'+ '}
+#accountSheet details[open] summary::before{content:'− '}
+#sessionMessage{position:fixed;z-index:1001;bottom:14px;left:50%;transform:translateX(-50%);width:min(94vw,34rem);display:flex;align-items:center;gap:12px;justify-content:space-between;border-radius:14px;padding:12px 16px;background:var(--surface);color:var(--ink);border:2px solid var(--sea);box-shadow:0 6px 24px #0003}
+#sessionMessage button{padding:8px;color:var(--sea);cursor:pointer}
+@media(max-width:48rem){#accountLabel{max-width:6rem}#accountTools{margin-block:4px}}
+@media(max-width:25rem){#accountLabel{display:none}}
+#activityDialog{width:min(94vw,640px);max-height:88dvh;overflow:auto;color:var(--ink);background:var(--surface);border:1px solid var(--line);padding:20px;border-radius:16px;overflow-wrap:anywhere}
+#activityDialog::backdrop{background:#03191ec2}
+#activityDialog h2{font-size:1.35rem;margin:0}
+#activityDialog article{padding:12px 0;border-top:1px solid var(--line)}
+#activityDialog small{display:block;color:var(--muted);line-height:1.5}
+#activityDialog .activityRow{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+#activityDialog button{border:1px solid var(--field);border-radius:10px;color:var(--sea);background:var(--surface);padding:10px;font-size:.94rem;cursor:pointer}
+#activityDialog button:disabled{opacity:.5}
+#activityDialog .alert{color:var(--danger);font-weight:650}
+</style>
+<!-- controls -->
+<div id="accountTools" hidden>
+<button type="button" id="accountToggle" aria-expanded="false" aria-controls="accountSheet">
+<span id="accountInitials" aria-hidden="true"></span><span id="accountLabel"></span><span aria-hidden="true">▾</span></button>
+<button type="button" id="headerLogout">Sign out</button>
+<div id="accountSheet" hidden>
+<strong id="accountName"></strong><small id="accountRole"></small>
+<a href="/#account" id="menuProfile">My profile</a>
+<a href="/#personalPanel" id="menuPreferences">Preferences</a>
+<a href="/#privacyCenter" id="menuPrivacy">Privacy and security</a>
+<a href="/admin" id="menuAdmin">Admin portal</a>
+<button type="button" id="menuActivity">Sign-in history</button>
+<button type="button" id="menuAppearance">Appearance</button>
+<details><summary>Session help</summary>
+<p>Sign out ends this browser session, including other tabs. Sign out on all devices ends all your DocGems sessions. Save unsent work first. Your Google sign-in is separate.</p>
+<p>You'll see a warning two minutes before expiry. Sign in again to start a new session.</p></details>
+<button type="button" id="logoutEverywhere">Sign out on all devices</button>
+</div></div>
+<!-- behavior -->
+<dialog id="activityDialog" aria-labelledby="activityTitle">
+<div class="activityRow"><h2 id="activityTitle">My sign-in history</h2><button type="button" id="activityClose">Close</button></div>
+<p>Times use this device's time zone. Browser and device labels are estimates. If you see an unfamiliar sign-in, sign out on all devices and review your account.</p>
+<p role="status" id="activityStatus"></p>
+<div id="activityRows"></div>
+<div class="activityRow"><button id="activityPrev" type="button">Previous</button><button id="activityNext" type="button">Next</button></div>
+</dialog>
+<div id="sessionMessage" hidden><span id="sessionText" role="status"></span><button type="button" id="dismissSession">Dismiss</button></div>
+<script>
+const accountMenu=(()=>{
+  const get=id=>document.getElementById(id),tools=get('accountTools'),toggle=get('accountToggle'),sheet=get('accountSheet');
+  const admin=Boolean(get('role')),password=document.body.dataset.mode==='production';
+  let user=null,leaving=false,busy=false,checking=false,expected=null;
+  const eventKey='docgems.session-ended',noticeKey='docgems.session-message';
+  function message(text){
+    get('sessionMessage').hidden=false;
+    get('sessionText').textContent=text;
+  }
+  get('dismissSession').onclick=()=>get('sessionMessage').hidden=true;
+  try{
+    const note=sessionStorage.getItem(noticeKey);
+    sessionStorage.removeItem(noticeKey);
+    if(note)message(note);
+  }catch{}
+  function show(open){
+    sheet.hidden=!open;
+    toggle.setAttribute('aria-expanded',String(open));
+  }
+  toggle.onclick=()=>show(sheet.hidden);
+  document.addEventListener('click',e=>{if(!tools.contains(e.target))show(false)});
+  document.addEventListener('focusin',e=>{if(!tools.contains(e.target))show(false)});
+  tools.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&!sheet.hidden){e.preventDefault();show(false);toggle.focus()}
+    if(e.key==='ArrowDown'&&e.target===toggle){
+      e.preventDefault();show(true);sheet.querySelector('a:not([hidden]),button').focus();
+    }
+  });
+  get('menuAppearance').onclick=()=>{show(false);toggle.focus();displaySettings.open()};
+  const activityDialog=get('activityDialog');
+  let activityOffset=0,activityVersion=0;
+  async function historyPage(offset){
+    if(!user)return;
+    const version=++activityVersion,rows=get('activityRows'),status=get('activityStatus');
+    const prev=get('activityPrev'),next=get('activityNext');
+    prev.disabled=next.disabled=true;
+    rows.replaceChildren();status.textContent='Loading history...';
+    try{
+      const headers={'X-DocGems-Session':user.session_id};
+      if(expected)headers['X-DocGems-Account']=expected;
+      const response=await fetch('/auth/history?offset='+offset,{cache:'no-store',headers});
+      if(response.status===401||response.status===409){end();return}
+      if(!response.ok)throw Error();
+      const events=await response.json();
+      if(version!==activityVersion)return;
+      activityOffset=offset;
+      status.textContent=events.length?'Page '+(1+offset/50):'No more events.';
+      for(const event of events){
+        const item=document.createElement('article'),data=event.details||{};
+        const line=(tag,text,cls='')=>{
+          const node=document.createElement(tag);node.textContent=text;node.className=cls;item.append(node);
+        };
+        const title=({login:'Sign in',logout:'Sign out',logout_all:'All-device sign out',
+          session_revoked:'Session revoked',session_expired:'Session expired'})[event.action]||event.action;
+        line('strong',title+(event.outcome==='denied'?' - denied':''));
+        line('small',new Date(event.occurred_at).toLocaleString());
+        if(data.alert)line('small',data.alert,'alert');
+        line('small',[data.browser,data.platform,data.device,data.network,data.reason?.replaceAll('_',' '),
+          data.duration_seconds!=null?data.duration_seconds+' seconds':''].filter(Boolean).join(' / '));
+        rows.append(item);
+      }
+      prev.disabled=!offset;next.disabled=events.length<50;
+      activityDialog.scrollTop=0;
+    }catch{status.textContent='History unavailable. Close and reopen to retry.'}
+  }
+  function activity(){
+    show(false);
+    if(!activityDialog.open)activityDialog.showModal();
+    historyPage(0);
+  }
+  get('menuActivity').onclick=()=>{toggle.focus();activity()};
+  get('activityClose').onclick=()=>activityDialog.close();
+  activityDialog.onclose=()=>{activityVersion++;get('activityRows').replaceChildren()};
+  get('activityPrev').onclick=()=>historyPage(Math.max(0,activityOffset-50));
+  get('activityNext').onclick=()=>historyPage(activityOffset+50);
+  function jump(){
+    if(admin||!user)return;
+    const id=location.hash.slice(1);
+    if(!['account','personalPanel','privacyCenter'].includes(id))return;
+    const target=get(id);
+    if(!target||target.hidden)return;
+    if(target.tagName==='DETAILS')target.open=true;
+    target.tabIndex=-1;target.focus();target.scrollIntoView({block:'start'});
+  }
+  window.addEventListener('hashchange',jump);
+  for(const link of sheet.querySelectorAll('a')){
+    link.onclick=()=>{show(false);if(!admin&&link.hash===location.hash)jump()};
+  }
+  function end(note='Your DocGems session ended. Sign in again.'){
+    if(leaving)return;
+    leaving=true;
+    document.body.hidden=true;
+    try{sessionStorage.setItem(noticeKey,note)}catch{}
+    location.replace('/');
+  }
+  let channel;
+  try{channel=new BroadcastChannel(eventKey)}catch{}
+  function receive(id){
+    if(user&&id===user.session_id)end('Signed out in another tab.');
+  }
+  if(channel)channel.onmessage=e=>receive(e.data);
+  window.addEventListener('storage',e=>{if(e.key===eventKey&&e.newValue)receive(e.newValue)});
+  function schedule(seconds){
+    const warn=()=>message('Your DocGems session expires in two minutes or less. Save unsent work and sign in again.');
+    if(seconds<=120)warn();else setTimeout(warn,(seconds-120)*1000);
+    // The API reports whole seconds rounded down. Avoid a reload before cookie expiry.
+    setTimeout(()=>end('Your DocGems session expired. Sign in again.'),(seconds+1)*1000);
+  }
+  async function check(){
+    if(checking||leaving||busy)return;
+    checking=true;
+    try{
+      const response=await fetch('/auth/session',{cache:'no-store',redirect:'error'});
+      if(response.status===401){end();return}
+      if(!response.ok)throw Error();
+      const data=await response.json();
+      if(!data.session_id||!Number.isFinite(data.expires_in))throw Error();
+      if((expected&&data.id!==expected)||(user&&user.session_id!==data.session_id)){
+        end('Account or session changed. Workspace refreshed.');return;
+      }
+      if(!user){
+        if(data.sign_in_alert)message('Sign-in alert in the last 24 hours. Review Sign-in history in your account menu.');
+        schedule(data.expires_in);
+        setInterval(()=>{if(!document.hidden)check()},60000);
+      }
+      user=data;
+      const name=data.display_name||'Account';
+      get('accountName').textContent=get('accountLabel').textContent=name;
+      get('accountInitials').textContent=name.trim().split(/\s+/).slice(0,2).map(s=>Array.from(s)[0]).join('').toUpperCase();
+      toggle.setAttribute('aria-label','Account menu for '+name);
+      get('accountRole').textContent=({super_admin:'Super admin',admin:'Admin'})[data.role]||'User';
+      get('menuAdmin').hidden=admin||!['admin','super_admin'].includes(data.role);
+      get('menuProfile').hidden=get('menuPrivacy').hidden=password;
+      get('menuPreferences').hidden=password||!(admin?overview.local_models:document.body.dataset.privacy==='private');
+      tools.hidden=false;
+    }catch{
+      if(!user)message('Account menu unavailable. Refresh to retry.');
+    }finally{checking=false}
+  }
+  function start(id){
+    expected=id;
+    return check();
+  }
+  async function signOut(all=false){
+    if(busy||leaving)return;
+    if(all&&(!user||!confirm('Sign out of DocGems on all devices? Unsent work may be lost.')))return;
+    busy=true;
+    show(false);
+    const headers={'Content-Type':'application/json'};
+    if(user)headers['X-DocGems-Session']=user.session_id;
+    if(expected)headers['X-DocGems-Account']=expected;
+    try{
+      const r=await fetch(all?'/auth/logout-all':'/auth/logout',{method:'POST',headers,body:'{}',redirect:'error'});
+      if(r.status===401||r.status===409){end('Session changed or expired. Check your sign-in.');return}
+      if(!r.ok)throw Error();
+      if(user){
+        channel?.postMessage(user.session_id);
+        try{localStorage.setItem(eventKey,user.session_id);localStorage.removeItem(eventKey)}catch{}
+      }
+      end(all?'Signed out of DocGems on all devices.':'Signed out of DocGems.');
+    }catch{message('Sign out failed. Check your connection and try again.')}
+    finally{busy=false}
+  }
+  get('headerLogout').onclick=()=>signOut();
+  get('logoutEverywhere').onclick=()=>signOut(true);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&user)check()});
+  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+  return {start,check,signOut,end,jump,activity};
+})();
+</script>

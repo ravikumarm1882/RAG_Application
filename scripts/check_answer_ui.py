@@ -7,6 +7,8 @@ html = page_with_appearance('home.html').replace('data-mode="development"', 'dat
 state = dict(preferences=Preferences().model_dump(), version=0, instructions_enabled=True)
 review_id='00000000-0000-4000-8000-000000000004'
 sent=[]
+session=dict(id='user',role='user',display_name='Demo User',session_id='browser-id',expires_in=3600)
+signouts=[]
 models=dict(error='',revision=0,generation='test:1',vision='',embedding='bge',active_embedding='bge',
             embeddings={'bge':True,'e5':True}, models=[
                 dict(name='test:1',size=2000000000,digest='original',approved=False,capabilities=['completion']),
@@ -18,6 +20,11 @@ def handle(route):
         return route.fulfill(content_type='text/html', body=html)
     if path=='/local':
         return route.fulfill(content_type='text/html', body=page_with_appearance('home.html'))
+    if path=='/password':
+        return route.fulfill(content_type='text/html',body=html.replace('data-mode="supabase"','data-mode="production"'))
+    if path=='/auth/login':
+        session.update(ended=False,role='user',expires_in=3600)
+        return route.fulfill(json={'signed_in':True})
     if path=='/admin':
         return route.fulfill(content_type='text/html', body=page_with_appearance('admin.html'))
     if path=='/admin/overview':
@@ -25,6 +32,16 @@ def handle(route):
             running=0,failed=0,display=dict(version=state['version'],appearance=state['preferences']['appearance'])))
     if path=='/admin/users':
         return route.fulfill(json=[])
+    if path in ('/auth/history','/admin/audit'):
+        alias='00000000-0000-4000-8000-000000000005'
+        return route.fulfill(json=[dict(action='login',actor=alias,target=alias,
+            occurred_at='2026-12-25T12:00:00Z',outcome='allowed',
+            details=dict(browser='Firefox',platform='Windows',device='Desktop',alert='Different browser or device'))])
+    if path.startswith('/admin/audit/identity/'):
+        return route.fulfill(json=dict(display_name='Demo',email='demo@example.org'))
+    if path=='/admin/audit/export':
+        assert 'event=login' in req.url and 'kind=csv' in req.url
+        return route.fulfill(content_type='text/csv',body='action\nlogin')
     if path=='/admin/models/test':
         assert req.post_data_json=={'model':'test:1'}
         return route.fulfill(json={'elapsed_ms':120})
@@ -58,15 +75,25 @@ def handle(route):
     if path=='/v1/chats/send':
         sent.append(req.post_data_json)
         return route.fulfill(json=dict(chat_id=None,turn_id=None,temporary=True,response={'claims':[{'text':'**Price** <img src=x>','citations':[dict(id='S1',start=1,end=1,file='a.txt',quote='Price')]}],'status':'answered','replay':dict(files=['a.txt'],presentation=sent[-1]['presentation'],answer_mode='quick',mode='hybrid')}))
-    if path=='/auth/me':
-        return route.fulfill(json=dict(id='user', email='demo@example.org',role='member',display_name='Demo',history_enabled=True))
+    if path in ('/auth/logout','/auth/logout-all'):
+        assert req.method=='POST' and req.headers['x-docgems-session']==session['session_id']
+        if '/password' not in req.headers.get('referer',''):
+            assert req.headers['x-docgems-account']=='user'
+        signouts.append(path)
+        session['ended']=True
+        return route.fulfill(json={'signed_in':False})
+    if path in ('/auth/me','/auth/session'):
+        if session.get('ended'):
+            return route.fulfill(status=401,json={})
+        return route.fulfill(json=dict(session,email='demo@example.org',history_enabled=True))
     if path=='/v1/workspaces':
         return route.fulfill(json=[dict(id=key,name=name,top_k=6,chunk_size=1400,instructions='')
                                    for key,name in [('default','Default'),(review_id,'Contracts')]])
     return route.fulfill(status=503,json={})
 with sync_playwright() as pw:
     b=pw.chromium.launch(**({} if Path(pw.chromium.executable_path).exists() else {'channel':'chrome'}))
-    p=b.new_page()
+    context=b.new_context()
+    p=context.new_page()
     p.set_default_timeout(15000)
     errors=[]
     p.context.grant_permissions(['clipboard-write','clipboard-read'])
@@ -74,9 +101,27 @@ with sync_playwright() as pw:
     p.on('dialog',lambda d:d.accept())
     p.route('**/*',handle)
     for width in (1280,390):
+        session.update(ended=False,role='user',expires_in=3600)
         p.set_viewport_size(dict(width=width,height=844))
         p.goto('https://test.invalid/')
         expect(p.locator('#personalStatus')).to_have_text('Preferences loaded.')
+        expect(p.locator('#headerLogout')).to_be_visible()
+        expect(p.locator('#accountInitials')).to_have_text('DU')
+        p.locator('#accountToggle').click()
+        p.locator('#menuActivity').click()
+        expect(p.locator('#activityRows')).to_contain_text('Firefox')
+        expect(p.locator('#activityRows')).to_contain_text('Different browser')
+        p.locator('#activityClose').click()
+        p.locator('#accountToggle').press('ArrowDown')
+        expect(p.locator('#menuProfile')).to_be_focused()
+        expect(p.locator('#menuAdmin')).to_be_hidden()
+        p.keyboard.press('Escape')
+        expect(p.locator('#accountToggle')).to_be_focused()
+        p.locator('#accountToggle').click()
+        assert p.locator('#accountSheet').evaluate('e=>e.getBoundingClientRect().left>=0 && e.getBoundingClientRect().right<=innerWidth')
+        p.locator('#menuPreferences').click()
+        expect(p.locator('#personalPanel')).to_have_attribute('open','')
+        p.locator('#personalPanel > summary').click()
         p.emulate_media(color_scheme='dark', reduced_motion='reduce')
         root=p.locator('html')
         expect(root).to_have_attribute('data-theme','dark')
@@ -183,8 +228,23 @@ with sync_playwright() as pw:
         p.locator('#personalReset').click()
         expect(p.locator('#personalStatus')).to_have_text('Defaults restored.')
         expect(p.locator('[name=tone]')).to_have_value('auto')
+        session['role']='super_admin'
         p.goto('https://test.invalid/admin')
+        expect(p.locator('#headerLogout')).to_be_visible()
+        p.locator('#accountToggle').click()
+        expect(p.locator('#accountRole')).to_have_text('Super admin')
+        p.keyboard.press('Escape')
         expect(p.locator('#directory')).to_contain_text('No results')
+        p.locator('#audit').click()
+        expect(p.locator('#directory')).to_contain_text('Different browser')
+        p.locator('#auditFilters [name=event]').fill('login')
+        p.get_by_text('Apply filters',exact=True).click()
+        p.get_by_text('Identify actor',exact=True).click()
+        expect(p.locator('#directory')).to_contain_text('demo@example.org')
+        with p.expect_download() as download:
+            p.locator('#auditCSV').click()
+        assert download.value.suggested_filename=='docgems-audit.csv'
+        assert p.locator('#auditFilters').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
         p.locator('#models').click()
         expect(p.locator('#modelHealth')).to_contain_text('Ollama connected')
         expect(p.locator('#workspace')).to_be_hidden()
@@ -207,7 +267,41 @@ with sync_playwright() as pw:
         p.locator('#displayForm [type=submit]').click()
         expect(p.locator('#displayDialog')).to_be_hidden()
         assert state['preferences']['appearance']['layout']=='wide'
+        second=p.context.new_page()
+        second.route('**/*',handle)
+        second.goto('https://test.invalid/')
+        expect(second.locator('#headerLogout')).to_be_visible()
+        p.locator('#headerLogout').click()
+        expect(p.locator('#google')).to_be_visible()
+        expect(second.locator('#sessionText')).to_contain_text('Signed out in another tab')
+        second.close()
+        assert signouts[-1]=='/auth/logout'
+        session.update(role='admin',ended=False,expires_in=119)
+        p.goto('https://test.invalid/')
+        expect(p.locator('#sessionText')).to_contain_text('two minutes')
+        p.locator('#accountToggle').click()
+        expect(p.locator('#menuAdmin')).to_be_visible()
+        p.locator('#logoutEverywhere').click()
+        expect(p.locator('#sessionText')).to_contain_text('all devices')
+        assert signouts[-1]=='/auth/logout-all'
+        p.goto('https://test.invalid/password')
+        p.locator('#open').click()
+        p.locator('#username').fill('demo')
+        p.locator('#password').fill('fixture-password')
+        p.locator('#signIn').click()
+        p.locator('#accountToggle').click()
+        expect(p.locator('#menuProfile')).to_be_hidden()
+        expect(p.locator('#menuPrivacy')).to_be_hidden()
+        p.locator('#headerLogout').click()
+        expect(p.locator('#sessionText')).to_have_text('Signed out of DocGems.')
+        session.update(ended=False,expires_in=1)
+        p.goto('https://test.invalid/')
+        expect(p.locator('#sessionText')).to_contain_text('two minutes')
+        session['ended']=True
+        expect(p.locator('#sessionText')).to_contain_text('session expired')
+        expect(p.locator('#accountTools')).to_be_hidden()
         p.goto('https://test.invalid/local')
+        expect(p.locator('#accountTools')).to_be_hidden()
         p.locator('#displayOpen').click()
         expect(p.locator('#displayScope')).to_contain_text('browser only')
         p.locator('#displayForm [name=shortcuts]').uncheck()
@@ -220,4 +314,5 @@ with sync_playwright() as pw:
         assert state['preferences']['appearance']['layout']=='wide'
         print(width,errors)
         assert not errors
+    context.close()
     b.close()

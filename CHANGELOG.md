@@ -2,6 +2,14 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.19.0.1 — Account navigation and session management
+
+- Sign out directly from the workspace or admin header. Open the keyboard-accessible account menu for role-specific links and all-device sign-out.
+- Show a two-minute expiry warning and synchronize sign-out across browser tabs. See the [session guide](https://github.com/ravikumarm1882/RAG_Application/blob/v1.19.0.1/SESSION_MANAGEMENT.md).
+- Review personal sign-in history, device context, reasons, duration and alerts. Administrators can filter audit events and export CSV or Excel. Identity lookup requires recent super admin authentication.
+- Supabase requires [migration 012](https://github.com/ravikumarm1882/RAG_Application/blob/v1.19.0.1/migrations/012_session_audit.sql) after 011. IP masking and retention are optional. Review [deployment notes](https://github.com/ravikumarm1882/RAG_Application/blob/v1.19.0.1/SIGN_IN_AUDIT.md).
+- Support four-part maintenance tags alongside existing three-part releases.
+
 ## v1.19.0 — Local model management
 
 - Discover local Ollama models and inspect capabilities, sizes and service health in the Private AI admin portal.

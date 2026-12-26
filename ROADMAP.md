@@ -2,23 +2,27 @@
 
 ## Resume here
 
+**Current · 26 December 2026.** v1.19.0.1 was developed on `feature/v1.19.0.1-account-navigation-session-management` at base `3881825`. See [account navigation](SESSION_MANAGEMENT.md) and [sign-in auditing](SIGN_IN_AUDIT.md). Changes include session controls, alerts, history, exports, restricted identity lookup and four-part release support.
+
+**Verification.** All 204 tests passed on the final run using disposable PostgreSQL (now stopped). Additional masked IPv6, changed-device alert and logout checks passed. Browser fixtures passed at 390 and 1280 pixels. All five PDF guides rebuilt and opened. Release metadata passed. Live Google authentication, physical devices and deployment are unverified.
+
+**Deployment.** Back up PostgreSQL and stop workers before applying [migration 012](migrations/012_session_audit.sql) after 011 as migration owner. Live Supabase is unchanged. IP recording defaults to off and audit retention to indefinite. Review settings before rollout.
+
+**Next action.** Await release instructions. Exclude the unrelated employee handbook. After v1.19.0.1, sync the existing v1.19.1 branch with updated main before implementing routing.
+
+### Earlier checkpoints
+
 **Checkpoint · 25 December 2026.** [v1.19.0](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.0) published at `77f80ef`. [Publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51818586850) and [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51818586883) passed.
 
 **Published · v1.18.3 [Appearance and accessibility](ACCESSIBILITY.md).** Branch `feature/v1.18.3-appearance-accessibility`, base `92232a3`. Workspace and admin appearance, account and browser persistence, reader compatibility, keyboard and mobile controls, temporary chat, inline help, documentation and five PDF guides are included.
 
 **Verified 25 December.** 192 tests passed with disposable PostgreSQL on port 56318, now stopped. Chromium fixtures passed at 390 and 1280 pixels for account, admin and local settings, keyboard controls, preview and temporary chat. Release metadata, PDF build and page counts passed. Live Supabase, physical devices and screen readers remain unverified. No additional migration or environment changes for v1.18.3.
 
-**Resume here.** Branch feature/v1.19.0.1-account-navigation-session-management starts from main at 77f80ef. Implement v1.19.0.1 account navigation and session management first, including direct sign-out in the workspace and admin portal. Implementation has not started. Before release, update and test the publisher for four-part tags. Resume v1.19.1 intelligent local model routing only after v1.19.0.1 and sync its branch with updated main first. Preserve the unrelated employee handbook.
-
 **Published.** v1.19.0 on `feature/v1.19.0-local-model-management` from `cd7d5db`. Implemented [local models](LOCAL_MODELS.md), approval enforcement, admin controls, help and tests. Browser checks passed at 390 and 1280 pixels. Temporary loopback Qwen and ONNX checks passed. All 198 tests passed with disposable PostgreSQL, now stopped. Five PDF guides rebuilt and opened. Release metadata and diff checks passed. Health checks are on demand. Live Supabase and production restart/reindex remain unverified. No new migration or environment keys. Public release notes verified.
 
 **Merged to main.** v1.18.4 developed on `feature/v1.18.4-workspace-preference-inheritance` from `fa005e9`. Implemented [workspace overrides](WORKSPACE_PREFERENCES.md), controls, help and documentation. Chromium passed at 390 and 1280 pixels. Switching workspaces passed at both widths. After fixing the appearance response, all 193 tests passed with disposable PostgreSQL (now stopped). Five PDFs rebuilt and opened. Release metadata passed. Live Supabase remains unverified. Migration 011 is sufficient. Upgrade workers together. Branch creation for v1.19.0 authorized. Preserve the unrelated untracked employee handbook. Publication requires separate instructions.
 
-**Deployment checkpoint.** Migration [011](migrations/011_user_preferences.sql) was tested on a disposable database. Application to live Supabase is unverified. Confirm the schema before any live upgrade. v1.18.2 requires no additional migration. Keep the unrelated untracked employee handbook out of commits and public test fixtures.
-
 **Verification.** Published v1.18.2 at `5d6aaf8`. [Release](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51617862520) and [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51617862653) workflows passed, including desktop and mobile browser checks. Public notes matched the changelog. 191 tests passed with disposable PostgreSQL. Simulated browser tests passed at 390 and 1280 pixels. The five-case Deep Research check recovered all expected citation starts and correctly declined both unsupported questions. Local Hindi and Telugu requests returned English despite verified quotes. See [benchmark details](LATENCY.md) and [the feature guide](ANSWER_CUSTOMIZATION.md).
-
-**Next action.** Extend `rag_training/preferences.py` and `rag_training/home.html`. Existing `reading` and `text_size` affect chat only. Saved preferences already use migration 011. For browser coverage extend `scripts/check_answer_ui.py`. Do not run tests on live Supabase.
 
 ### v1.18.2 implementation checklist
 
@@ -28,7 +32,6 @@
 - [x] Add Regenerate, Simplify and More detail without requiring users to retype questions. Preserve document selection, temporary chat behavior and usage accounting.
 - [x] Evaluate multilingual answers, starting with English, Hindi and Telugu. Check citation fidelity, latency and answer quality before expanding language options.
 - [x] Refresh user help, documentation, PDFs and local tests.
-
 
 ### Planned phases
 
@@ -42,7 +45,7 @@ Private AI comes first. Keep inference local and external fallback disabled for 
 | ✓ | v1.18.3 | Published · Appearance and accessibility, including keyboard navigation and temporary chat refinements |
 | | v1.18.4 | Implemented · Workspace preference inheritance and explicit overrides |
 | 2 · Private AI intelligence | v1.19.0 | Published - Local model management, approved models and health monitoring |
-| | v1.19.0.1 | Next - Account navigation and session management |
+| | v1.19.0.1 | Implemented - Account navigation and session management |
 | | v1.19.1 | Intelligent local model routing by task and available resources |
 | | v1.19.2 | Advanced retrieval, selective reranking and recall benchmarks |
 | | v1.19.3 | Multi-document reasoning, comparisons and contradiction detection |

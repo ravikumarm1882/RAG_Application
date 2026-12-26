@@ -35,6 +35,7 @@ class AccessTests(unittest.TestCase):
 
     def build(self, env, **options):
         with (patch.dict(os.environ, env, clear=True), patch("rag_training.api.load_dotenv"),
+              patch("rag_training.session_audit.Path", side_effect=lambda _: self.root / "audit.sqlite3"),
               patch("rag_training.api.RAGPipeline", return_value=self.rag)):
             return create_app(**options)
 
@@ -77,6 +78,43 @@ class AccessTests(unittest.TestCase):
         users = {"alex": {"tenant": "default", "password_hash": password_hash(LOGIN["password"])}}
         return self.build({"APP_ENV": "production", "RAG_API_KEY": KEY, "RAG_USERS": json.dumps(users)})
 
+    def test_logout_all_is_per_username_even_on_shared_tenant(self):
+        users = {name: {"tenant": "default", "password_hash": password_hash(LOGIN["password"])}
+                 for name in ("alex", "sam")}
+        app = self.build({"APP_ENV": "production", "RAG_API_KEY": KEY, "RAG_USERS": json.dumps(users)})
+        with TestClient(app, base_url="https://example.org") as c:
+            tokens = []
+            for name in ("alex", "sam", "alex"):
+                c.cookies.clear()
+                self.assertEqual(c.post("/auth/login", json=dict(LOGIN, username=name)).status_code, 200)
+                tokens.append(c.cookies[COOKIE])
+            info = c.get("/auth/session").json()
+            self.assertEqual(info["display_name"], "alex")
+            self.assertGreater(info["expires_in"], 0)
+            self.assertNotIn(tokens[-1], str(info))
+            self.assertEqual(c.post("/auth/logout-all", json={}).status_code, 409)
+            self.assertEqual(c.post("/auth/logout-all", json={}, headers={
+                "X-DocGems-Session": info["session_id"]}).status_code, 200)
+            for token, status in zip(tokens, (401, 200, 401)):
+                self.assertEqual(c.get("/auth/session", headers={"Cookie": f"{COOKIE}={token}"}).status_code, status)
+
+    def test_private_password_history(self):
+        from rag_training.session_audit import metadata
+        from types import SimpleNamespace
+        req = SimpleNamespace(client=SimpleNamespace(host="192.0.2.23"),
+                              headers={"user-agent": "Android Mobile Chrome/", "x-forwarded-for": "1.2.3.4"})
+        self.assertEqual(metadata(req, "masked")["network"], "192.0.2.0/24")
+        with TestClient(self.production(), base_url="https://example.org") as c:
+            c.post("/auth/login", json=dict(LOGIN, password="wrong"))
+            c.post("/auth/login", json=LOGIN)
+            c.post("/auth/logout", json={})
+            self.assertEqual(c.get("/auth/history").status_code, 401)
+            c.post("/auth/login", json=LOGIN)
+            rows = c.get("/auth/history").json()
+            self.assertEqual([r["outcome"] for r in rows], ["allowed", "allowed", "allowed", "denied"])
+            self.assertEqual(rows[1]["details"]["reason"], "logout")
+            self.assertNotIn(LOGIN["password"], str(rows))
+
     def test_production_login_logout_and_api_access(self):
         app = self.production()
         with TestClient(app) as http:
@@ -108,6 +146,7 @@ class AccessTests(unittest.TestCase):
         self.rag.index_path = self.root / "alpha"
         other.index_path = self.root / "beta"
         with (patch.dict(os.environ, env, clear=True), patch("rag_training.api.load_dotenv"),
+              patch("rag_training.session_audit.Path", side_effect=lambda _: self.root / "audit.sqlite3"),
               patch("rag_training.api.RAGPipeline", side_effect=[self.rag, other])):
             app = create_app()
         with TestClient(app, base_url="https://example.org") as c:

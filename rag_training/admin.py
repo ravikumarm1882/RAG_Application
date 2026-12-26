@@ -36,6 +36,8 @@ def register_admin(app, accounts, plan, root, privacy, *, private=False):
             raise HTTPException(403, "Administrator required.")
         return actor
 
+    from . import audit_api
+    audit_api.register(app, privacy, authorize)
     if private:
         from .model_management import register
         register(app, privacy, authorize)
@@ -99,10 +101,12 @@ def register_admin(app, accounts, plan, root, privacy, *, private=False):
                 db.execute("SELECT set_config('docgems.account',%s,true)", (str(actor["id"]),))
                 settings, version = read_preferences(db, actor["id"], accounts.crypto)
                 display = dict(appearance=settings.appearance, version=version)
+            alerts = db.execute("SELECT count(*) AS n FROM docgems.audit_logs WHERE details ? 'alert' "
+                                "AND occurred_at >= now()-interval '24 hours'").fetchone()["n"]
             counts = db.execute("SELECT count(*) AS total, count(*) FILTER (WHERE active) AS active "
                                 "FROM docgems.profiles").fetchone()
         jobs = [lib.latest.copy() for lib in app.state.libraries.copy().values()]
-        return dict(**counts, actor=actor["id"], role=actor["role"], display=display, local_models=private,
+        return dict(**counts, alerts=alerts, audit_days=accounts.audit_days, audit_ip=accounts.audit_ip, actor=actor["id"], role=actor["role"], display=display, local_models=private,
                     running=sum(j.get("state") == "running" for j in jobs),
                     failed=sum(j.get("state") == "failed" for j in jobs),
                     free_bytes=disk_usage(root if root.exists() else Path.cwd()).free)

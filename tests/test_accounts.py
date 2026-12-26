@@ -140,7 +140,8 @@ class GoogleTests(unittest.TestCase):
             verifier = c.cookies[FLOW]
             with patch.object(GoogleLogin, "exchange", return_value=("opaque", 600)) as exchange:
                 response = c.get("/auth/callback?code=sample")
-                exchange.assert_called_once_with("sample", verifier, "Browser on unknown device")
+                exchange.assert_called_once_with("sample", verifier, "Browser on unknown device",
+                    {"browser": "Browser", "platform": "Unknown", "device": "Unknown"})
                 self.assertEqual(response.headers["location"], "/")
                 self.assertEqual(c.cookies[COOKIE], "opaque")
                 self.assertIn("HttpOnly", response.headers["set-cookie"])
@@ -437,6 +438,7 @@ class DatabaseTests(unittest.TestCase):
         self.db.execute(Path("migrations/009_database_encryption.sql").read_text())
         self.db.execute(Path("migrations/010_privacy_administration.sql").read_text())
         self.db.execute(Path("migrations/011_user_preferences.sql").read_text())
+        self.db.execute(Path("migrations/012_session_audit.sql").read_text())
         self.config = dict(ENV, DOCGEMS_BOOTSTRAP_ID=str(self.owner),
                            DOCGEMS_INVITES=",".join(f"{u}@example.org" for u in
                                                    (self.owner, self.member, self.other)),
@@ -815,6 +817,10 @@ class DatabaseTests(unittest.TestCase):
         sid = next(row["session_id"] for row in rows if not row["current"])
         self.assertEqual(first.post(f"{base}/sessions/{sid}/revoke", json={}).status_code, 200)
         self.assertEqual(second.get("/auth/me").status_code, 401)
+        event = first.get("/auth/history").json()[0]
+        self.assertEqual(event["action"], "session_revoked")
+        self.assertEqual(event["details"]["reason"], "device_revoked")
+        self.assertGreaterEqual(event["details"]["duration_seconds"], 0)
         self.assertEqual(owner.post(base+"/delete", headers={**POST, "X-DocGems-Account": str(self.owner)},
                                     json={"confirmation": "DELETE ACCOUNT"}).status_code, 409)
         self.db.execute("UPDATE docgems.sessions SET created_at=now()-interval '20 minutes' WHERE user_id=%s",
@@ -919,6 +925,87 @@ class DatabaseTests(unittest.TestCase):
                 self.assertEqual(call.call_args.args[1]["messages"][0]["content"], "Reply with OK.")
             self.assertEqual(owner.post(path + "/test", json={
                 "model": "test:1", "prompt": "private"}, headers=headers).status_code, 422)
+
+    def test_sign_out_all_browsers(self):
+        first, other, second = map(self.login, (self.owner, self.member, self.owner))
+        info = first.get("/auth/session").json()
+        self.assertEqual(info["role"], "super_admin")
+        self.assertGreater(info["expires_in"], 0)
+        self.assertEqual(set(info), {"display_name", "role", "id", "session_id", "expires_in", "sign_in_alert"})
+        headers = {**POST, "X-DocGems-Account": str(self.owner), "X-DocGems-Session": info["session_id"]}
+        for route in ("/auth/logout", "/auth/logout-all"):
+            self.assertEqual(second.post(route, headers=headers, json={}).status_code, 409)
+        self.assertEqual(other.post("/auth/logout-all", headers=headers, json={}).status_code, 401)
+        self.assertEqual(first.post("/auth/logout-all", headers=headers, json={}).status_code, 200)
+        self.assertEqual(first.get("/auth/session").status_code, 401)
+        self.assertEqual(second.get("/admin/overview").status_code, 401)
+        self.assertEqual(other.get("/auth/session").status_code, 200)
+        self.assertEqual(other.get("/auth/session").headers["cache-control"], "no-store")
+        history = self.login(self.owner).get("/auth/history", headers={"X-DocGems-Account": str(self.owner)})
+        ended = [r for r in history.json() if r["action"] == "logout_all"]
+        self.assertEqual(len(ended), 2)
+        self.assertTrue(all("duration_seconds" in r["details"] for r in ended))
+
+    def test_audit_search_history_export_and_lookup(self):
+        import io
+        from openpyxl import load_workbook
+        owner, member = self.login(self.owner), self.login(self.member)
+        headers = {**POST, "X-DocGems-Account": str(self.owner)}
+        personal = {**POST, "X-DocGems-Account": str(self.member)}
+        path = "/admin/audit"
+        self.assertEqual(member.get(path).status_code, 403)
+        self.assertEqual(member.get("/auth/history", headers=headers).status_code, 401)
+        recent = member.get("/auth/history", headers=personal).json()
+        self.assertEqual(len(recent), 1)
+        self.assertNotIn("actor", recent[0])
+        self.assertNotIn("network", recent[0]["details"])
+        alias = owner.get(path + "?event=login&outcome=allowed").json()[0]["target"]
+        self.assertNotEqual(alias, str(self.member))
+        lookup = path + "/identity/" + alias
+        self.assertEqual(member.post(lookup, headers=personal, json={}).status_code, 403)
+        found = owner.post(lookup, headers=headers, json={}).json()
+        self.assertEqual(found["email"], f"{self.member}@example.org")
+        self.assertEqual(owner.get(path + "?event=audit_identity&alias=" + alias).json()[0]["outcome"], "allowed")
+        self.assertEqual(owner.get(path + "?start=2030-01-01&end=2020-01-01").status_code, 422)
+        for kind in ("csv", "xlsx"):
+            res = owner.post(path + "/export?kind=" + kind + "&event=login&alias=" + alias,
+                             headers=headers, json={})
+            self.assertEqual(res.status_code, 200, res.content[:100])
+            if kind == "csv":
+                self.assertIn(alias, res.text)
+                self.assertNotIn(str(self.member), res.text)
+            else:
+                sheet = load_workbook(io.BytesIO(res.content)).active
+                self.assertEqual(sheet.max_row, 2)
+                self.assertEqual(sheet["E2"].value, alias)
+        self.db.execute("UPDATE docgems.sessions SET created_at=now()-interval '20 minutes' WHERE user_id=%s",
+                        (self.owner,))
+        self.assertEqual(owner.post(lookup, headers=headers, json={}).status_code, 403)
+
+    def test_audit_expiry_retention_and_alerts(self):
+        from rag_training.accounts import Accounts
+        from rag_training.privacy import Privacy
+        accounts = Accounts(self.config["DATABASE_URL"], {f"{self.other}@example.org"}, None)
+        owner = self.login(self.owner)
+        owner.get("/auth/callback?code=never-store-this")
+        latest = owner.get("/admin/audit?event=login&outcome=denied").json()[0]
+        self.assertNotIn("never-store-this", str(latest))
+        self.assertEqual(latest["details"]["reason"], "failed")
+        for _ in range(4):
+            accounts.failed_login("failed", {})
+        self.assertTrue(owner.get("/admin/audit?alerts=true&outcome=denied").json())
+        accounts.sign_in(self.other, f"{self.other}@example.org", -1)
+        service = Privacy(accounts, {}, None)
+        service.purge_audit()
+        rows = owner.get("/admin/audit?event=session_expired").json()
+        self.assertEqual(rows[0]["details"]["reason"], "expired")
+        self.assertEqual(rows[0]["details"]["duration_seconds"], 0)
+        self.db.execute("UPDATE docgems.audit_logs SET occurred_at=now()-interval '31 days' WHERE id=%s",
+                        (rows[0]["id"],))
+        accounts.audit_days = 30
+        service.purge_audit()
+        self.assertIsNone(self.db.execute("SELECT id FROM docgems.audit_logs WHERE id=%s",
+                                         (rows[0]["id"],)).fetchone())
 
     def test_admin_portal(self):
         owner, member, other = map(self.login, (self.owner, self.member, self.other))

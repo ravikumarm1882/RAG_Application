@@ -23,7 +23,8 @@ def plan():
         sections[tag] = (title.strip(), body.strip())
 
     tags = output("git", "tag", "--merged", "HEAD", "--sort=version:refname")
-    versions = [t for t in tags.splitlines() if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", t)]
+    versions = [t for t in tags.splitlines() if re.fullmatch(r"v[0-9]+(?:\.[0-9]+){2,3}", t)]
+    versions.sort(key=lambda tag: tuple(map(int, tag[1:].split("."))))
     previous = None
     for tag in versions:
         if tag in sections:

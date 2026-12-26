@@ -4,6 +4,12 @@
 
 DocGems answers questions about Markdown, TXT, CSV, PDF, DOCX, XLSX, PPTX, PNG, JPEG and WebP files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
 
+## Account navigation and sign-out (v1.19.0.1)
+
+**Supabase upgrade required.** Back up PostgreSQL, stop workers and apply [012_session_audit.sql](migrations/012_session_audit.sql) after 011 as the migration owner. Password deployments need a writable private .rag directory. IP recording defaults to off. Review [audit retention, alerts and exports](SIGN_IN_AUDIT.md) before rollout.
+
+Use **Sign out** in the workspace or admin header. Open your initials for **Sign out on all devices**, session help and links available to your role. Read the [session guide](SESSION_MANAGEMENT.md) for keyboard navigation and expiry behavior.
+
 ## Local model management (v1.19.0)
 
 On Private AI with Supabase sign-in, open **Admin portal > Local models** to check Ollama connectivity and installed models. Super admins can test and approve local models and select server defaults. Changing embeddings requires restart and reindexing. See [Local models](LOCAL_MODELS.md).

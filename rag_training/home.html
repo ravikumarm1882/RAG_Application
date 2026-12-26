@@ -540,8 +540,11 @@ main{overflow-wrap:anywhere}
 <p class="hint" id="retentionImpact" role="status"></p>
 <button class="btn primary" type="submit">Save preferences</button>
 </form>
+<h3>Sign-in history</h3>
+<p class="hint">Review your sign-ins, sign-outs, device details and session alerts. Some failed attempts cannot be linked to an account.</p>
+<button type="button" class="link" id="viewActivity">View my sign-in history</button>
 <h3>Signed-in devices</h3>
-<p class="hint">Browser labels are approximate. Sign out here to end this session.</p>
+<p class="hint">Browser labels are approximate. Use Sign out in the header for this browser or open the account menu to sign out on all devices.</p>
 <div id="devices"></div>
 <button class="link" id="reloadDevices">Refresh sessions</button>
 <h3>Download my data</h3>
@@ -768,6 +771,7 @@ byId('ai-label').textContent={
 }[document.body.dataset.privacy];
 let active;
 function updateAccess(signedIn){
+  if(mode==='production'&&signedIn)accountMenu.start();
   login.hidden=mode!=='production'||signedIn;
   logout.hidden=mode!=='production'||!signedIn;
   form.hidden=!login.hidden;
@@ -913,7 +917,7 @@ function setupPersonal(){
       const response=await fetch('/v1/preferences'+(local?'/workspace':action==='reset'?'/reset':''),{
         method:body?'POST':'GET',headers:{...accountHeaders(),'Content-Type':'application/json'},
         cache:'no-store',redirect:'error',body:body?JSON.stringify(body):undefined});
-      if(response.status===401){location.replace('/');return}
+      if(response.status===401){accountMenu.end();return}
       if(response.status===409)throw Error('Another session saved changes. Reload before saving.');
       if(!response.ok)throw Error('Preferences unavailable. Retry or contact your administrator.');
       const data=await response.json();
@@ -962,7 +966,7 @@ async function refreshUsage(){
   const warning=byId('usageWarning');
   try{
     const response=await fetch('/v1/usage',{headers:accountHeaders()});
-    if(response.status===401){location.replace('/');return}
+    if(response.status===401){accountMenu.end();return}
     if(!response.ok)throw Error(response.status===409?'Indexing in progress. Refresh usage after it finishes.':'Usage unavailable. Please retry.');
     const {limits,used,warnings}=await response.json();
     if(version!==usageVersion)return;
@@ -1016,7 +1020,7 @@ if(mode==='supabase'){
   async function privacyRequest(path='',body){
     const response=await fetch('/v1/privacy'+path,{method:body?'POST':'GET',
       headers:{...accountHeaders(),'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
-    if(response.status===401){location.replace('/');throw Error('Sign in again.')}
+    if(response.status===401){accountMenu.end();throw Error('Sign in again.')}
     if(!response.ok)throw Error((await response.json()).detail||'Please retry.');
     return path==='/export'?response.blob():response.json();
   }
@@ -1125,7 +1129,7 @@ if(mode==='supabase'){
   };
   async function accountRequest(path,body){
     const response=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
-    if(response.status===401&&body)location.replace('/');
+    if(response.status===401&&body)accountMenu.end();
     if(!response.ok)throw Error('Account request failed.');
     return response.json();
   }
@@ -1148,7 +1152,7 @@ if(mode==='supabase'){
       else{headers['Content-Type']='application/json';options.body=JSON.stringify(body)}
     }
     const response=await fetch('/v1/workspaces'+path,options);
-    if(response.status===401)location.replace('/');
+    if(response.status===401)accountMenu.end();
     if(!response.ok){
       const error=await response.json();
       throw Error(typeof error.detail==='string'?error.detail:'Check the workspace settings.');
@@ -1287,8 +1291,10 @@ if(mode==='supabase'){
       message.textContent='Welcome, '+me.display_name;
       byId('accessHint').textContent='Search your personal document index.';
       accountId=me.id;
+      const menuReady=accountMenu.start(accountId);
       await initializeSpaces();
       await setupPersonal();
+      await menuReady;accountMenu.jump();
       setHistoryMode(me.history_enabled);
       byId('adminLink').hidden=!['admin','super_admin'].includes(me.role);
       refreshUsage();
@@ -1298,7 +1304,7 @@ if(mode==='supabase'){
       byId('watch').parentElement.hidden=true;
       byId('reindex').textContent='Reindex my documents';
       const ready=await fetch('/ready',{headers:accountHeaders()});
-      if(ready.status===401){location.replace('/');return}
+      if(ready.status===401){accountMenu.end();return}
       personalReady(ready.ok);
     }catch{
       if(google.hidden)byId('personalIndex').textContent='Could not load workspace or index. Please refresh.';
@@ -1309,24 +1315,23 @@ if(mode==='supabase'){
     try{
       const me=await accountRequest('/auth/me',{display_name:byId('displayName').value.trim()});
       message.textContent='Welcome, '+me.display_name;
+      accountMenu.check();
       byId('profileStatus').textContent='Profile saved.';
     }catch{byId('profileStatus').textContent='Could not save your profile.'}
   };
-  byId('googleLogout').onclick=async()=>{
-    try{await accountRequest('/auth/logout',{});location.replace('/')}
-    catch{byId('profileStatus').textContent='Sign out failed. Please retry.'}
-  };
+  byId('viewActivity').onclick=accountMenu.activity;
+  byId('googleLogout').onclick=()=>accountMenu.signOut();
   session();
 }
-async function sessionAction(signIn){
+async function signInWithPassword(){
   if(active)return;
   const request=new AbortController();
   active=request;logout.disabled=byId('signIn').disabled=submit.disabled=true;
   results.replaceChildren();statusLine.textContent='';
-  const body=signIn?{username:byId('username').value.trim(),password:byId('password').value}:{};
+  const body={username:byId('username').value.trim(),password:byId('password').value};
   byId('password').value='';
   try{
-    const response=await fetch(signIn?'/auth/login':'/auth/logout',{method:'POST',redirect:'error',
+    const response=await fetch('/auth/login',{method:'POST',redirect:'error',
       signal:request.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     if(active!==request)return;
     if(!response.ok){
@@ -1334,16 +1339,16 @@ async function sessionAction(signIn){
         response.status===429?'Too many attempts. Try again in one minute.':'Could not update your session.';
       return;
     }
-    form.reset();login.reset();notice();updateAccess(signIn);
-    (signIn?terms:byId('username')).focus();
+    form.reset();login.reset();notice();updateAccess(true);
+    terms.focus();
   }catch{
     if(active===request)statusLine.textContent='Could not reach the server. Please try again.';
   }finally{
     if(active===request){active=null;logout.disabled=byId('signIn').disabled=submit.disabled=false}
   }
 }
-login.onsubmit=e=>{e.preventDefault();sessionAction(true)};
-logout.onclick=()=>sessionAction(false);
+login.onsubmit=e=>{e.preventDefault();signInWithPassword()};
+logout.onclick=()=>accountMenu.signOut();
 let selectedStarter='';
 function starterQuery(){
   return kind.value==='ask'&&selectedStarter!==''&&terms.value===selectedStarter;
@@ -1432,7 +1437,7 @@ async function preview(file,page=1,hash='',trigger=null,version=''){
   try{
     const query=new URLSearchParams({name:file,page,version,source_hash:hash||''});
     const response=await fetch('/v1/documents/preview?'+query,{headers:accountHeaders()});
-    if(response.status===401){location.replace('/');return}
+    if(response.status===401){accountMenu.end();return}
     const data=await response.json();
     if(id!==previewId)return;
     if(!response.ok)throw Error(data.detail||'Preview unavailable.');
@@ -1562,7 +1567,7 @@ sessionChat.onclick=()=>{
   terms.focus();
 };
 window.addEventListener('keydown',e=>{
-  if(e.defaultPrevented||e.repeat||e.isComposing||!displaySettings.shortcuts||byId('displayDialog').open)return;
+  if(e.defaultPrevented||e.repeat||e.isComposing||!displaySettings.shortcuts||byId('activityDialog').open||byId('displayDialog').open)return;
   if(e.key==='Escape'&&panel.contains(e.target)&&!stopChat.hidden){
     e.preventDefault();stopChat.click();terms.focus();return;
   }
@@ -1593,7 +1598,7 @@ const historyPanel=byId('history'),chatList=byId('chatList');
 async function historyRequest(path='',body){
   const response=await fetch('/v1/chats'+path,{headers:{...accountHeaders(),'Content-Type':'application/json'},
     method:body?'POST':'GET',body:body?JSON.stringify(body):undefined});
-  if(response.status===401)location.replace('/');
+  if(response.status===401)accountMenu.end();
   if(response.status===409)throw Error('Enable saving in My profile to branch.');
   if(!response.ok)throw Error(response.status===404?'This conversation no longer exists.':'Could not load saved chats. Please retry or check the database setup.');
   return response.json();
@@ -1893,10 +1898,10 @@ async function sendQuestion(retry){
     const response=await fetch(accountId?'/v1/chats/send':'/v1/'+action,{method:'POST',signal:request.signal,redirect:'error',headers,
       body:JSON.stringify(payload)});
     if(active!==request)return;
-    if(response.status===401&&mode==='supabase'){location.replace('/');return}
+    if(response.status===401&&mode==='supabase'){accountMenu.end();return}
     if(response.status===401&&mode==='production'){
       results.replaceChildren();
-      updateAccess(false);statusLine.textContent='Your session expired. Please sign in again.';return;
+      accountMenu.end();return;
     }
     if(!response.ok){
       if(accountId&&response.status===429){
@@ -1944,7 +1949,7 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
     const response=await fetch('/v1/documents'+(check?'?check=true':''),body?
       {method:'POST',headers:{'Content-Type':'application/json',...accountHeaders(target)},body:JSON.stringify(body)}:
       {headers:accountHeaders(target)});
-    if(response.status===401)location.replace('/');
+    if(response.status===401)accountMenu.end();
     const data=await response.json();
     if(!response.ok)throw Error(data.detail||'Unable to update documents.');
     return data;
@@ -1952,7 +1957,7 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
   const bar=byId('working');
   async function jobStatus(target=workspaceId){
     const response=await fetch('/v1/documents/job',{headers:accountHeaders(target)});
-    if(response.status===401)location.replace('/');
+    if(response.status===401)accountMenu.end();
     if(!response.ok)throw Error('Unable to check indexing progress.');
     return response.json();
   }
@@ -2182,7 +2187,7 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
     try{
       const response=await fetch('/v1/documents/analyze',{method:'POST',
         headers:{'Content-Type':'application/json',...accountHeaders()},body:JSON.stringify(query)});
-      if(response.status===401){location.replace('/');return}
+      if(response.status===401){accountMenu.end();return}
       const data=await response.json();
       if(version!==analysisVersion)return;
       if(!response.ok)throw Error(response.status===503?'Analysis unavailable. Check the configured model and selected files.':
@@ -2230,7 +2235,7 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
       };
       xhr.onerror=()=>reject(Error('Upload interrupted. Check your connection.'));
       xhr.onload=()=>{
-        if(xhr.status===401)location.replace('/');
+        if(xhr.status===401)accountMenu.end();
         if(xhr.status===202)resolve(xhr.response.id);
         else reject(Error(xhr.response?.detail||'Upload failed.'));
       };

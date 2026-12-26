@@ -23,6 +23,8 @@ jobs:
         with:
           python-version: '3.13'
       - run: python scripts/check_release.py
+      - name: Verify three-part and four-part tag ordering
+        run: python -m unittest discover -s tests -p test_release_tags.py
   publish:
     needs: validate
     permissions:

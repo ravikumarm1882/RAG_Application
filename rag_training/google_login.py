@@ -1,4 +1,5 @@
 """Server-side Google OAuth with Supabase PKCE and opaque DocGems sessions."""
+import logging
 import os
 import re
 from typing import Literal
@@ -11,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from supabase_auth import SyncGoTrueClient, SyncMemoryStorage
 from supabase_auth.errors import AuthError
 
+from .session_audit import metadata
 from .accounts import Accounts
 from .auth import COOKIE, LIFETIME
 
@@ -101,7 +103,7 @@ class GoogleLogin:
         finally:
             client.close()
 
-    def exchange(self, code, verifier, device):
+    def exchange(self, code, verifier, device, context):
         client = self.client(SyncMemoryStorage())
         try:
             result = client.exchange_code_for_session({"auth_code": code, "code_verifier": verifier})
@@ -111,7 +113,7 @@ class GoogleLogin:
             lifetime = min(LIFETIME, int(result.session.expires_in or 0))
             if lifetime <= 0:
                 raise HTTPException(401, "Expired sign-in.")
-            return self.accounts.sign_in(uid, email, lifetime, device), lifetime
+            return self.accounts.sign_in(uid, email, lifetime, device, context), lifetime
         finally:
             client.close()
 
@@ -129,29 +131,37 @@ def register_accounts(app, google):
 
     @app.get("/auth/callback", include_in_schema=False)
     def callback(request: Request, code: str = ""):
+        context = metadata(request, accounts.audit_ip)
         verifier = request.cookies.get(FLOW)
         response = RedirectResponse("/", status_code=303)
         response.delete_cookie(FLOW, secure=True, httponly=True, samesite="lax")
         try:
             if not verifier or not code or len(code) > 2048:
                 raise HTTPException(401, "Restart sign-in.")
-            agent = request.headers.get("user-agent", "")
-            browser = next((name for key, name in [("Edg/", "Edge"), ("Firefox/", "Firefox"),
-                            ("Chrome/", "Chrome"), ("Safari/", "Safari")] if key in agent), "Browser")
-            platform = next((os for os in ("Android", "iPhone", "iPad", "Windows", "Macintosh", "Linux")
-                             if os in agent), "unknown device")
-            session, lifetime = google.exchange(code, verifier, f"{browser} on {platform}")
+            browser = context["browser"]
+            platform = context["platform"] if context["platform"] != "Unknown" else "unknown device"
+            session, lifetime = google.exchange(code, verifier, f"{browser} on {platform}", context)
             response.set_cookie(COOKIE, session, max_age=lifetime, secure=True,
                                 httponly=True, samesite="lax")
         except (AuthError, httpx.HTTPError, ValueError, HTTPException) as exc:
             status = getattr(exc, "status_code", None)
             reason = {403: "access", 409: "deleted", 503: "unavailable"}.get(status, "failed")
+            if getattr(exc, "detail", None) != "Account suspended.":
+                try:
+                    accounts.failed_login("uninvited" if getattr(exc, "detail", None) == "Invitation required."
+                                          else reason, context)
+                except HTTPException:
+                    logging.getLogger(__name__).warning("Failed sign-in audit unavailable")
             response.headers["location"] = "/?signin=" + reason
         return response
 
+    @app.get("/auth/session")
+    def session_info(request: Request):
+        return accounts.session_info(token(request))
+
     @app.post("/auth/logout")
     def logout(request: Request, response: Response):
-        accounts.logout(token(request))
+        accounts.logout(token(request), request.headers.get("x-docgems-session"))
         response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="lax")
         return {"signed_in": False}
 
@@ -165,11 +175,7 @@ def register_accounts(app, google):
 
     @app.get("/admin/users")
     def users(request: Request, offset: int = Query(0, ge=0), search: str = Query("", max_length=254)):
-        return accounts.report(token(request), False, offset, search.strip())
-
-    @app.get("/admin/audit")
-    def history(request: Request, offset: int = Query(0, ge=0)):
-        return accounts.report(token(request), True, offset)
+        return accounts.report(token(request), offset, search.strip())
 
     @app.post("/admin/users/{uid}/role")
     def role(request: Request, uid: UUID, change: RoleEdit):

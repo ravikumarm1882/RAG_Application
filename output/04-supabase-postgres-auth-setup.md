@@ -68,7 +68,8 @@ Run complete SQL files from `migrations/` in order using a migration owner in th
 | `008_account_deletion.sql` | Queues file and Auth cleanup for confirmed profile deletion. Retires deleted UUIDs. |
 | `009_database_encryption.sql` | Adds protected payloads, a key verifier and deletion support for email digests. |
 | `010_privacy_administration.sql` | Replaces historical audit IDs with aliases and adds cleanup job tracking. Back up first. |
-| `011_user_preferences.sql` | Stores account preferences. v1.18.4 adds workspace overrides to the same payload. Upgrade workers together. |
+| `011_user_preferences.sql` | Stores versioned personal and workspace preferences. |
+| `012_session_audit.sql` | Adds device context, session end events and audit expiry. |
 
 ### Create a runtime login once
 
@@ -125,7 +126,7 @@ PostgreSQL enables row level security on all six application tables. The backend
 | --- | --- |
 | `profiles` | UUID primary key, unique email, display name, role and active state. Backend reads, inserts and updates. A restrictive delete policy requires `docgems.delete_session` to match an unexpired session for this profile. |
 | `sessions` | Digest primary key, unique public session UUID, expiration, device and profile foreign key. Backend can select, insert and delete. |
-| `audit_logs` | Identity key, timestamp, actor, target, action and allowed or denied outcome. Backend can select and insert. Actor and target are random aliases. Active profiles retain the mapping. |
+| `audit_logs` | Time, aliases, outcome, action and audit details. See SIGN_IN_AUDIT.md for retention and exports. |
 | `conversations` | UUID key, user, title, workspace, flags and update time. Owner policy uses `docgems.account`. A restrictive policy checks `docgems.workspace` when set. |
 | `turns` | Identity key and composite owner/conversation reference. Stores question, retrieve or ask action, JSON response, feedback and revision. Owner policy plus a visible, matching parent are required. |
 | `daily_usage` | Composite key of user and day. Owner-scoped select and insert, with updates limited to counters. |
@@ -168,4 +169,4 @@ The server checks confirmed email, Google provider, verified identity email and 
 
 - **Invalid origin** usually indicates a different host, port or scheme. Supabase POSTs also require the matching Origin header.
 - **Access denied** warrants checking invites, identity verification and suspension. **Failed callback** warrants checking both redirects and restarting the sign-in flow.
-- **Unavailable** warrants checking TLS, pooler credentials, grants and migration order. Sign out through `/auth/logout`. Suspending a user in DocGems also revokes active app sessions.
+- **Unavailable** warrants checking TLS, pooler credentials, grants and migration order. Sign out in the header or use the initials menu for all devices. Suspending a user in DocGems also revokes active app sessions.

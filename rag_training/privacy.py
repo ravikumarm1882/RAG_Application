@@ -117,7 +117,14 @@ class Privacy:
         self.removed = {}
         self.last_sweep = None
 
+    def purge_audit(self):
+        with self.accounts.connection() as db:
+            db.execute("DELETE FROM docgems.sessions WHERE expires_at<=now()")
+            if self.accounts.audit_days:
+                db.execute("SELECT docgems.expire_audit(%s)", (self.accounts.audit_days,))
+
     def purge(self):
+        self.purge_audit()
         # Re-read each policy under lock so withdrawing a retention rule takes effect.
         with self.accounts.connection() as db:
             owners = db.execute("SELECT id FROM docgems.profiles WHERE retention_days>0").fetchall()
@@ -247,6 +254,7 @@ class Privacy:
             if not self.accounts.delete_identity:
                 raise HTTPException(503, "Account deletion is unavailable. Contact the operator to enable Auth cleanup.")
             db.execute("SELECT set_config('docgems.delete_session',%s,true)", (digest(token(request)),))
+            db.execute("SELECT set_config('docgems.end_reason','account_deleted',true)")
             audit(db, uid, uid, "delete_account")
             if not db.execute("DELETE FROM docgems.profiles WHERE id=%s RETURNING id", (uid,)).fetchone():
                 raise HTTPException(409, "Account deletion was not authorized.")
@@ -332,9 +340,22 @@ class Privacy:
                 expire(db, uid, change.retention_days)
                 return {"updated": True}
 
+        @app.post("/auth/logout-all")
+        def logout_all(request: Request, response: Response):
+            with self.scope(request) as (db, uid, _):
+                current = db.execute("SELECT session_id FROM docgems.sessions WHERE user_id=%s "
+                                     "AND digest=%s FOR UPDATE", (uid, digest(token(request)))).fetchone()
+                if not current or request.headers.get("x-docgems-session") != str(current["session_id"]):
+                    raise HTTPException(409, "Session changed. Reload before signing out.")
+                db.execute("SELECT set_config('docgems.end_reason','logout_all',true)")
+                db.execute("DELETE FROM docgems.sessions WHERE user_id=%s", (uid,))
+            response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="lax", path="/")
+            return {"signed_in": False}
+
         @app.post("/v1/privacy/sessions/{sid}/revoke")
         def revoke(request: Request, sid: UUID):
             with self.scope(request) as (db, uid, user):
+                db.execute("SELECT set_config('docgems.end_reason','device_revoked',true)")
                 result = db.execute("DELETE FROM docgems.sessions WHERE user_id=%s AND session_id=%s "
                                     "AND digest<>%s", (uid, sid, digest(token(request))))
                 if not result.rowcount:

@@ -105,7 +105,7 @@ Route names below are relative to the configured origin. The API factory registe
 | Saved chat | `GET /v1/chats` lists conversations. A chat ID selects a transcript. POST actions handle rename, state, branch and delete. Turn-specific feedback and revision have separate endpoints. |
 | Account | GET or POST `/auth/me` reads the profile or edits the display name. `GET /v1/usage` shows limits and usage. The dashboard warns at 80 percent. |
 | Administration | `/admin` serves the portal. Admins inspect local models. Super admins can approve defaults and retry privacy cleanup. |
-| Privacy | GET or POST `/v1/privacy` reads or changes preferences. POST `/v1/privacy/retention-preview` counts affected chats across workspaces. Other POST routes revoke another session, clear chats, export data or delete the account. |
+| Privacy | GET or POST `/v1/privacy` reads or changes preferences. POST `/v1/privacy/retention-preview` counts affected chats across workspaces. POST `/auth/logout-all` ends all sessions. GET `/auth/history` lists sign-ins. |
 
 ### Decisions that affect users
 

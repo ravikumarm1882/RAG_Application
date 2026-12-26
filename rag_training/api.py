@@ -16,6 +16,7 @@ from typing import Literal
 from uuid import UUID
 
 from dotenv import load_dotenv
+from fastapi import Query as QueryParam
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -175,18 +176,30 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             raise ValueError("Configure RAG_USERS for production browser login.")
         tenants = {p.index_path.name if os.getenv("RAG_TENANTS") else "default": digest
                    for digest, (p, _) in registry.items()}
+        from .session_audit import PasswordJournal
         sessions = Sessions(os.environ["RAG_USERS"], tenants)
+        journal = PasswordJournal()
     slots = asyncio.BoundedSemaphore(max_concurrent)
     admission = BoundedSemaphore(max_concurrent * 3)
     lock = Lock()
     bearer = HTTPBearer(auto_error=False)
 
+    async def password_expiry():
+        while True:
+            await asyncio.sleep(60)
+            journal.sweep()
+
     @asynccontextmanager
     async def lifespan(app):
         task = asyncio.create_task(privacy.schedule()) if privacy else None
+        if sessions:
+            task = asyncio.create_task(password_expiry())
         try:
             yield
         finally:
+            if sessions:
+                journal.sweep("shutdown")
+                sessions.tokens.clear()
             if task:
                 task.cancel()
                 with suppress(asyncio.CancelledError):
@@ -350,21 +363,64 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         home_page = home_page.replace("Your files stay private", "Original files stay on this computer")
 
     if sessions:
+        def end_session(key, reason):
+            entry = sessions.tokens.pop(key, None)
+            if entry:
+                journal.sweep(reason, entry[3])
+
         @app.post("/auth/login")
         async def login(credentials: Login, request: Request, response: Response):
             if not sessions.allow_login(request.client.host if request.client else "unknown"):
+                journal.login(credentials.username, request, "rate_limited")
                 raise HTTPException(429, "Too many login attempts.", headers={"Retry-After": "60"})
             tenant = await execute(sessions.verify, credentials.username, credentials.password)
             if tenant is None:
+                journal.login(credentials.username, request, "invalid_credentials")
                 raise HTTPException(401, "Invalid username or password.")
-            sessions.tokens.pop(request.cookies.get(COOKIE), None)
-            response.set_cookie(COOKIE, sessions.issue(tenant), max_age=LIFETIME,
+            end_session(request.cookies.get(COOKIE), "replaced")
+            if len(sessions.tokens) >= 4096:
+                end_session(next(iter(sessions.tokens)), "session_limit")
+            key = sessions.issue(tenant, credentials.username)
+            journal.login(credentials.username, request, "", sessions.tokens[key][3], LIFETIME)
+            response.set_cookie(COOKIE, key, max_age=LIFETIME,
                                 secure=True, httponly=True, samesite="strict", path="/")
             return {"signed_in": True}
 
+        def browser_session(request):
+            key = request.cookies.get(COOKIE)
+            if sessions.resolve(key) is None:
+                raise HTTPException(401, "Sign in again.")
+            entry = sessions.tokens[key]
+            if request.headers.get("x-docgems-session", entry[3]) != entry[3]:
+                raise HTTPException(409, "Session changed. Reload before signing out.")
+            return entry
+
+        @app.get("/auth/history")
+        async def local_history(request: Request, offset: int = QueryParam(0, ge=0)):
+            return journal.history(browser_session(request)[2], offset)
+
+        @app.get("/auth/session")
+        async def session_info(request: Request):
+            _, expiry, username, sid = browser_session(request)
+            return dict(display_name=username, role="user", session_id=sid, sign_in_alert=journal.alert(username),
+                        expires_in=max(0, int(expiry - time.monotonic())))
+
+        @app.post("/auth/logout-all")
+        async def logout_all(request: Request, response: Response):
+            _, _, username, sid = browser_session(request)
+            if request.headers.get("x-docgems-session") != sid:
+                raise HTTPException(409, "Reload before signing out.")
+            for key, entry in list(sessions.tokens.items()):
+                if entry[2] == username:
+                    end_session(key, "logout_all")
+            response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict", path="/")
+            return {"signed_in": False}
+
         @app.post("/auth/logout")
         async def logout(request: Request, response: Response):
-            sessions.tokens.pop(request.cookies.get(COOKIE), None)
+            if "x-docgems-session" in request.headers:
+                browser_session(request)
+            end_session(request.cookies.get(COOKIE), "logout")
             response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="strict", path="/")
             return {"signed_in": False}
 

@@ -1,5 +1,7 @@
 # Releasing DocGems
 
+For v1.19.0.1 apply migration 012 to the disposable database after 011 and review [audit checks](SIGN_IN_AUDIT.md). Verify retention on disposable records, denied access, alert thresholds and CSV and Excel downloads. Then run unittest discovery with disposable PostgreSQL and `python -m scripts.check_answer_ui`. Check [sign-out](SESSION_MANAGEMENT.md) across roles, devices and tabs, including session expiry and isolation between usernames on the same tenant.
+
 For v1.19.0 run unittest discovery with disposable PostgreSQL and `python -m scripts.check_answer_ui`. Verify [local model management](LOCAL_MODELS.md) with a temporary policy, including offline handling, digest replacement, role restrictions and embedding restart. Keep production model settings unchanged.
 
 For v1.18.4 run `python -m scripts.check_answer_ui` and unittest discovery with disposable PostgreSQL. Check workspace isolation, explicit Automatic, stale writes, inherited changes and single-question precedence. Review [upgrade compatibility](WORKSPACE_PREFERENCES.md) before deployment.
@@ -21,7 +23,7 @@ For each phase or privacy patch version, complete implementation, update README,
 For the [privacy sequence](ROADMAP.md#privacy-and-account-lifecycle-releases), prepare the changelog, account guide, README, roadmap, affected output guides and PDFs, and workflow changes before review. Use `python scripts/build_docs_pdf.py` to regenerate guides. Stop for approval before committing, pushing or merging. After approval mark the reviewed version released, verify both workflows and published notes, then create only the next scheduled branch from updated main.
 
 1. On the feature branch, update the application version and add a section at the top of CHANGELOG.md. Copy the previous heading format, including the em dash. Describe user-visible changes, setup steps and limitations. Review commit subjects for sensitive information.
-2. Run the tests and commit the reviewed files. Create an annotated vMAJOR.MINOR.PATCH tag on the release commit. Push the feature branch and the specific tag to origin. Run `python scripts/publish_releases.py` to preview the notes.
+2. Run the tests and commit the reviewed files. Create an annotated vMAJOR.MINOR.PATCH tag (or vMAJOR.MINOR.PATCH.REVISION for a maintenance release) on the release commit. Push the feature branch and the specific tag to origin. Run `python scripts/publish_releases.py` to preview the notes.
 3. Confirm the phase approval covers merging to main. Preserve the tagged commit with a fast-forward or merge commit. Squashing or rebasing can leave the tag outside main.
 4. Push main. The Publish DocGems releases workflow checks stable version tags reachable from main, oldest first. It uses the changelog when available and generates notes from non-merge commit subjects otherwise. Existing releases and drafts are skipped. Only the highest merged version is marked latest when created.
 5. Check the Actions run and the published release. If a tag arrived late or publishing failed, run Publish DocGems releases manually from main. Correct already published notes separately on GitHub.

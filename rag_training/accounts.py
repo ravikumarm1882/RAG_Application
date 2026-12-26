@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from .session_audit import changed, options
 from .database_crypto import DatabaseCrypto, DocumentKeyError
 
 FIELDS = "p.protected, p.id, p.email, p.display_name, p.role, p.active, p.created_at, p.last_login, p.quota_settings"
@@ -18,13 +19,14 @@ def digest(token):
     return sha256(token.encode()).hexdigest()
 
 
-def audit(db, actor, target, action, allowed=True):
-    db.execute("INSERT INTO docgems.audit_logs(actor,target,action,outcome) VALUES (%s,%s,%s,%s)",
-               (actor, target, action, "allowed" if allowed else "denied"))
+def audit(db, actor, target, action, allowed=True, details=None):
+    db.execute("INSERT INTO docgems.audit_logs(actor,target,action,outcome,details) VALUES (%s,%s,%s,%s,%s)",
+               (actor, target, action, "allowed" if allowed else "denied", Jsonb(details or {})))
 
 
 class Accounts:
     def __init__(self, dsn, invited, bootstrap, retention_default=90, delete_identity=None):
+        self.audit_ip, self.audit_days = options()
         self.crypto = DatabaseCrypto()
         self.dsn = dsn
         self.invited = invited
@@ -44,7 +46,28 @@ class Accounts:
         except psycopg.Error:
             raise HTTPException(503, "Account database unavailable.") from None
 
-    def sign_in(self, uid, email, lifetime, device="Unknown browser"):
+    def failed_login(self, reason, context):
+        with self.connection() as db:
+            anonymous = uuid4()
+            self.login_event(db, anonymous, context, reason)
+
+    @staticmethod
+    def login_event(db, uid, context, denied=""):
+        details = dict(context)
+        if denied:
+            details["reason"] = denied
+            if db.execute("SELECT 1 FROM docgems.audit_logs WHERE action='login' AND outcome='denied' "
+                          "AND occurred_at>=now()-interval '10 minutes' LIMIT 1 OFFSET 3").fetchone():
+                details["alert"] = "Repeated failed sign-ins on server"
+        else:
+            prior = db.execute("SELECT details FROM docgems.audit_logs WHERE target=(SELECT audit_alias "
+                               "FROM docgems.profiles WHERE id=%s) AND action='login' AND outcome='allowed' "
+                               "ORDER BY id DESC LIMIT 1", (uid,)).fetchone()
+            if context and prior and prior["details"] and changed(prior["details"], details):
+                details["alert"] = "Different browser or device"
+        audit(db, uid, uid, "login", not denied, details)
+
+    def sign_in(self, uid, email, lifetime, device="Unknown browser", context=None):
         if email not in self.invited:
             raise HTTPException(403, "Invitation required.")
         token = secrets.token_urlsafe(32)
@@ -60,7 +83,7 @@ class Accounts:
                        (uid, fields["email"], fields["display_name"], self.retention_default, fields["protected"]))
             user = self.crypto.profile(db.execute("SELECT id,email,display_name,protected,active,role "
                                                   "FROM docgems.profiles WHERE id=%s FOR UPDATE", (uid,)).fetchone())
-            audit(db, uid, uid, "login", user["active"])
+            self.login_event(db, uid, context or {}, "" if user["active"] else "suspended")
             if user["active"]:
                 if uid == self.bootstrap and user["role"] != "super_admin":
                     db.execute("UPDATE docgems.profiles SET role='super_admin' WHERE id=%s", (uid,))
@@ -69,14 +92,15 @@ class Accounts:
                 fields = self.crypto.protect("profiles", uid, uid, user)
                 db.execute("UPDATE docgems.profiles SET email=%s,protected=%s,last_login=now() WHERE id=%s",
                            (fields["email"], fields["protected"], uid))
+                db.execute("SELECT set_config('docgems.end_reason','session_limit',true)")
                 db.execute("DELETE FROM docgems.sessions WHERE expires_at<=now() OR digest IN "
                            "(SELECT digest FROM docgems.sessions WHERE user_id=%s "
                            "ORDER BY created_at DESC OFFSET 2)", (uid,))
                 sid = uuid4()
                 fields = self.crypto.protect("sessions", uid, sid, dict(device=device))
-                db.execute("INSERT INTO docgems.sessions(digest,user_id,expires_at,device,session_id,protected) "
-                           "VALUES (%s,%s,now()+%s * interval '1 second',%s,%s,%s)",
-                           (digest(token), uid, lifetime, fields["device"], sid, fields["protected"]))
+                db.execute("INSERT INTO docgems.sessions(digest,user_id,expires_at,device,session_id,protected,audit_context) "
+                           "VALUES (%s,%s,now()+%s * interval '1 second',%s,%s,%s,%s)",
+                           (digest(token), uid, lifetime, fields["device"], sid, fields["protected"], Jsonb(context or {})))
                 return token
         raise HTTPException(403, "Account suspended.")
 
@@ -104,12 +128,29 @@ class Accounts:
                            (fields["display_name"], fields["protected"], user["id"]))
             return user
 
-    def logout(self, token):
+    def session_info(self, token):
         with self.connection() as db:
-            row = db.execute("DELETE FROM docgems.sessions WHERE digest=%s RETURNING user_id",
-                             (digest(token),)).fetchone()
-            if row:
-                audit(db, row["user_id"], row["user_id"], "logout")
+            user = self.current(db, token)
+            row = db.execute("SELECT session_id, floor(extract(epoch FROM expires_at-now()))::int AS expires_in "
+                             "FROM docgems.sessions WHERE digest=%s AND expires_at>now()", (digest(token),)).fetchone()
+            if not row:
+                raise HTTPException(401, "Sign in again.")
+            alert = db.execute("SELECT 1 FROM docgems.audit_logs WHERE details ? 'alert' "
+                               "AND occurred_at>=now()-interval '24 hours' AND target="
+                               "(SELECT audit_alias FROM docgems.profiles WHERE id=%s) LIMIT 1",
+                               (user["id"],)).fetchone()
+            return dict(**row, id=user["id"], display_name=user["display_name"], role=user["role"],
+                        sign_in_alert=bool(alert))
+
+    def logout(self, token, expected=None):
+        with self.connection() as db:
+            db.execute("SELECT set_config('docgems.end_reason','logout',true)")
+            row = db.execute("DELETE FROM docgems.sessions WHERE digest=%s "
+                             "AND (%s::text IS NULL OR session_id::text=%s) RETURNING user_id",
+                             (digest(token), expected, expected)).fetchone()
+            if expected is not None and not row:
+                raise HTTPException(409, "Session changed. Reload before signing out.")
+
 
     def manage(self, token, target, *, role=None, active=None, settings=None):
         with self.connection() as db:
@@ -132,19 +173,16 @@ class Accounts:
                     return {"updated": True}
                 db.execute("UPDATE docgems.profiles SET role=COALESCE(%s,role), "
                            "active=COALESCE(%s,active) WHERE id=%s", (role, active, target))
+                db.execute("SELECT set_config('docgems.end_reason',%s,true)", (action,))
                 db.execute("DELETE FROM docgems.sessions WHERE user_id=%s", (target,))
                 return {"updated": True}
         raise HTTPException(403, "Account action denied.")
 
-    def report(self, token, log, offset, search=""):
+    def report(self, token, offset, search=""):
         with self.connection() as db:
             actor = self.current(db, token)
             if actor["role"] == "user":
                 raise HTTPException(403, "Administrator required.")
-            if log:
-                sql = ("SELECT id,occurred_at,actor,target,action,outcome FROM docgems.audit_logs "
-                       "WHERE pseudonymized ORDER BY id DESC")
-                return db.execute(sql + " LIMIT 50 OFFSET %s", (offset,)).fetchall()
             if self.crypto.ring:
                 results = []
                 term = search.casefold()
