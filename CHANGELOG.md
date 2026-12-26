@@ -2,6 +2,13 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.19.7 — Performance and stability
+
+- Reuse bounded PostgreSQL connections and page through saved history. The dashboard loads the five most recent conversation titles.
+- Reuse document counts and summaries within an index generation. Compact views skip version history and document lists render 25 entries at a time.
+- The Windows launcher checks service health and can restart its own web server without stopping Ollama.
+- Refresh the API dependencies before restarting. Optional migration 013 adds workspace indexes. See the [performance guide](https://github.com/ravikumarm1882/RAG_Application/blob/v1.19.7/PERFORMANCE.md).
+
 ## v1.19.6 — Document workspace redesign and faster page loading
 
 - Sign in from a dialog on Home and return to the page you requested. Navigate between Dashboard, Documents, Upload, AI Chat, History and account pages using the desktop sidebar or mobile menu.

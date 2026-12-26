@@ -1737,7 +1737,7 @@ function resetChat(){
   showTitle();
   notice();
 }
-async function loadChats(restore=true,selected=null,mutation=null){
+async function loadChats(restore=true,selected=null,mutation=null,offset=0){
   const version=++historyVersion;
   byId('chatControls').hidden=historyPanel.hidden=false;
   historyPanel.inert=true;
@@ -1748,7 +1748,18 @@ async function loadChats(restore=true,selected=null,mutation=null){
     if(changed?.branch)selected=changed.branch;
     if(version!==historyVersion)return;
     if(mutation&&restore)resetChat();
-    const all=await historyRequest((location.pathname==='/chat/history'?'?context=true&q=':'?q=')+encodeURIComponent(findChats.value.trim()));
+    const paged=location.pathname==='/chat/history';
+    const params=new URLSearchParams({q:findChats.value.trim()});
+    if(paged){
+      params.set('context','true');params.set('page_size','25');params.set('offset',offset);
+      params.set('archived',chatFilter.value==='archived');
+      const date=byId('afterDate').value;
+      if(date)params.set('since',new Date(date+'T00:00:00').toISOString());
+    }
+    const page=await historyRequest('?'+params);
+    if(version!==historyVersion)return;
+    const all=page.items||page;
+    if(paged)workspace.pager(chatList,offset,page.total,n=>loadChats(false,null,null,n));
     const chats=all.filter(c=>c.archived===(chatFilter.value==='archived')&&(!window.workspace||workspace.includeChat(c)));
     if(version!==historyVersion)return;
     const soon=chat=>chat.expires_at&&Date.parse(chat.expires_at)-Date.now()<=7*86400000;
@@ -2116,7 +2127,8 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
     }
   }
   async function resume(){
-    const initial=await requestLibrary(null,false,workspaceId,'?initial=true');
+    const compact=window.workspace&&(location.pathname==='/documents/upload'||location.pathname.startsWith('/chat'));
+    const initial=await requestLibrary(null,false,workspaceId,compact?'?initial=true&compact=true':'?initial=true');
     const job=initial.job||{};
     if(job.state==='running')return waitForJob(job.id);
     await refresh(initial);
@@ -2147,9 +2159,13 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
       if(values.has(last))control.value=last;
     }
     // Preserve the selected scope even if a document disappears. Only the user can widen it.
+    if(window.workspace&&location.pathname!=='/documents'&&!location.pathname.startsWith('/documents/')){
+      syncScope();return;
+    }
+    if(window.workspace&&location.pathname==='/documents/upload')return;
     await filterDocs();
   }
-  async function filterDocs(){
+  async function filterDocs(offset=0){
     const search=byId('findFile').value.trim();
     const folder=byId('folderFilter').value,category=byId('categoryFilter').value;
     let docs=state.documents;
@@ -2158,9 +2174,13 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
       if(!res.ok)throw Error('Search unavailable. Refresh the library.');
       docs=(await res.json()).documents;
     }
+    if(window.workspace){
+      docs=docs.filter(d=>workspace.matches(d)&&(!folder||d.labels?.folder===folder)&&(!category||d.labels?.category===category));
+      workspace.pager(list,offset,docs.length,n=>run(()=>filterDocs(n)));
+      docs=docs.slice(offset,offset+25);
+    }
     list.replaceChildren();
     for(const doc of docs){
-      if(window.workspace&&!workspace.matches(doc))continue;
       const labels=doc.labels||{};
       if((folder&&labels.folder!==folder)||(category&&labels.category!==category))continue;
       const row=append(list,'article','');

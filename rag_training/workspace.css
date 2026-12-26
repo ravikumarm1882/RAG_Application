@@ -135,3 +135,9 @@ body.conversation #queryForm{position:sticky;bottom:0;background:var(--surface);
  body.conversation #chat-panel{padding:10px}
 }
 @media(prefers-reduced-motion:reduce){body[data-page] *{scroll-behavior:auto!important;transition:none!important}}
+
+#stage[aria-busy=true] #summaryView:empty{display:block;min-height:96px;border-radius:12px;background:var(--tint);border:1px solid var(--line)}
+#stage[aria-busy=true] #summaryView:empty::after{display:block;padding:20px;content:'Loading…';color:var(--muted)}
+.pages{margin:16px 0;justify-content:center}
+.pages button:disabled{opacity:.6;cursor:default}
+#documents article,#chatList button{scroll-margin-top:100px}

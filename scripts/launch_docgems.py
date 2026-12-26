@@ -121,6 +121,7 @@ class Services:
             self.server = uvicorn.Server(uvicorn.Config(
                 "rag_training.api:create_app", factory=True, host="127.0.0.1", port=self.api.port,
                 workers=1, proxy_headers=False, access_log=False, use_colors=False,
+                timeout_keep_alive=3, timeout_graceful_shutdown=15,
                 ssl_certfile=str(CERT), ssl_keyfile=str(KEY)))
             self.thread = threading.Thread(target=self.server.run, daemon=True)
             self.thread.start()
@@ -128,12 +129,41 @@ class Services:
                        self.thread.is_alive, "DocGems")
         webbrowser.open(self.origin)
 
-    def stop(self, include_existing=False):
+    def health(self):
+        checks = []
+        for name, endpoint_url, context in (("DocGems", self.api, self.context), ("Ollama", self.ollama, None)):
+            try:
+                available = ready(endpoint_url, context)
+            except (OSError, RuntimeError):
+                available = False
+            checks.append(name + (" ready" if available else " unavailable"))
+        return "  |  ".join(checks)
+
+    def stop_api(self, report):
         if self.thread and self.thread.is_alive():
             self.server.should_exit = True
-            self.thread.join(30)
-            if self.thread.is_alive():
-                raise RuntimeError("DocGems is finishing active requests. Try stopping again shortly.")
+            deadline = time.monotonic() + 30
+            while True:
+                self.thread.join(1)
+                if not self.thread.is_alive():
+                    break
+                if time.monotonic() >= deadline:
+                    raise RuntimeError("Shutdown is pending. Wait for requests to finish and retry.")
+                report("Waiting for DocGems to finish active requests…")
+        # Index writers are non-daemon and can outlive the HTTP server.
+        if any(t.name == "document-index" and t.is_alive() for t in threading.enumerate()):
+            raise RuntimeError("Indexing is still running. Wait for it to finish, then retry.")
+        self.server = self.thread = None
+
+    def restart(self, report):
+        if not self.thread:
+            raise RuntimeError("Restart the existing server from its original launcher.")
+        report("Restarting DocGems…")
+        self.stop_api(report)
+        self._start(report)
+
+    def stop(self, include_existing=False, report=lambda message: None):
+        self.stop_api(report)
         if self.process:
             if self.process.poll() is None:
                 self.process.terminate()
@@ -157,6 +187,23 @@ def desktop(window, services):
              font=("Segoe UI", 11), height=3, wraplength=405).pack(anchor="w")
     events = Queue()
     busy = True
+    probing = False
+
+    def progress(text):
+        events.put(("status", text))
+
+    def monitor():
+        nonlocal probing
+        if not busy and not probing:
+            probing = True
+            def check():
+                events.put(("health", services.health()))
+            threading.Thread(target=check, daemon=True).start()
+        window.after(15000, monitor)
+
+    def restart():
+        if not busy and messagebox.askyesno("Restart DocGems", "Restart the web server? Active requests and local password sessions may end."):
+            run(lambda: services.restart(progress), "ready")
 
     def run(task, success):
         nonlocal busy
@@ -183,7 +230,7 @@ def desktop(window, services):
                 "Stop the project's portable Ollama and DocGems?"):
             return
         status.set("Stopping services…")
-        run(lambda: services.stop(existing), "exit")
+        run(lambda: services.stop(existing, progress), "exit")
 
     def close():
         if not busy and messagebox.askokcancel("Close DocGems?",
@@ -191,9 +238,14 @@ def desktop(window, services):
             stop()
 
     def poll():
-        nonlocal busy
+        nonlocal busy, probing
         while not events.empty():
             event, text = events.get()
+            if event == "health":
+                probing = False
+                if not busy:
+                    status.set(text + "\n" + services.origin)
+                continue
             if event == "exit":
                 window.destroy()
                 return
@@ -205,6 +257,8 @@ def desktop(window, services):
                 status.set("Check .rag/launcher.log for details.")
                 messagebox.showerror("DocGems", text)
                 close_button.configure(state="normal")
+                if services.thread:
+                    restart_button.configure(state="normal")
                 continue
             status.set("Ready  •  " + services.origin + "\nMinimize this window to keep DocGems running.")
             for button in buttons:
@@ -212,6 +266,7 @@ def desktop(window, services):
             if not services.thread:
                 status.set("Existing DocGems server reused.\nStop it from its original window.")
                 both_button.configure(state="disabled")
+                restart_button.configure(state="disabled")
         window.after(150, poll)
 
     bar = tk.Frame(window, bg="#f5f8f6")
@@ -225,10 +280,12 @@ def desktop(window, services):
     open_button = button("Open browser", lambda: webbrowser.open(services.origin), "#056d60")
     both_button = button("Stop both", lambda: stop(True), "#953d36")
     close_button = button("Close launcher", close, "#36555c")
-    buttons = (open_button, both_button, close_button)
+    restart_button = button("Restart API", restart, "#36555c")
+    buttons = (open_button, both_button, close_button, restart_button)
     window.protocol("WM_DELETE_WINDOW", close)
     run(lambda: services.start(lambda text: events.put(("status", text))), "ready")
     poll()
+    monitor()
     window.mainloop()
 
 

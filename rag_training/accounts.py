@@ -1,4 +1,5 @@
 """PostgreSQL account boundary. The browser never receives database credentials."""
+import os
 import secrets
 from uuid import uuid4
 from contextlib import contextmanager
@@ -29,16 +30,39 @@ class Accounts:
         self.audit_ip, self.audit_days = options()
         self.crypto = DatabaseCrypto()
         self.dsn = dsn
+        self.pool = None
         self.invited = invited
         self.bootstrap = bootstrap
         self.retention_default = retention_default
         self.delete_identity = delete_identity
 
+    @staticmethod
+    def connection_options():
+        return dict(row_factory=dict_row, connect_timeout=5, prepare_threshold=None)
+
+    def open_pool(self):
+        # Start only in the web server lifespan. One-off account tools use direct connections.
+        from psycopg_pool import ConnectionPool
+        size = int(os.getenv("DOCGEMS_DB_POOL_SIZE", "6"))
+        if not 0 <= size <= 32:
+            raise ValueError("DOCGEMS_DB_POOL_SIZE must be between 0 and 32.")
+        if size and self.pool is None:
+            self.pool = ConnectionPool(self.dsn, kwargs=self.connection_options(), min_size=0,
+                                       max_size=size, max_waiting=32, timeout=5, max_idle=120,
+                                       check=ConnectionPool.check_connection, open=False)
+            self.pool.open()
+
+    def close_pool(self):
+        pool, self.pool = self.pool, None
+        if pool is not None:
+            pool.close(timeout=2)
+
     @contextmanager
     def connection(self):
         try:
-            with psycopg.connect(self.dsn, row_factory=dict_row, connect_timeout=5,
-                                 prepare_threshold=None) as db:
+            pool = self.pool
+            # Each checkout owns one transaction. RLS settings use set_config(..., true).
+            with (pool.connection() if pool else psycopg.connect(self.dsn, **self.connection_options())) as db:
                 self.crypto.check(db)
                 yield db
         except DocumentKeyError:

@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
-from .document_crypto import binary, prepare, stage_file, text_stream
+from .document_crypto import binary, logical_size, prepare, stage_file, text_stream
 from . import catalog, model_management
 from .media import fingerprint, pdf_preview, image_preview
 from .formats import IMAGES
@@ -45,28 +45,43 @@ def revision(files):
     return digest.hexdigest()
 
 
-def inventory(root, pipeline, search=""):
+def inventory(root, pipeline, search="", compact=False):
     files = sources(root)
-    generation, points = pipeline.store.snapshot(with_vectors=False)
-    counts = Counter(p.payload["file"] for p in points)
-    parts = {}
-    for point in points:
-        parts.setdefault(point.payload["file"], []).append(point.payload)
+    store = pipeline.store
     query = search.strip().casefold()
-    matches = {p.payload["file"] for p in points if query and query in p.payload["text"].casefold()}
+    generation = store.generation()
+    cached = getattr(store, "_library_metadata", None)
+    matches = set()
+    if not query and generation and cached and cached[0] == generation and (store.path / generation).is_dir():
+        _, counts, summaries, chunks = cached
+    else:
+        generation, points = store.snapshot(with_vectors=False)
+        counts = Counter(p.payload["file"] for p in points)
+        chunks = len(points)
+        parts = {}
+        for point in points:
+            payload = point.payload
+            parts.setdefault(payload["file"], []).append(payload)
+            if query and query in payload["text"].casefold():
+                matches.add(payload["file"])
+        summaries = {name: overview(items) for name, items in parts.items()}
+        # Never share metadata between pipeline stores. Read labels and source state fresh.
+        store._library_metadata = (generation, counts, summaries, chunks) if generation and chunks else None
     rows = []
     for name in sorted(set(files) | set(counts)):
-        info = catalog.describe(root, files[name]) if name in files else {}
+        info = {}
+        if name in files:
+            info = ({"size": logical_size(files[name])} if compact else catalog.describe(root, files[name]))
         if name in files:
             info["modified"] = files[name].stat().st_mtime
         fields = [name, *info.get("labels", {}).values()]
         if not query or name in matches or any(query in field.casefold() for field in fields):
             rows.append(dict(name=name, id=sha256(name.encode()).hexdigest(), present=name in files, chunks=counts[name],
-                             summary=overview(parts.get(name, [])), **info))
+                             summary="" if compact else summaries.get(name, ""), **info))
     return {
         "revision": revision(files),
         "indexed": pipeline.store.manifest.stat().st_mtime if generation else None,
-        "chunks": len(points),
+        "chunks": chunks,
         "vision": bool(model_management.configured(True)),
         "documents": rows,
     }
@@ -326,7 +341,7 @@ def register_library(app, local_root, access, job_access, execute, limits):
 
     @app.get("/v1/documents")
     async def listing(check: bool = False, search: str = "", initial: bool = False,
-                      count_only: bool = False, pipeline=Depends(access)):
+                      count_only: bool = False, compact: bool = False, pipeline=Depends(access)):
         state = library(pipeline)
         if (initial or count_only) and state.latest.get("state") == "running":
             return {"job": state.latest.copy()}
@@ -336,7 +351,7 @@ def register_library(app, local_root, access, job_access, execute, limits):
                 return await execute(lambda: {"count": len(sources(root))})
             if check:
                 return await execute(lambda: {"revision": revision(sources(root))})
-            listing = {**await execute(inventory, root, pipeline, search), "limits": limits}
+            listing = {**await execute(inventory, root, pipeline, search, compact and not search), "limits": limits}
             if initial:
                 listing["job"] = state.latest.copy()
             return listing

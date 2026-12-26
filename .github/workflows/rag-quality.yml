@@ -63,6 +63,8 @@ jobs:
           cat .rag/ci/verification.json
       - name: Exercise local inference capacity
         run: python -m scripts.inference_load > .rag/ci/inference-load.json
+      - name: Measure local workspace and idle shutdown latency
+        run: python -m scripts.benchmark_workspace > .rag/ci/workspace-timings.json
       - name: Run local benchmarks
         run: |
           rag-training evaluate --offline-docs docs --answers --mode hybrid --k 2 --results-dir .rag/ci > /dev/null
@@ -90,3 +92,8 @@ jobs:
           python -m playwright install --with-deps chromium
           python -m scripts.check_answer_ui
           python -m scripts.check_workspace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workspace-page-timings
+          path: .rag/redesign/page-timings.json
+          retention-days: 14

@@ -1,6 +1,7 @@
 """Private chat transcripts. Each transaction sets its own PostgreSQL owner scope."""
 
 from contextlib import contextmanager
+from datetime import datetime
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -136,20 +137,43 @@ class Conversations:
 
     def register(self, app):
         @app.get("/v1/chats")
-        def recent(request: Request, q: str = Query("", max_length=200), context: bool = False):
+        def recent(request: Request, q: str = Query("", max_length=200), context: bool = False,
+                   page_size: int | None = Query(None, ge=1, le=100), offset: int = Query(0, ge=0),
+                   archived: bool | None = None, since: datetime | None = None, newest: bool = False):
             with self.scope(request) as (db, uid):
-                chats = db.execute("""
+                # Preserve the original list response unless a caller opts into pagination.
+                # Encrypted text matches must be evaluated before slicing.
+                conditions = "user_id=%s AND workspace=%s"
+                params = [uid, uid, selected(request)]
+                if archived is not None:
+                    conditions += " AND archived=%s"
+                    params.append(archived)
+                if since is not None:
+                    conditions += " AND updated_at >= %s"
+                    params.append(since)
+                order = "updated_at DESC,id" if newest else "pinned DESC,updated_at DESC,id"
+                statement = """
                     SELECT id,title,protected,updated_at,pinned,archived,
                            updated_at + nullif((SELECT retention_days FROM docgems.profiles
                                                 WHERE id=%s), 0) * interval '1 day' AS expires_at
-                    FROM docgems.conversations WHERE user_id=%s ORDER BY pinned DESC,updated_at DESC,id
-                """, (uid, uid)).fetchall()
+                    FROM docgems.conversations WHERE """ + conditions + " ORDER BY " + order
+                total = None
+                if page_size and not q:
+                    total = db.execute("SELECT count(*) AS n FROM docgems.conversations WHERE " + conditions,
+                                       params[1:]).fetchone()["n"]
+                    statement += " LIMIT %s OFFSET %s"
+                    params.extend([page_size, offset])
+                chats = db.execute(statement, params).fetchall()
                 if context and chats:
                     # The same workspace-scoped transaction and encryption policy apply to titles and turns.
                     latest = db.execute("""
-                        SELECT DISTINCT ON (conversation_id) id,conversation_id,protected,response
-                        FROM docgems.turns WHERE user_id=%s ORDER BY conversation_id,id DESC
-                    """, (uid,))
+                        SELECT latest.* FROM unnest(%s::uuid[]) AS requested(cid)
+                        CROSS JOIN LATERAL (
+                            SELECT id,conversation_id,protected,response
+                            FROM docgems.turns WHERE user_id=%s AND conversation_id=requested.cid
+                            ORDER BY id DESC LIMIT 1
+                        ) latest
+                    """, ([chat["id"] for chat in chats], uid))
                     by_id = {chat["id"]: chat for chat in chats}
                     for row in latest:
                         cid = row["conversation_id"]
@@ -176,7 +200,13 @@ class Conversations:
                                 values = (row["question"], row["revision"] or "", *searchable(row["response"]))
                                 if any(term in value.casefold() for value in values):
                                     matches.add(cid)
-                return [chat for chat in chats if chat["id"] in matches]
+                rows = [chat for chat in chats if chat["id"] in matches]
+                if not page_size:
+                    return rows
+                if q:
+                    total = len(rows)
+                    rows = rows[offset:offset + page_size]
+                return {"items": rows, "total": total}
 
         @app.post("/v1/chats/{chat_id}/state")
         def state(request: Request, chat_id: UUID, change: ChatState):

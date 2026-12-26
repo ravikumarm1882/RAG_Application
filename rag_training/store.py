@@ -84,6 +84,7 @@ class QdrantStore:
         self.embedding_model = embedding_model
         self.manifest = path / "active.json"
         self.cache_size = cache_size
+        self._library_metadata = None
         self._queries = OrderedDict()
         self._results = OrderedDict()
         self._generation = None
@@ -176,6 +177,7 @@ class QdrantStore:
                 if unchanged:
                     return
                 temporary.replace(self.manifest)
+                self._library_metadata = None
                 published = True
             if previous:
                 rmtree(self.path / previous["generation"], ignore_errors=True)
@@ -191,6 +193,7 @@ class QdrantStore:
             active = self._active()
             if active:
                 self.manifest.unlink()
+            self._library_metadata = None
             self._queries.clear()
             self._results.clear()
             self._generation = None

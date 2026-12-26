@@ -27,9 +27,9 @@ DocGems lets people search their own documents, ask questions and check the pass
 | Study a document | Generate a summary, facts, FAQs, quizzes, flashcards or translated excerpts. Results can be saved as JSON. |
 | Inspect a chart | Try table extraction for native data. Visual interpretation requires one image or one PDF page and a local vision model. |
 
-Private AI shares one generation slot per server process by default. Text and vision calls wait up to two seconds for capacity. See INFERENCE.md for deployment settings and timing metrics.
+The API reuses up to six PostgreSQL connections per worker by default. See PERFORMANCE.md for tuning and benchmarks. Private AI shares one generation slot. per server process by default. Text and vision calls wait up to two seconds for capacity. See INFERENCE.md for deployment settings and timing metrics.
 
-> **Reading the guides.** This suite describes package 1.19.6. Use the header for sign-out and personal history. Admins can filter and export audit events. See Local models in the admin portal for service health and approvals. Open Appearance for themes, text scaling, motion, contrast and keyboard help. Workspace answer defaults override your profile. Choose Matching passages and press Send to search. Unverified answers may include separate excerpts. Use numbered citations to review exact source excerpts. Open Preferences and expand the user guide for help with each choice. Guide 02 explains the data model, 03 covers installation, 04 covers Google accounts and 05 covers verification.
+> **Reading the guides.** This suite describes package 1.19.7. Use the header for sign-out and personal history. Admins can filter and export audit events. See Local models in the admin portal for service health and approvals. Open Appearance for themes, text scaling, motion, contrast and keyboard help. Workspace answer defaults override your profile. Choose Matching passages and press Send to search. Unverified answers may include separate excerpts. Use numbered citations to review exact source excerpts. Open Preferences and expand the user guide for help with each choice. Guide 02 explains the data model, 03 covers installation, 04 covers Google accounts and 05 covers verification.
 
 ---
 

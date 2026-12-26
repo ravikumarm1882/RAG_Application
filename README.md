@@ -1,5 +1,7 @@
 # DocGems
 
+**Upgrading to v1.19.7.** Refresh the API dependencies with `python -m pip install -e ".[api]"` in the application environment. Fully close and reopen the launcher after upgrading. See [performance, pooling and optional indexes](PERFORMANCE.md).
+
 Open **Dashboard** to switch workspaces, **Documents** to select indexed files or **AI Chat** to ask questions. See the [workspace guide, route map and screenshots](SAAS_REDESIGN.md).
 
 ## Private AI inference controls (v1.19.5)
@@ -71,6 +73,8 @@ Restart the application after upgrading. No database migration or new credential
 See [latency measurements and setup](LATENCY.md) for the optional FAISS index and experimental extractive answers. Both are off by default because they can affect accuracy.
 
 ## Windows launcher
+
+The launcher checks service health every 15 seconds. **Restart API** restarts its own server while leaving Ollama running. Save unfinished work first. For changed code or environment settings, close the launcher and start it again.
 
 After the [initial setup](ACCOUNTS.md), double-click **Start DocGems.cmd** in the project folder. Keep the launcher minimized while working. No separate PowerShell terminals are needed.
 

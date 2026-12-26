@@ -56,6 +56,23 @@ class LauncherTests(unittest.TestCase):
             self.assertTrue(server.return_value.should_exit)
             self.ollama.return_value.terminate.assert_called_once()
 
+    def test_restart_only_owned_api(self):
+        with self.assertRaises(RuntimeError):
+            self.services.restart(Mock())
+        self.services.server = Mock()
+        thread = self.services.thread = Mock()
+        thread.is_alive.side_effect = [True, False]
+        process = self.services.process = Mock()
+        with patch.object(self.services, "_start") as start:
+            self.services.restart(Mock())
+            start.assert_called_once()
+        process.terminate.assert_not_called()
+        thread.join.assert_called_once_with(1)
+
+    def test_health_is_independent(self):
+        self.probe.side_effect = [RuntimeError(), True]
+        self.assertEqual(self.services.health(), "DocGems unavailable  |  Ollama ready")
+
     def test_timeout_and_unexpected_exit(self):
         with self.assertRaisesRegex(RuntimeError, "too long"):
             launcher.wait_ready(lambda: False, lambda: True, "test", timeout=0)

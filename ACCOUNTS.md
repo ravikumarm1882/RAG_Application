@@ -1,5 +1,7 @@
 # DocGems v1.18 accounts, workspaces and document management
 
+For v1.19.7 see [PostgreSQL pooling and optional migration 013](PERFORMANCE.md).
+
 Saved Private AI chat turns can include an [evidence review](ANSWER_VERIFICATION.md). Explanations use fixed reason codes or an omitted count. Existing history, retention, export and temporary chat settings apply.
 
 [Chat attachments and comparison](MULTI_DOCUMENT.md) use the active workspace. Uploads persist even in temporary chat. The local `matrix`, `conflicts` and `changes` tasks each use one question. Version review is read-only.

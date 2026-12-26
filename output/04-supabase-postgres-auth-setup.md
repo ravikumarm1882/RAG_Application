@@ -1,6 +1,6 @@
 # Supabase, PostgreSQL and Google Auth
 
-Saved turns can include a reason code or omitted count. Version 1.19.6 needs no migration.
+Saved turns can include a reason code or omitted count. Version 1.19.7 adds optional indexes in 013_workspace_performance.sql. Run the full script during a quiet period because it temporarily blocks conversation writes. Refresh API dependencies for connection pooling.
 
 Chat attachments share workspace storage and version history. Each comparison uses one question. Version 1.19.3 needs no database migration.
 

@@ -440,6 +440,8 @@ class DatabaseTests(unittest.TestCase):
         self.db.execute(Path("migrations/010_privacy_administration.sql").read_text())
         self.db.execute(Path("migrations/011_user_preferences.sql").read_text())
         self.db.execute(Path("migrations/012_session_audit.sql").read_text())
+        with self.db.transaction():
+            self.db.execute(Path("migrations/013_workspace_performance.sql").read_text())
         self.config = dict(ENV, DOCGEMS_BOOTSTRAP_ID=str(self.owner),
                            DOCGEMS_INVITES=",".join(f"{u}@example.org" for u in
                                                    (self.owner, self.member, self.other)),
@@ -1365,6 +1367,51 @@ class DatabaseTests(unittest.TestCase):
         self.assertNotIn("email", identity)
         self.assertEqual(identity["id"], str(self.member))
         self.assertEqual(identity["session_id"], user.get("/auth/session").json()["session_id"])
+
+    def test_pool_reuse_and_isolation(self):
+        with patch.dict(os.environ, self.config | {"DOCGEMS_DB_POOL_SIZE": "1"}):
+            accounts = GoogleLogin().accounts
+            accounts.open_pool()
+        self.addCleanup(accounts.close_pool)
+        with accounts.connection() as db:
+            first = db.info.backend_pid
+            db.execute("SELECT set_config('docgems.account',%s,true)", (str(self.owner),))
+            db.execute("SELECT set_config('docgems.workspace','private',true)")
+        with accounts.connection() as db:
+            self.assertEqual(db.info.backend_pid, first)
+            row = db.execute("SELECT current_setting('docgems.account',true) a, "
+                             "current_setting('docgems.workspace',true) w").fetchone()
+            self.assertFalse(row["a"])
+            self.assertFalse(row["w"])
+        with self.assertRaises(ValueError), accounts.connection() as db:
+            db.execute("SELECT set_config('docgems.workspace','bad',true)")
+            raise ValueError("rollback")
+        with accounts.connection() as db:
+            self.assertFalse(db.execute("SELECT current_setting('docgems.workspace',true) w").fetchone()["w"])
+
+    def test_workspace_indexes_transactional_rerun(self):
+        with self.db.transaction():
+            self.db.execute(Path("migrations/013_workspace_performance.sql").read_text())
+            rows = self.db.execute("""
+                SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid
+                WHERE i.indrelid='docgems.conversations'::regclass AND i.indisvalid
+                  AND c.relname IN ('workspace_chat_pages','workspace_chat_activity')
+            """).fetchall()
+            self.assertEqual(len(rows), 2)
+
+    def test_paged_history(self):
+        user = self.login(self.member)
+        with patch("rag_training.api.RAGPipeline.retrieve", return_value=[]):
+            for n in range(3):
+                result = user.post("/v1/chats/send", headers=POST, json={
+                    "action": "retrieve", "question": f"Search {n}", "files": [f"notes{n}.txt"]})
+                self.assertEqual(result.status_code, 200)
+        page = user.get("/v1/chats?page_size=1&offset=1&context=true&archived=false").json()
+        self.assertEqual(page["total"], 3)
+        self.assertEqual(page["items"][0]["selected_files"], ["notes1.txt"])
+        self.assertEqual(user.get("/v1/chats?page_size=1&q=Search&offset=2").json()["total"], 3)
+        self.assertEqual(user.get("/v1/chats?page_size=1&archived=true").json()["total"], 0)
+        self.assertEqual(user.get("/v1/chats?page_size=101").status_code, 422)
 
     def test_document_context(self):
         user = self.login(self.member)

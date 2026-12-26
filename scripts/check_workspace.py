@@ -46,7 +46,15 @@ def serve(route):
     if path == "/auth/me" and route.request.method == "POST":
         session["display_name"] = route.request.post_data_json["display_name"]
     if path == "/v1/chats":
-        return route.fulfill(json=[thread] if indexed else [])
+        from urllib.parse import parse_qs
+        params = parse_qs(urlsplit(route.request.url).query)
+        rows = [thread] if indexed else []
+        if "page_size" in params:
+            if scenario.get("many"):
+                rows = [dict(thread, title=f"Chat {i}") for i in range(30)]
+            start = int(params.get("offset", [0])[0])
+            return route.fulfill(json=dict(total=len(rows), items=rows[start:start+int(params["page_size"][0])]))
+        return route.fulfill(json=rows)
     if path == "/v1/chats/" + thread["id"]:
         return route.fulfill(json=dict(thread, turns=[dict(id=1, question="What changed?",
             selected_files=["second.txt"], action="retrieve", response=[])]))
@@ -59,12 +67,15 @@ with sync_playwright() as pw:
     page.set_default_timeout(5000)
     page.route("**/*", serve)
     errors = []
+    timings = {}
     page.on("pageerror", lambda error: (errors.append(str(error)), print(error, flush=True)))
     page.on("dialog", lambda dialog: dialog.accept())
 
     def visit(path, selector):
         page.goto(base + path)
         page.locator(selector).first.wait_for()
+        elapsed = round(page.evaluate("performance.now()"))
+        timings.setdefault(path, []).append(elapsed)
         assert not errors, errors
         assert page.locator("footer").count() == int(path in ("/", "/login"))
         width = page.evaluate("document.documentElement.scrollWidth")
@@ -217,6 +228,21 @@ with sync_playwright() as pw:
         page.locator("#headerLogout").click()
         expect(page.locator("#heroLinks")).to_contain_text("Get Started")
         expect(page.locator("#rail")).not_to_be_visible()
+    session["ended"] = False
+    scenario["many"] = True
+    indexed[:] = [f"report-{i}.txt" for i in range(30)]
+    visit("/documents", "#documentsPages")
+    page.locator("#documents input[type=checkbox]").first.check()
+    page.locator("#documentsPages").get_by_text("Next").click()
+    expect(page.locator("#documents article")).to_have_count(5)
+    page.locator("#documentsPages").get_by_text("Previous").click()
+    expect(page.locator("#documents input[type=checkbox]").first).to_be_checked()
+    visit("/chat/history", "#chatListPages")
+    page.locator("#chatListPages").get_by_text("Next").click()
+    expect(page.locator("#chatList button")).to_have_count(5)
+    expect(page.locator("#chatList")).to_contain_text("Chat 29")
+    scenario.clear()
+    session["ended"] = True
     scenario["password"] = True
     page.goto(base + "/")
     page.locator("#heroLinks a").last.click()
@@ -233,3 +259,6 @@ with sync_playwright() as pw:
     expect(page.locator("#terms")).to_be_visible()
     assert not errors, errors
     browser.close()
+    report = {path: {"samples_ms": values, "max_ms": max(values)} for path, values in timings.items()}
+    (output / "page-timings.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print("Synthetic route timings (ms)", report)

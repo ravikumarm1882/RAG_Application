@@ -76,6 +76,24 @@ class LibraryTests(unittest.TestCase):
     def upload(self, files):
         return self.finish(self.send_files(files))
 
+    def test_listing_cache_generation_and_search(self):
+        self.assertEqual(self.upload({"notes.txt": b"January report."})[0], 200)
+        store = self.rag.store
+        with patch.object(store, "snapshot", wraps=store.snapshot) as read:
+            first = self.listing()
+            self.assertEqual(first, self.listing())
+            with patch("rag_training.catalog.describe", side_effect=AssertionError("version scan")):
+                compact = self.client.get("/v1/documents?compact=true").json()
+                self.assertEqual(compact["documents"][0]["summary"], "")
+                self.assertEqual(compact["documents"][0]["chunks"], 1)
+            self.assertEqual(read.call_count, 1)
+            self.assertEqual(len(self.client.get("/v1/documents?search=January").json()["documents"]), 1)
+            self.assertEqual(read.call_count, 2)
+        self.assertEqual(self.upload({"notes.txt": b"February report."})[0], 200)
+        second = self.listing()
+        self.assertIn("February", second["documents"][0]["summary"])
+        self.assertNotIn("January", second["documents"][0]["summary"])
+
     def test_matrix_scope_and_conflicts(self):
         docs = {"a.txt": b"Leave: 10 days\nOffice: North\nTravel: Allowed",
                 "b.txt": b"Leave: 20 days\nTravel: Not allowed",

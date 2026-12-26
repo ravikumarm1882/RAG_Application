@@ -25,6 +25,7 @@ window.workspace=(()=>{
     return /^\/(dashboard|documents(\/(upload|[a-f0-9]+))?|chat(\/(history|[a-f0-9-]+))?|profile|preferences|settings|admin)$/.test(next)?next:'/dashboard';
   }
   function failed(){
+    stage.removeAttribute('aria-busy');
     feedback.textContent='Unable to load this workspace. ';
     link(feedback,path,'Retry');
     if(home){stage.hidden=false;$('heroLinks').textContent='';link($('heroLinks'),'/dashboard','Open Dashboard',true)}
@@ -135,19 +136,32 @@ window.workspace=(()=>{
   async function dashboard(me){
     link(actions,'/chat','Start new chat');
     if(!libraryMode){feedback.textContent='Search your assigned document index.';return}
-    const [state,recent]=await Promise.all([
-      libraryActions.requestLibrary(null,false,workspaceId,'?initial=true'),cloud?historyRequest():[]
+    const [state,historyData]=await Promise.all([
+      libraryActions.requestLibrary(null,false,workspaceId,'?initial=true&compact=true'),cloud?historyRequest('?page_size=5&newest=true'):[]
     ]);
+    const recent=historyData.items||historyData;
     const job=state.job, docs=state.documents||[];
     const running=job?.state==='running';
     feedback.textContent=running?'Processing documents · '+job.percent+'%':job?.state==='failed'?'Processing failed. '+job.detail:'';
-    if(running)setTimeout(()=>{
-      if(!document.querySelector('#workspaces details[open]')&&!document.querySelector('dialog[open]'))location.reload();
-      else link(feedback,'/dashboard','Refresh status');
-    },3000);
+    if(running){
+      const check=async()=>{
+        try{
+          const job=await libraryActions.jobStatus();
+          if(job.state==='running'){
+            feedback.textContent='Processing documents · '+job.percent+'%';
+            setTimeout(check,3000);
+          }else if(!document.querySelector('dialog[open]'))location.reload();
+          else link(feedback,'/dashboard','Refresh status');
+        }catch{failed()}
+      };
+      setTimeout(check,3000);
+    }
     link(actions,'/documents','Manage Documents');
     link(actions,'/documents/upload',docs.length||running?'Upload Document':'Upload First Document',true);
-    if(running)return;
+    if(running){
+      append(view,'p','Indexing is in progress. This dashboard will refresh when processing finishes.');
+      return;
+    }
     if(!docs.length&&job?.state!=='failed'){
       append(view,'h2','Start your library');
       append(view,'p','Upload a document. Once indexing finishes, select it and ask a question.');
@@ -156,7 +170,7 @@ window.workspace=(()=>{
       const cards=append(view,'div','');cards.className='cards';
       const metrics=[['Documents',docs.length],['Ready',docs.filter(ready).length],
         ['Awaiting index',docs.filter(d=>d.present&&!d.chunks).length]];
-      if(cloud)metrics.push(['Conversations',recent.length]);
+      if(cloud)metrics.push(['Conversations',historyData.total??recent.length]);
       if(docs.every(d=>Number.isFinite(d.size)))metrics.push(['File size',size(docs.reduce((n,d)=>n+d.size,0))]);
       for(const [name,value] of metrics)append(append(cards,'article',name),'strong',String(value));
       append(view,'h3','Recently modified');
@@ -282,6 +296,26 @@ window.workspace=(()=>{
     history.replaceState(null,'',id?'/chat/'+id:'/chat');
     for(const b of chatList.children)if(b.dataset.id===id)b.setAttribute('aria-current','page');
   }
+  function pager(list,offset,total,load){
+    const id=list.id+'Pages';
+    let controls=$(id);
+    if(!controls){
+      controls=append(list.parentNode,'div','');controls.id=id;controls.className='links pages';
+      controls.setAttribute('role','group');controls.setAttribute('aria-label','Page navigation');
+      list.after(controls);
+    }
+    controls.replaceChildren();controls.hidden=total<=25&&!offset;
+    if(controls.hidden)return;
+    const prev=append(controls,'button','Previous');prev.disabled=!offset;
+    const range=append(controls,'span',total>offset?(offset+1)+'–'+Math.min(offset+25,total)+' of '+total:'No more results');
+    range.setAttribute('role','status');
+    const next=append(controls,'button','Next');next.disabled=offset+25>=total;
+    async function move(n){
+      await load(n);
+      list.tabIndex=-1;list.focus();list.scrollTop=0;
+    }
+    prev.onclick=()=>move(Math.max(0,offset-25));next.onclick=()=>move(offset+25);
+  }
   function includeChat(c){
     const after=$('afterDate')?.value;
     return !after||new Date(c.updated_at)>=new Date(after+'T00:00:00');
@@ -379,6 +413,7 @@ window.workspace=(()=>{
   }
   async function start(me={}){
     if(started)return;started=true;
+    stage.setAttribute('aria-busy','true');
     try{
       if(home)return await landing();
       if(path==='/403'){link(view,'/','Return home');return}
@@ -391,6 +426,7 @@ window.workspace=(()=>{
       feedback.textContent='This feature is unavailable in this deployment.';
       link(view,'/dashboard','Dashboard');
     }catch(error){failed()}
+    finally{stage.removeAttribute('aria-busy')}
   }
   function init(){
     const legacy={'#account':'/profile','#privacyCenter':'/settings','#personalPanel':'/preferences','#library':'/documents','#chat-panel':'/chat'};
@@ -409,11 +445,11 @@ window.workspace=(()=>{
       for(const el of [...$('mainContent').children])if(el!==stage&&el!==$('viewer')&&!(chat&&el===panel)&&
         !(path.startsWith('/documents')&&el===$('library')))el.classList.add('inactive');
       if(loginPage||path==='/403')drawer.hidden=true;
-      if(cloud&&signed&&path!=='/403'&&!loginPage)feedback.textContent='Loading…';
+      if(cloud&&signed&&path!=='/403'&&!loginPage)stage.setAttribute('aria-busy','true');
     }
     if(!cloud||!signed||loginPage||path==='/403')start();
   }
   return {init,start:(me,prefs)=>{preferencesReady=prefs;feedback.textContent='';return start(me)},failed,scope,documents,matches,row,openChat,
-    uploaded,restore,activeChat,historyRow,includeChat,destination,blocked:()=>chat&&(loading||invalid),follow:()=>follow};
+    uploaded,restore,activeChat,historyRow,includeChat,pager,destination,blocked:()=>chat&&(loading||invalid),follow:()=>follow};
 })();
 workspace.init();

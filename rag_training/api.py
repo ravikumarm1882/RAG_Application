@@ -199,6 +199,8 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
 
     @asynccontextmanager
     async def lifespan(app):
+        if google:
+            google.accounts.open_pool()
         task = asyncio.create_task(privacy.schedule()) if privacy else None
         if sessions:
             task = asyncio.create_task(password_expiry())
@@ -208,10 +210,14 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             if sessions:
                 journal.sweep("shutdown")
                 sessions.tokens.clear()
-            if task:
-                task.cancel()
-                with suppress(asyncio.CancelledError):
-                    await task
+            try:
+                if task:
+                    task.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await task
+            finally:
+                if google:
+                    await run_in_threadpool(google.accounts.close_pool)
 
     app = FastAPI(title="DocGems", version=version("rag-training"), lifespan=lifespan)
 

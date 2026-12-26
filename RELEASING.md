@@ -1,5 +1,7 @@
 # Releasing DocGems
 
+For v1.19.7 install the updated API extra and follow the [performance checks](PERFORMANCE.md). Test connection reuse and rollback, both browser suites, launcher ownership, paged history and document cache invalidation. Run optional migration 013 as a single script during a quiet period.
+
 For v1.19.6 run the PostgreSQL suite, `python -m scripts.check_answer_ui` and `python -m scripts.check_workspace`. Check [sign-in, saved context, route access and dashboard requests](SAAS_REDESIGN.md). Restart the application after updating. No migration or reindex is required.
 
 For v1.19.5 run the PostgreSQL suite and browser checks. Review [local inference limits](INFERENCE.md) and verify busy responses, cancellation and recovery before tuning capacity.
