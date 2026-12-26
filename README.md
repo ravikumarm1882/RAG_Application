@@ -1,5 +1,7 @@
 # DocGems
 
+See [single-host cloud readiness](CLOUD_READINESS.md) for the v1.19.9 preflight, Linux deployment templates and recovery checks.
+
 v1.19.8 adds [Organizations](ORGANIZATIONS.md) for Supabase accounts. Apply migration 014 after 012, restart and verify shared access, invitation expiry and member removal before rollout.
 
 **Upgrading to v1.19.7.** Refresh the API dependencies with `python -m pip install -e ".[api]"` in the application environment. Fully close and reopen the launcher after upgrading. See [performance, pooling and optional indexes](PERFORMANCE.md).

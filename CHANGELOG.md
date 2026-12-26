@@ -2,6 +2,12 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.19.9 — Cloud infrastructure readiness
+
+- Add local preflight checks and optional read-only PostgreSQL verification for single-host deployments.
+- Include shared libraries in offline document encryption and rotation.
+- Provide Linux service and HTTPS proxy examples. Existing local deployments need no new migration.
+
 ## v1.19.8 — Organization management and tenant isolation
 
 - Create or join a shared document library with email-bound invitations and four roles.

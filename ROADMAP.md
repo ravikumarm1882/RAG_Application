@@ -2,7 +2,7 @@
 
 ## Resume here
 
-**Current.** v1.19.9 cloud infrastructure readiness on `feature/v1.19.9-cloud-readiness` from main after the v1.19.8 release. Implementation has not started. Review deployment requirements and tenant boundaries before connecting any cloud services. Keep docs/employee-handbook.pdf out of Git.
+**Current.** v1.19.9 cloud infrastructure readiness on `feature/v1.19.9-cloud-readiness` from main after the v1.19.8 release. Implemented [single-host deployment templates and preflight](CLOUD_READINESS.md) and shared library encryption migration. Disposable PostgreSQL suite passed (266 tests, server stopped). All four focused cloud tests passed after adding proxy coverage and strengthening the encryption test. Wheel, release metadata and PDF checks passed. Local preflight flags localhost as expected. Linux service, Caddy, live Supabase checks and restore drill remain unverified. No cloud resources provisioned. Await release request. Keep docs/employee-handbook.pdf out of Git.
 
 **Released.** [v1.19.8](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.8) at `f19b8a2` from `feature/v1.19.8-tenant-isolation`. Implemented [shared libraries](ORGANIZATIONS.md), roles, invitations, private history and scoped quotas. All 262 tests passed on disposable PostgreSQL (stopped). Browser suites, wheel, PDF builds, release checks, [publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51948274379) and [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51948274387) passed. Live migration 014 and live multi-account checks remain pending. No self-service organization deletion.
 
@@ -96,7 +96,7 @@ Private AI comes first. Keep inference local and external fallback disabled for 
 | | v1.19.6 | Implemented - Workspace redesign, sign-in dialog and page loading |
 | | v1.19.7 | Implemented - Performance and stability |
 | | v1.19.8 | Implemented - Organization management and tenant isolation |
-| | v1.19.9 | Proposed - Cloud infrastructure readiness |
+| | v1.19.9 | Implemented - Cloud infrastructure readiness |
 | 3 · Document productivity | v1.20.0 | Advanced document summarization |
 | | v1.20.1 | Structured information and timeline extraction |
 | | v1.20.2 | Classification, automatic tagging and duplicate detection |

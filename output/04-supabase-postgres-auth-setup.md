@@ -1,6 +1,6 @@
 # Supabase, PostgreSQL and Google Auth
 
-Run 014_organizations.sql after 012 for shared libraries. Verify member access. Optional indexes are in 013_workspace_performance.sql. Run the full script during a quiet period because it temporarily blocks conversation writes. Refresh API dependencies for connection pooling.
+Run 014_organizations.sql after 012 for shared libraries. Verify access. Run python -m rag_training.cloud_check on a staged server. Optional indexes are in 013_workspace_performance.sql. Run the full script during a quiet period because it temporarily blocks conversation writes. Refresh API dependencies for connection pooling.
 
 Chat attachments share workspace storage and version history. Each comparison uses one question. Version 1.19.3 needs no database migration.
 

@@ -459,6 +459,13 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(result.headers["location"], "/")
         return c
 
+    def test_cloud_schema(self):
+        from rag_training.cloud_check import schema
+        self.assertFalse(schema(self.db))
+        with self.db.transaction():
+            self.db.execute("SET LOCAL ROLE docgems_backend")
+            self.assertTrue(schema(self.db))
+
     def test_organization_access(self):
         with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp)), patch(
                 "rag_training.api.RAGPipeline.retrieve", return_value=[]):

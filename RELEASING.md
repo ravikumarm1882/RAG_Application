@@ -1,5 +1,7 @@
 # Releasing DocGems
 
+For v1.19.9 verify [cloud preflight](CLOUD_READINESS.md), organization encryption migration and disposable PostgreSQL role checks. No additional SQL migration is needed.
+
 v1.19.8 adds [Organizations](ORGANIZATIONS.md) for Supabase accounts. Apply migration 014 after 012, restart and verify shared access, invitation expiry and member removal before rollout.
 
 For v1.19.7 install the updated API extra and follow the [performance checks](PERFORMANCE.md). Test connection reuse and rollback, both browser suites, launcher ownership, paged history and document cache invalidation. Run optional migration 013 as a single script during a quiet period.

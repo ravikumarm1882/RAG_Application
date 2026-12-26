@@ -33,15 +33,16 @@ def checked(path):
 
 
 def libraries(accounts):
-    def uuid_dirs(parent):
+    def uuid_dirs(parent, *, organizations=False):
         for child in sorted(checked(parent).glob("*")):
             try:
-                if str(UUID(child.name)) == child.name and child.is_dir():
+                name = child.name.removeprefix("org-") if organizations else child.name
+                if str(UUID(name)) == name and child.is_dir():
                     yield checked(child)
             except ValueError:
                 continue
 
-    for owner in uuid_dirs(accounts):
+    for owner in uuid_dirs(accounts, organizations=True):
         for workspace in [owner, *uuid_dirs(owner / "workspaces")]:
             root = workspace / "documents"
             if root.is_dir():

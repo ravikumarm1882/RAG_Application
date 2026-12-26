@@ -1,0 +1,28 @@
+[Unit]
+Description=DocGems single-host API
+Wants=network-online.target
+After=network-online.target ollama.service
+RequiresMountsFor=/var/lib/docgems
+
+[Service]
+Type=simple
+User=docgems
+Group=docgems
+WorkingDirectory=/var/lib/docgems
+EnvironmentFile=/etc/docgems/server.env
+Environment=HOME=/var/lib/docgems
+Environment=PYTHONDONTWRITEBYTECODE=1
+UMask=0077
+ExecStartPre=/opt/docgems/venv/bin/python -m rag_training.cloud_check --database
+ExecStart=/opt/docgems/venv/bin/python -m uvicorn rag_training.api:create_app --factory --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-access-log
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=120
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/docgems
+
+[Install]
+WantedBy=multi-user.target
