@@ -1337,9 +1337,17 @@ if(mode==='supabase'){
       const menuReady=accountMenu.start(accountId,initial);
       const needsChat=!routed||path==='/chat'||(path.startsWith('/chat/')&&path!=='/chat/history');
       const remembered=sessionStorage.getItem(spaceKey());
-      const globalPage=['/settings','/profile','/preferences'].includes(path);
+      const globalPage=['/organizations','/settings','/profile','/preferences'].includes(path);
       const needsSpaces=path==='/dashboard'||path==='/documents/upload'||(remembered&&remembered!=='default');
-      if(!routed||(!globalPage&&needsSpaces))await initializeSpaces();
+      if(routed&&!globalPage&&remembered?.startsWith('org-')){
+        const response=await fetch('/v1/organizations',{headers:accountHeaders()});
+        if(!response.ok)throw Error();
+        const org=(await response.json()).find(o=>'org-'+o.id===remembered);
+        if(!org)throw Error();
+        workspaceId=remembered;workspaceName=org.name;
+        document.body.dataset.orgRole=org.role;
+        destination.replaceChildren(new Option(org.name,workspaceId,true,true));
+      }else if(!routed||(!globalPage&&needsSpaces))await initializeSpaces();
       const preferencesReady=setupPersonal();
       if(needsChat&&document.body.dataset.privacy==='private'){
         fetch('/v1/models',{headers:accountHeaders()}).then(r=>r.ok?r.json():null).then(data=>{
@@ -2217,6 +2225,7 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
       if(!doc.present)continue;
       const view=append(actions,'button','Preview');
       view.onclick=()=>preview(doc.name,1,'',view);
+      if(document.body.dataset.orgRole==='viewer')continue;
       const edit=append(actions,'button','Organize');
       const remove=append(actions,'button','Delete');
       remove.className='removeDoc';

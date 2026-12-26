@@ -2,6 +2,12 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.19.8 — Organization management and tenant isolation
+
+- Create or join a shared document library with email-bound invitations and four roles.
+- Switch between personal and shared libraries. Keep conversations private and track shared usage separately.
+- Apply migration 014 after 012 to enable organizations. See the [organization guide](https://github.com/ravikumarm1882/RAG_Application/blob/v1.19.8/ORGANIZATIONS.md).
+
 ## v1.19.7 — Performance and stability
 
 - Reuse bounded PostgreSQL connections and page through saved history. The dashboard loads the five most recent conversation titles.

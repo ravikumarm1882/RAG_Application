@@ -1,5 +1,7 @@
 # DocGems v1.18 accounts, workspaces and document management
 
+v1.19.8 adds [Organizations](ORGANIZATIONS.md) for Supabase accounts. Apply migration 014 after 012, restart and verify shared access, invitation expiry and member removal before rollout.
+
 For v1.19.7 see [PostgreSQL pooling and optional migration 013](PERFORMANCE.md).
 
 Saved Private AI chat turns can include an [evidence review](ANSWER_VERIFICATION.md). Explanations use fixed reason codes or an omitted count. Existing history, retention, export and temporary chat settings apply.

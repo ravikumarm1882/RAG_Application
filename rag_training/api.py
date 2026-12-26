@@ -285,6 +285,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         return pipeline
 
     personal = {}
+    shared = {}
     privacy = Privacy(google.accounts, personal, app) if google else None
     plan = plans() if google else None
 
@@ -302,6 +303,31 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         if path.resolve() != ACCOUNT_ROOT.resolve() / uid or (path / "documents").resolve() != path.resolve() / "documents":
             raise HTTPException(503, "Personal storage unavailable.")
         key = workspaces.selected(request)
+        if key.startswith("org-"):
+            from .organizations import SharedUsage, authorize as authorize_org
+            route = request.scope["route"].path
+            if route.startswith("/v1/workspaces"):
+                raise HTTPException(403, "Use personal workspace tools in your personal library.")
+            write = request.method != "GET" and route.startswith("/v1/documents") and route != "/v1/documents/analyze"
+            config = await run_in_threadpool(authorize_org, google.accounts, uid, key, write)
+            if personalized:
+                request.state.preferences = preferences.effective(account["preferences"], key)
+            # The server resolves storage from the validated membership, never a client path.
+            owner = ACCOUNT_ROOT / key
+            if owner.resolve() != ACCOUNT_ROOT.resolve() / key:
+                raise HTTPException(503, "Organization storage unavailable.")
+            directory = workspaces.directory(owner, "default")
+            if key not in shared:
+                pipeline = RAGPipeline(directory, strategy="auto")
+                pipeline.workspace_lock = Lock()
+                pipeline.workspace = key
+                pipeline.owner = owner
+                workspaces.configure(pipeline, config)
+                pipeline.usage = SharedUsage(google.accounts, key[4:], plan("", {"plan": "free"}))
+                shared[key] = pipeline
+            if uid not in personal:
+                personal[uid] = ({}, deque(), Lock())
+            return shared[key], personal[uid][1]
         config = await run_in_threadpool(workspaces.settings, path, key)
         if personalized:
             request.state.preferences = preferences.effective(account["preferences"], key)
@@ -445,6 +471,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     application_page = workspace_page(home_page, "/dashboard")
 
     @app.get("/login", include_in_schema=False)
+    @app.get("/organizations", include_in_schema=False)
     @app.get("/dashboard", include_in_schema=False)
     @app.get("/documents", include_in_schema=False)
     @app.get("/documents/upload", include_in_schema=False)
@@ -584,7 +611,9 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         return {"status": "answered", "claims": claims, "evidence_confidence": confidence(claims)}
 
     if google:
+        from . import organizations
         privacy.register(ACCOUNT_ROOT)
+        organizations.register(app, privacy)
         if ai_mode == "private":
             preferences.register(privacy, ACCOUNT_ROOT)
         register_admin(app, google.accounts, plan, ACCOUNT_ROOT, privacy, private=ai_mode == "private")

@@ -39,7 +39,8 @@ def selected(request):
     key = request.headers.get("x-docgems-workspace", "default")
     if key != "default":
         try:
-            if str(UUID(key)) != key:
+            identifier = key.removeprefix("org-")
+            if str(UUID(identifier)) != identifier:
                 raise ValueError
         except ValueError:
             raise HTTPException(422, "Invalid workspace ID.") from None

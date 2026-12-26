@@ -1,5 +1,7 @@
 # DocGems workspace redesign
 
+v1.19.8 adds [Organizations](ORGANIZATIONS.md) for Supabase accounts. Apply migration 014 after 012, restart and verify shared access, invitation expiry and member removal before rollout.
+
 Branch `feature/saas-redesign` starts at `8f6bdcf`. This redesign ships in v1.19.6. This work does not require a new environment setting, schema migration or reindex.
 
 ## Using the workspace

@@ -2,7 +2,7 @@
 
 ## Resume here
 
-**Current.** v1.19.8 organization management and tenant isolation on `feature/v1.19.8-tenant-isolation`. Branch prepared from updated main. Implementation has not started. Await instructions. Keep docs/employee-handbook.pdf out of Git.
+**Current.** v1.19.8 organization management and tenant isolation on `feature/v1.19.8-tenant-isolation`. From 3539f38. Implemented [shared libraries](ORGANIZATIONS.md), roles, invitations and scoped quotas. All 262 tests passed on disposable PostgreSQL, both browser checks, wheel, PDF and metadata checks passed. Live migration 014 pending. Verify publication, then prepare v1.19.9 cloud infrastructure readiness. Keep docs/employee-handbook.pdf out of Git.
 
 **Previous.** [v1.19.7](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.7) published at `c935750` from `feature/v1.19.7-performance-stability` from 7777cbf. Implemented [pooling, indexed history, metadata caching, pagination, launcher monitoring and benchmarks](PERFORMANCE.md). All 261 tests passed on disposable PostgreSQL (stopped). Both browser fixtures, package build, release metadata and PDF builds passed. Updated optional 013 for transaction-wrapped SQL editors. Full-script transaction and rerun test passed with two valid indexes on disposable PostgreSQL. User reports running migration 013 in Supabase. Live index validity has not been independently verified. Live Supabase latency and actual stalled launcher recovery remain unverified. [Publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51946236651) and [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51946236666) passed. Keep docs/employee-handbook.pdf out of Git.
 
@@ -93,7 +93,8 @@ Private AI comes first. Keep inference local and external fallback disabled for 
 | | v1.19.5 | Implemented - Inference performance, concurrency and resource controls |
 | | v1.19.6 | Implemented - Workspace redesign, sign-in dialog and page loading |
 | | v1.19.7 | Implemented - Performance and stability |
-| | v1.19.8 | Proposed - Organization management and tenant isolation |
+| | v1.19.8 | Implemented - Organization management and tenant isolation |
+| | v1.19.9 | Proposed - Cloud infrastructure readiness |
 | 3 · Document productivity | v1.20.0 | Advanced document summarization |
 | | v1.20.1 | Structured information and timeline extraction |
 | | v1.20.2 | Classification, automatic tagging and duplicate detection |

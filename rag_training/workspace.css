@@ -141,3 +141,9 @@ body.conversation #queryForm{position:sticky;bottom:0;background:var(--surface);
 .pages{margin:16px 0;justify-content:center}
 .pages button:disabled{opacity:.6;cursor:default}
 #documents article,#chatList button{scroll-margin-top:100px}
+
+body[data-org-role="viewer"] :is(a[href="/documents/upload"],#attachPick,#reindex){display:none!important}
+.orgPanel{padding:1rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.orgPanel details{margin-top:1rem}
+.orgPanel summary{cursor:pointer;font-weight:600}
+#summaryView :is(input,select,button){max-width:100%;margin:.3rem}

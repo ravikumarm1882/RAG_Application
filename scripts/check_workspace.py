@@ -37,6 +37,8 @@ def serve(route):
         return route.fulfill(json=scenario["job"])
     if path == "/v1/documents" and scenario.get("offline"):
         return route.fulfill(status=503, json={"detail": "Try again"})
+    if path == "/v1/organizations":
+        return route.fulfill(json=[dict(id="demo",name="Research",role="viewer")])
     if path == "/v1/privacy":
         if route.request.method == "POST":
             privacy["history_enabled"] = route.request.post_data_json["history_enabled"]
@@ -111,6 +113,14 @@ with sync_playwright() as pw:
         session["ended"] = False
         visit("/", "#heroLinks a[href='/documents/upload']")
         expect(page.locator("#heroLinks")).to_contain_text("Upload First Document")
+        requests.clear()
+        visit("/organizations", ".orgPanel")
+        page.get_by_text("Open shared library").click()
+        expect(page.locator("#actions")).to_contain_text("Research")
+        expect(page.locator("#actions a[href='/documents/upload']")).not_to_be_visible()
+        visit("/organizations", ".orgPanel")
+        page.get_by_text("Open personal library").click()
+        page.wait_for_url("**/dashboard")
         requests.clear()
         visit("/dashboard", "#actions a[href='/documents/upload']")
         assert not requests, requests

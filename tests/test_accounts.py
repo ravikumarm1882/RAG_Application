@@ -442,6 +442,7 @@ class DatabaseTests(unittest.TestCase):
         self.db.execute(Path("migrations/012_session_audit.sql").read_text())
         with self.db.transaction():
             self.db.execute(Path("migrations/013_workspace_performance.sql").read_text())
+        self.db.execute(Path("migrations/014_organizations.sql").read_text())
         self.config = dict(ENV, DOCGEMS_BOOTSTRAP_ID=str(self.owner),
                            DOCGEMS_INVITES=",".join(f"{u}@example.org" for u in
                                                    (self.owner, self.member, self.other)),
@@ -457,6 +458,49 @@ class DatabaseTests(unittest.TestCase):
             result = c.get("/auth/callback?code=fixture")
             self.assertEqual(result.headers["location"], "/")
         return c
+
+    def test_organization_access(self):
+        with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp)), patch(
+                "rag_training.api.RAGPipeline.retrieve", return_value=[]):
+            a,b,c = [self.login(i) for i in (self.member,self.other,self.owner)]
+            for client_,uid in zip((a,b,c),(self.member,self.other,self.owner)):
+                client_.headers.update({**POST,"X-DocGems-Account":str(uid)})
+            base = "/v1/organizations"
+            r = a.post(base,json={"name":"Research"})
+            self.assertEqual(r.status_code,201,r.text)
+            org = r.json()["id"]
+            url = base+"/"+org
+            invite = a.post(url+"/invite",json={"email":f"{self.other}@example.org"})
+            self.assertEqual(invite.status_code,200,invite.text)
+            data = {"code":invite.json()["code"]}
+            for client_,status in ((c,404),(b,200),(b,404)):
+                r = client_.post(base+"/accept",json=data)
+                self.assertEqual(r.status_code,status,r.text)
+            self.assertEqual(b.get(base).json()[0]["role"], "viewer")
+            self.assertEqual(c.get(base).json(), [])
+            self.assertEqual(len(a.get(url+"/members").json()["members"]),2)
+            self.assertEqual(b.get(url+"/members").status_code,403)
+            key = "org-"+org
+            folder = Path(tmp)/key/"documents"
+            folder.mkdir(parents=True,exist_ok=True)
+            (folder/"shared.txt").write_text("Research")
+            self.assertNotIn("shared.txt",b.get("/v1/documents").text)
+            for client_ in (a,b,c):
+                client_.headers["X-DocGems-Workspace"] = key
+            self.assertEqual(c.get("/v1/documents").status_code,404)
+            r = b.get("/v1/documents")
+            self.assertIn("shared.txt",r.text)
+            self.assertEqual(b.post("/v1/documents",json={"action":"index"}).status_code,403)
+            r = b.post("/v1/chats/send",json={"question":"Research?","action":"retrieve"})
+            self.assertEqual(r.status_code,200,r.text)
+            self.assertNotIn("Research?",a.get("/v1/chats").text)
+            self.assertEqual(a.get("/v1/usage").status_code,200)
+            member = url+"/members/"+str(self.other)
+            for role in ("editor","admin","remove"):
+                r = a.post(member,json={"role":role})
+                self.assertEqual(r.status_code,200,r.text)
+            self.assertEqual(b.get("/v1/documents").status_code,404)
+            self.assertEqual(b.get("/v1/chats").status_code,404)
 
     def test_workspace_defaults_are_sparse_private_and_versioned(self):
         with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp)), patch(

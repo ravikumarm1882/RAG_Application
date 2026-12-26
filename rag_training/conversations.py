@@ -84,7 +84,10 @@ class Conversations:
             db.execute("SELECT set_config('docgems.account', %s, true)", (str(uid),))
             expire(db, uid, user["retention_days"])
             key = selected(request)
-            if key != "default":
+            if key.startswith("org-"):
+                from .organizations import require
+                require(db, uid, UUID(key[4:]))
+            elif key != "default":
                 settings(self.root / str(uid), key)
             # Require migration 007 before any scoped read or write.
             db.execute("SELECT workspace FROM docgems.conversations LIMIT 0")

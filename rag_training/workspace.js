@@ -8,7 +8,8 @@ window.workspace=(()=>{
   const $=byId, stage=$('stage'), actions=$('actions'), feedback=$('feedback'), view=$('summaryView');
   const head=document.querySelector('header .wrap'), rail=$('rail'), drawer=$('drawer');
   const mobile=matchMedia('(max-width: 900px)');
-  const titles={'/dashboard':'Dashboard','/documents':'Documents','/documents/upload':'Upload documents',
+  const viewer=()=>document.body.dataset.orgRole==='viewer';
+  const titles={'/organizations':'Organizations','/dashboard':'Dashboard','/documents':'Documents','/documents/upload':'Upload documents',
     '/chat':'AI Chat','/chat/history':'Chat history','/settings':'Settings','/profile':'Profile',
     '/preferences':'Preferences','/login':'Sign in','/403':'Access denied','/admin':'Administration'};
   const title=detail?'Document details':chat?'AI Chat':titles[path];
@@ -22,12 +23,12 @@ window.workspace=(()=>{
   function destination(){
     const next=new URLSearchParams(location.search).get('next')||sessionStorage.getItem('dg.return');
     sessionStorage.removeItem('dg.return');
-    return /^\/(dashboard|documents(\/(upload|[a-f0-9]+))?|chat(\/(history|[a-f0-9-]+))?|profile|preferences|settings|admin)$/.test(next)?next:'/dashboard';
+    return /^\/(dashboard|documents(\/(upload|[a-f0-9]+))?|chat(\/(history|[a-f0-9-]+))?|organizations|profile|preferences|settings|admin)$/.test(next)?next:'/dashboard';
   }
   function failed(){
     stage.removeAttribute('aria-busy');
     feedback.textContent='Unable to load this workspace. ';
-    link(feedback,path,'Retry');
+    link(feedback,path,'Retry');if(cloud&&sessionStorage.getItem('docgems.workspace.'+accountId)?.startsWith('org-'))link(feedback,'/organizations',' Switch library');
     if(home){stage.hidden=false;$('heroLinks').textContent='';link($('heroLinks'),'/dashboard','Open Dashboard',true)}
   }
   function setMenu(open){
@@ -53,7 +54,7 @@ window.workspace=(()=>{
         if(url===path||url==='/documents'&&detail||url==='/chat'&&chat)a.setAttribute('aria-current','page');
       }
     };
-    group('Workspace',['/dashboard',...(libraryMode?['/documents','/documents/upload']:[]),'/chat',...(cloud?['/chat/history']:[])]);
+    group('Workspace',['/dashboard',...(cloud?['/organizations']:[]),...(libraryMode?['/documents','/documents/upload']:[]),'/chat',...(cloud?['/chat/history']:[])]);
     if(['admin','super_admin'].includes(me.role))group('Administration',['/admin']);
     group('Account',[...(cloud?['/settings',...(privateAI?['/preferences']:[]),'/profile']:[]),'/']);
     if(auth)append(rail,'button','Sign out').onclick=()=>accountMenu.signOut();
@@ -163,8 +164,8 @@ window.workspace=(()=>{
       return;
     }
     if(!docs.length&&job?.state!=='failed'){
-      append(view,'h2','Start your library');
-      append(view,'p','Upload a document. Once indexing finishes, select it and ask a question.');
+      if(viewer())append(view,'p','Ask an editor to add documents.');else {append(view,'h2','Start your library');
+      append(view,'p','Upload a document. Once indexing finishes, select it and ask a question.');}
     }else{
       append(view,'h2',me.display_name?'Welcome back, '+me.display_name:'Your workspace');
       const cards=append(view,'div','');cards.className='cards';
@@ -183,6 +184,10 @@ window.workspace=(()=>{
       for(const c of ordered.slice(0,5))link(view,'/chat/'+c.id,c.title).className='entry';
       if(ordered.length)link(actions,'/chat/'+ordered[0].id,'Continue previous conversation');
       else append(view,'p','No saved conversations yet.');
+      if(document.body.dataset.orgRole){
+        $('usageTitle').textContent='Organization usage';
+        view.append($('usageBox'));refreshUsage();return;
+      }
       $('workspaces').classList.remove('inactive');stage.append($('workspaces'));
     }
   }
@@ -411,6 +416,84 @@ window.workspace=(()=>{
       cancel.onclick=()=>{reset();location.reload()};
     }
   }
+  async function organizations(){
+    const api=async(route='',data)=>{
+      const r=await fetch('/v1/organizations'+route,{headers:{...accountHeaders(),'Content-Type':'application/json'},
+        ...(data?{method:'POST',body:JSON.stringify(data)}:{})});
+      if(r.status===401)accountMenu.end();
+      const result=await r.json();
+      if(!r.ok)throw Error(typeof result.detail==='string'?result.detail:'Check the details and try again.');
+      return result;
+    };
+    function button(parent,label,run){
+      const b=append(parent,'button',label);b.type='button';
+      b.onclick=async()=>{
+        b.disabled=true;feedback.textContent='';
+        try{await run()}catch(e){feedback.textContent=e.message;feedback.scrollIntoView()}
+        finally{b.disabled=false}
+      };
+      return b;
+    }
+    function field(parent,label,type){
+      const l=append(parent,'label',label+' ');
+      const input=append(l,'input','');input.type=type;input.autocomplete='off';return input;
+    }
+    function roles(parent,owner,member){
+      const select=append(parent,'select','');select.setAttribute('aria-label','Role');
+      for(const r of ['viewer','editor',...(owner?['admin']:[]),...(member?['remove',...(owner?['owner']:[])]:[])])
+        select.add(new Option(r,r));
+      return select;
+    }
+    function openSpace(id){
+      sessionStorage.setItem('docgems.workspace.'+accountId,id);
+      location.assign('/dashboard');
+    }
+    button(actions,'Open personal library',()=>openSpace('default'));
+    append(view,'p','Members share documents and usage limits. Your conversations stay private. Viewers can read and chat. Editors can also change or delete files. Admins manage members. Only owners can appoint admins or transfer ownership.');
+    const rows=await api();
+    if(!rows.some(o=>o.role==='owner')){
+      const name=field(view,'Organization name','text');name.maxLength=80;
+      button(view,'Create organization',async()=>{await api('',{name:name.value.trim()});location.reload()});
+    }
+    const join=append(view,'p','');
+    const code=field(join,'Invitation code','password');
+    button(join,'Join organization',async()=>{await api('/accept',{code:code.value.trim()});location.reload()});
+    for(const o of rows){
+      const box=append(view,'section','');box.className='orgPanel';
+      append(box,'h3',o.name+' · '+o.role);
+      button(box,'Open shared library',()=>openSpace('org-'+o.id));
+      const owner=o.role==='owner',base='/'+o.id;
+      if(!owner&&o.role!=='admin')continue;
+      const details=append(box,'details','');append(details,'summary','Manage members and invitations');
+      const panel=append(details,'div','');
+      const render=async()=>{
+        const data=await api(base+'/members');
+        panel.replaceChildren();
+        append(panel,'p','Invite an eligible DocGems email. Send the single-use code privately within 48 hours. Changing or removing a member cancels all pending invitations.');
+        const email=field(panel,'Email','email'),role=roles(panel,owner,false);
+        button(panel,'Create invitation',async()=>{
+          const result=await api(base+'/invite',{email:email.value.trim(),role:role.value});
+          const token=field(box,'Copy this code now · '+result.id.slice(0,8),'text');
+          token.readOnly=true;token.value=result.code;token.select();await render();
+        });
+        for(const i of data.invites){
+          const line=append(panel,'p',i.id.slice(0,8)+' · '+i.role+' · expires '+new Date(i.expires_at).toLocaleString()+' ');
+          button(line,'Revoke',async()=>{await api(base+'/invites/'+i.id+'/revoke',{});await render()});
+        }
+        for(const m of data.members){
+          const line=append(panel,'p',m.email+' · '+m.role+' ');
+          if(m.role==='owner'||(!owner&&m.role==='admin'))continue;
+          const choice=roles(line,owner,true);choice.value=m.role;
+          button(line,'Apply',async()=>{
+            if(choice.value===m.role||!confirm(m.email+' → '+choice.value+'? All pending invitations will be cancelled.'+
+              (choice.value==='owner'?' You will become an admin.':'')))return;
+            await api(base+'/members/'+m.id,{role:choice.value});location.reload();
+          });
+        }
+      };
+      details.ontoggle=()=>{if(details.open)render().catch(e=>{panel.textContent=e.message})};
+    }
+  }
   async function start(me={}){
     if(started)return;started=true;
     stage.setAttribute('aria-busy','true');
@@ -418,6 +501,16 @@ window.workspace=(()=>{
       if(home)return await landing();
       if(path==='/403'){link(view,'/','Return home');return}
       navigation(me);
+      if(cloud&&path==='/organizations'){
+        try{await organizations()}catch(e){feedback.textContent=e.message}
+        return;
+      }
+      if(document.body.dataset.orgRole){
+        link(actions,'/organizations',workspaceName+' · '+document.body.dataset.orgRole+' · Switch library');
+        if(viewer()&&path==='/documents/upload'){
+          feedback.textContent='Ask an editor to upload shared files.';return;
+        }
+      }
       if(path==='/dashboard')return await dashboard(me);
       if(chat||historyPage&&cloud)return await conversation();
       if(path.startsWith('/documents')&&libraryMode)return await library();

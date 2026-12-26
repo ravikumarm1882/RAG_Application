@@ -93,12 +93,16 @@ def register(privacy, root):
 
     crypto = privacy.accounts.crypto
 
-    def selected(request, uid):
+    def selected(request, uid, db):
         key = workspaces.selected(request)
         owner = root / str(uid)
         if owner.resolve() != root.resolve() / str(uid):
             raise HTTPException(503, "Workspace storage unavailable.")
-        if key != "default":
+        if key.startswith("org-"):
+            from uuid import UUID
+            from .organizations import require
+            require(db, uid, UUID(key[4:]))
+        elif key != "default":
             workspaces.settings(owner, key)
         return key
 
@@ -110,12 +114,12 @@ def register(privacy, root):
     @privacy.app.get("/v1/preferences")
     def get(request: Request):
         with privacy.scope(request) as (db, uid, _):
-            return response(selected(request, uid), *read(db, uid, crypto))
+            return response(selected(request, uid, db), *read(db, uid, crypto))
 
     def update(request, expected, settings):
         # scope locks the profile, serializing first writes, updates and deletion.
         with privacy.scope(request) as (db, uid, _):
-            key = selected(request, uid)
+            key = selected(request, uid, db)
             current, version = read(db, uid, crypto)
             if expected != version:
                 raise HTTPException(409, "Preferences changed. Reload before saving.")

@@ -227,6 +227,14 @@ class Privacy:
                                    ("daily_usage", "usage_day,questions,tokens")]:
                 data[table] = db.execute(f"SELECT {columns} FROM docgems.{table} "
                                          "WHERE user_id=%s ORDER BY 1", (uid,)).fetchall()
+            # Do not return organization transcripts after membership is revoked.
+            if any(row["workspace"].startswith("org-") for row in data["conversations"]):
+                allowed = {"org-" + str(r["org_id"]) for r in db.execute(
+                    "SELECT org_id FROM docgems.organization_members WHERE user_id=%s", (uid,))}
+                data["conversations"] = [row for row in data["conversations"]
+                                         if not row["workspace"].startswith("org-") or row["workspace"] in allowed]
+                visible = {row["id"] for row in data["conversations"]}
+                data["turns"] = [row for row in data["turns"] if row["conversation_id"] in visible]
             for chat in data["conversations"]:
                 self.accounts.crypto.reveal("conversations", uid, chat["id"], chat)
             for turn in data["turns"]:
@@ -246,6 +254,9 @@ class Privacy:
 
     def erase(self, request, path):
         with self.scope(request, deletion=True, recent=True) as (db, uid, user):
+            from .organizations import installed
+            if installed(db) and db.execute("SELECT 1 FROM docgems.organizations WHERE owner_id=%s", (uid,)).fetchone():
+                raise HTTPException(409, "Transfer your organization before deleting this account.")
             if user["role"] == "super_admin":
                 others = db.execute("SELECT id,email,display_name,protected FROM docgems.profiles WHERE id<>%s AND active "
                                     "AND role='super_admin'", (uid,)).fetchall()
