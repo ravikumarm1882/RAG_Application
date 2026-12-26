@@ -2,7 +2,7 @@
 
 ## Resume here
 
-**Current.** v1.19.13 business email and notifications implemented locally on `feature/v1.19.13-business-notifications` from df49190. Release authorized. Live delivery validation pending. [User and operator guide](NOTIFICATIONS.md). Covers Resend, invitations, welcome and security messages, document results, personal inbox, preferences and privacy export.
+**Current.** Published [v1.19.13](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.13) business email and notifications. Tagged commit `82a4166` merged to main at `8b8a8b5` via [PR #4](https://github.com/ravikumarm1882/RAG_Application/pull/4). [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52002793207), [AMD64 and ARM64 containers](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52002793222) and [publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52002793296) passed. Live delivery validation pending. [User and operator guide](NOTIFICATIONS.md). Covers Resend, invitations, welcome and security messages, document results, personal inbox, preferences and privacy export.
 
 **Verified.** Python discovery ran 308 tests with 48 skips. All 76 Docker lab integration tests passed, including repeatable migration 017, tenant isolation and mocked Resend retries. Browser checks passed at 1280 and 390 pixels. Compose secret overlay, deployment shell syntax, release metadata and whitespace checks passed.
 
