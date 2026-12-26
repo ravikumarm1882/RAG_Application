@@ -2,13 +2,13 @@
 
 ## Resume here
 
-**Current · 26 December 2026.** v1.19.0.1 was developed on `feature/v1.19.0.1-account-navigation-session-management` at base `3881825`. See [account navigation](SESSION_MANAGEMENT.md) and [sign-in auditing](SIGN_IN_AUDIT.md). Changes include session controls, alerts, history, exports, restricted identity lookup and four-part release support.
+**Current · 26 December 2026.** [v1.19.0.1](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.0.1) tagged at `81a3589` was developed on `feature/v1.19.0.1-account-navigation-session-management` at base `3881825`. See [account navigation](SESSION_MANAGEMENT.md) and [sign-in auditing](SIGN_IN_AUDIT.md). Changes include session controls, alerts, history, exports, restricted identity lookup and four-part release support.
 
 **Verification.** All 204 tests passed on the final run using disposable PostgreSQL (now stopped). Additional masked IPv6, changed-device alert and logout checks passed. Browser fixtures passed at 390 and 1280 pixels. All five PDF guides rebuilt and opened. Release metadata passed. Live Google authentication, physical devices and deployment are unverified.
 
 **Deployment.** Back up PostgreSQL and stop workers before applying [migration 012](migrations/012_session_audit.sql) after 011 as migration owner. Live Supabase is unchanged. IP recording defaults to off and audit retention to indefinite. Review settings before rollout.
 
-**Next action.** Await release instructions. Exclude the unrelated employee handbook. After v1.19.0.1, sync the existing v1.19.1 branch with updated main before implementing routing.
+**Next action.** Keep the unrelated employee handbook out of Git. When requested, sync the existing v1.19.1 branch with updated main before implementing routing.
 
 ### Earlier checkpoints
 
