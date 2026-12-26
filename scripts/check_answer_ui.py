@@ -15,6 +15,8 @@ models=dict(error='',revision=0,generation='test:1',vision='',embedding='bge',ac
             embeddings={'bge':True,'e5':True}, models=[
                 dict(name='test:1',size=2000000000,digest='original',approved=False,capabilities=['completion']),
                 dict(name='image:1',size=123456789,digest='second',approved=False,capabilities=['completion','vision'])])
+notice_options=dict(inbox_documents=True,email_documents=False,email_security=True,email_invitations=True)
+notice={'seen':False}
 def handle(route):
     req=route.request
     path=req.url.split('test.invalid')[-1].split('?')[0]
@@ -24,6 +26,14 @@ def handle(route):
         return route.fulfill(content_type='text/html', body=page_with_appearance('home.html'))
     if path=='/password':
         return route.fulfill(content_type='text/html',body=html.replace('data-mode="supabase"','data-mode="production"'))
+    if path.startswith('/v1/notifications'):
+        if path.endswith('/read'):
+            notice['seen']=True
+        elif path.endswith('/preferences'):
+            notice_options.update(req.post_data_json)
+        return route.fulfill(json=dict(items=[dict(id='fixture',title='Welcome to DocGems',text='Your inbox',
+            created_at='2026-01-01T09:00:00Z',seen=notice['seen'])],preferences=notice_options,
+            more=False,unread=int(not notice['seen']),email=True,invitations=True))
     if path=='/auth/login':
         session.update(ended=False,role='user',expires_in=3600)
         return route.fulfill(json={'signed_in':True})
@@ -141,6 +151,19 @@ if __name__ == "__main__":
         expect(p.locator('#personalStatus')).to_have_text('Preferences loaded.')
         expect(p.locator('#headerLogout')).to_be_visible()
         expect(p.locator('#accountInitials')).to_have_text('DU')
+        p.locator('#accountToggle').click()
+        notice.update(seen=False)
+        notice_options.update(email_documents=False)
+        p.locator('#menuNotices').click()
+        expect(p.locator('#noticeList')).to_contain_text('Welcome to DocGems')
+        p.locator('#noticeRead').click()
+        expect(p.locator('#noticeStatus')).to_have_text('0 unread')
+        p.locator('#noticeSettings summary').click()
+        p.locator('#noticeForm [name=email_documents]').check()
+        p.locator('#noticeForm button').click()
+        expect(p.locator('#noticeStatus')).to_contain_text('Preferences saved')
+        assert notice_options['email_documents']
+        p.locator('#noticeClose').click()
         p.locator('#accountToggle').click()
         p.locator('#menuActivity').click()
         expect(p.locator('#activityRows')).to_contain_text('Firefox')

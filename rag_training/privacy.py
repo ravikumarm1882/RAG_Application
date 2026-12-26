@@ -222,6 +222,12 @@ class Privacy:
             expire(db, uid, user["retention_days"])
             data = dict(profile=user, sessions=sessions(db, uid, token(request), self.accounts.crypto))
             data["preferences"] = preferences.read(db, uid, self.accounts.crypto)[0].model_dump()
+            from . import notifications
+            if notifications.installed(db):
+                data["notification_preferences"] = notifications.prefs(db, uid).model_dump()
+                data["notifications"] = db.execute(
+                    "SELECT kind,created_at,seen FROM docgems.notifications WHERE user_id=%s AND visible "
+                    "ORDER BY created_at DESC", (uid,)).fetchall()
             for table, columns in [("conversations", "protected,id,title,updated_at,pinned,archived,workspace"),
                                    ("turns", "protected,id,conversation_id,question,action,response,created_at,feedback,revision"),
                                    ("daily_usage", "usage_day,questions,tokens")]:

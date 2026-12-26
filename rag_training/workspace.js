@@ -531,7 +531,7 @@ window.workspace=(()=>{
         kind.setAttribute('aria-label','Workspace access');
         for(const k of ['private','team','document','shared'])kind.add(new Option(k,k));
         button(panel,'Create workspace',async()=>{await api(base+'/spaces',{name:space.value,kind:kind.value});location.reload()});
-        append(panel,'p','Use the same email again to replace a lost or expired invitation. Email is sent automatically when SMTP is configured.');
+        append(panel,'p','Use the same email again to replace a lost or expired invitation. Resend or SMTP can email the code when the recipient allows invitation emails.');
         append(panel,'p','Invite an eligible DocGems email. Send the single-use code privately within 48 hours. Changing or removing a member cancels all pending invitations.');
         const email=field(panel,'Email','email'),role=roles(panel,owner,false);
         button(panel,'Create invitation',async()=>{

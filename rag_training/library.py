@@ -274,8 +274,8 @@ def register_library(app, local_root, access, job_access, execute, limits):
 
     async def start(request, pipeline, expected, updates, temporary=None, restored=None, trash_id=None, intake=False):
         state = library(pipeline)
+        actor = str(getattr(request.state, "library_uid", "local"))
         if workers:
-            actor = str(getattr(request.state, "library_uid", "local"))
             result = await run_in_threadpool(workers.submit, state.root, pipeline, actor, expected,
                                              updates, restored, trash_id)
             if temporary:
@@ -314,6 +314,8 @@ def register_library(app, local_root, access, job_access, execute, limits):
                 finally:
                     state.writer.release()
                     job.update(result)
+                    from .notifications import document
+                    document(getattr(app.state, "notification_accounts", None), actor, result["state"] == "complete")
 
         Thread(target=worker, name="document-index", daemon=False).start()
         return {"id": job["id"]}

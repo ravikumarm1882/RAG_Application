@@ -102,7 +102,7 @@ class Accounts:
                           (uid, digest(email))).fetchone():
                 raise HTTPException(409, "Account deleted or cleanup pending.")
             fields = self.crypto.protect("profiles", uid, uid, dict(email=email, display_name=email.split("@")[0][:80]))
-            db.execute("INSERT INTO docgems.profiles(id,email,display_name,retention_days,protected) "
+            registration = db.execute("INSERT INTO docgems.profiles(id,email,display_name,retention_days,protected) "
                        "VALUES (%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING",
                        (uid, fields["email"], fields["display_name"], self.retention_default, fields["protected"]))
             user = self.crypto.profile(db.execute("SELECT id,email,display_name,protected,active,role "
@@ -125,6 +125,10 @@ class Accounts:
                 db.execute("INSERT INTO docgems.sessions(digest,user_id,expires_at,device,session_id,protected,audit_context) "
                            "VALUES (%s,%s,now()+%s * interval '1 second',%s,%s,%s,%s)",
                            (digest(token), uid, lifetime, fields["device"], sid, fields["protected"], Jsonb(context or {})))
+                from .notifications import enqueue
+                if registration.rowcount:
+                    enqueue(db, uid, "welcome")
+                enqueue(db, uid, "signin")
                 return token
         raise HTTPException(403, "Account suspended.")
 
@@ -163,7 +167,10 @@ class Accounts:
                                "AND occurred_at>=now()-interval '24 hours' AND target="
                                "(SELECT audit_alias FROM docgems.profiles WHERE id=%s) LIMIT 1",
                                (user["id"],)).fetchone()
-            return dict(**row, id=user["id"], display_name=user["display_name"], role=user["role"],
+            from .notifications import installed
+            unread = db.execute("SELECT count(*) AS n FROM docgems.notifications WHERE user_id=%s "
+                                "AND visible AND NOT seen", (user["id"],)).fetchone()["n"] if installed(db) else None
+            return dict(**row, id=user["id"], display_name=user["display_name"], role=user["role"], unread=unread,
                         sign_in_alert=bool(alert), **({"history_enabled": user["history_enabled"]} if page else {}))
 
     def logout(self, token, expected=None):
@@ -199,6 +206,8 @@ class Accounts:
                            "active=COALESCE(%s,active) WHERE id=%s", (role, active, target))
                 db.execute("SELECT set_config('docgems.end_reason',%s,true)", (action,))
                 db.execute("DELETE FROM docgems.sessions WHERE user_id=%s", (target,))
+                from .notifications import enqueue
+                enqueue(db, target, "access")
                 return {"updated": True}
         raise HTTPException(403, "Account action denied.")
 

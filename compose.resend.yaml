@@ -1,0 +1,9 @@
+services:
+  api:
+    secrets:
+      - resend_api_key
+    environment:
+      RESEND_API_KEY_FILE: /run/secrets/resend_api_key
+secrets:
+  resend_api_key:
+    file: ${DOCGEMS_SECRET_DIR:?set secret directory}/resend_api_key

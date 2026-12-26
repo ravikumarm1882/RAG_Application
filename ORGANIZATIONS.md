@@ -9,7 +9,7 @@ In a Supabase installation, back up PostgreSQL and the account storage directory
 
 ## Share a library
 1. Sign in and open **Organizations**. Create a named organization. Ownership defaults to one organization and is configurable. Members can join others. Choose a non-sensitive name.
-2. Expand **Manage workspaces, members and invitations**. Enter an email eligible under the deployment invitation list. Choose the least privilege needed and create an invitation. Send the code privately. When SMTP is configured, DocGems emails the code automatically. Use the short identifier to revoke a pending code.
+2. Expand **Manage workspaces, members and invitations**. Enter an email eligible under the deployment invitation list. Choose the least privilege needed and create an invitation. Send the code privately. DocGems can use [Resend or SMTP](NOTIFICATIONS.md) to send codes. If the recipient has disabled invitation emails, share the code privately. Use the short identifier to revoke a pending code.
 3. The recipient signs in with the matching email and pastes the code into **Organizations** within 48 hours. Each code works once.
 4. Choose **Open shared library**. Check the organization name and role before uploading. All members can read shared files, including files uploaded before they joined. Use **Switch library** to return to your personal library. Selection is per browser tab.
 5. Check shared usage on the dashboard. Personal settings and profile usage remain personal.

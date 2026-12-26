@@ -2,7 +2,13 @@
 
 ## Resume here
 
-**Current.** Published [v1.19.12.5](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.12.5) covering all five subphases. Tagged commit `2343a0f` merged into main at `585405e` via [PR #3](https://github.com/ravikumarm1882/RAG_Application/pull/3). [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51996304211), [AMD64 and ARM64 containers](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51996304336) and [publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51996304168) passed. Keep v1.20.0 on hold pending live staging validation. Preserve unrelated untracked handbook and output files. See [document operations](DOCUMENT_OPERATIONS.md).
+**Current.** v1.19.13 business email and notifications implemented locally on `feature/v1.19.13-business-notifications` from df49190. Release authorized. Live delivery validation pending. [User and operator guide](NOTIFICATIONS.md). Covers Resend, invitations, welcome and security messages, document results, personal inbox, preferences and privacy export.
+
+**Verified.** Python discovery ran 308 tests with 48 skips. All 76 Docker lab integration tests passed, including repeatable migration 017, tenant isolation and mocked Resend retries. Browser checks passed at 1280 and 390 pixels. Compose secret overlay, deployment shell syntax, release metadata and whitespace checks passed.
+
+**Resume here.** Apply 017 after 016 in the intended hosted database. Resend is disabled by default. No live configuration or hosted database was changed and no external mail was sent. Verify the sending domain, configure a protected key, then test delivery with approved staging recipients before commercial rollout. Previous live cloud validation remains pending. Preserve unrelated untracked files.
+
+**Previous.** Published [v1.19.12.5](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.12.5) covering all five subphases. Tagged commit `2343a0f` merged into main at `585405e` via [PR #3](https://github.com/ravikumarm1882/RAG_Application/pull/3). [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51996304211), [AMD64 and ARM64 containers](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51996304336) and [publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51996304168) passed. Keep v1.20.0 on hold pending live staging validation. Preserve unrelated untracked handbook and output files. See [document operations](DOCUMENT_OPERATIONS.md).
 
 1. v1.19.12.1 encrypted document storage, OCI integration and migration.
 2. v1.19.12.2 persistent queues and indexing workers.

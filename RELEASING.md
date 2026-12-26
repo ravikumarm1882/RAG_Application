@@ -1,5 +1,7 @@
 # Releasing DocGems
 
+**v1.19.13** Run migration 017, notification isolation, mocked delivery and desktop/mobile inbox tests in the lab. Record live delivery status separately. See [notification rollout](NOTIFICATIONS.md).
+
 **v1.19.12.1–5** Verify migration 016 in the disposable lab, run the storage suite and encrypted restore, and record the [staging checklist](DOCUMENT_OPERATIONS.md). Keep live validation status explicit.
 
 **v1.19.12** Run the [Docker lab](DOCKER_LAB.md), browser and operations tests. Check that an isolated restore preserves access boundaries and retrieval. Record unverified delivery or deployment steps. Check [backup prerequisites](OPERATIONS.md) before enabling scheduled work.

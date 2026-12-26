@@ -21,6 +21,9 @@ if [ "$profile" != development ]; then
     export COMPOSE_FILE=compose.yaml:compose.secrets.yaml
   fi
 fi
+if [ "${DOCGEMS_RESEND_FILE:-no}" = yes ]; then
+  export COMPOSE_FILE="$COMPOSE_FILE:compose.resend.yaml"
+fi
 if [ "${DOCGEMS_QDRANT_FILE:-no}" = yes ]; then
   export COMPOSE_FILE="$COMPOSE_FILE:compose.qdrant.yaml"
 fi
