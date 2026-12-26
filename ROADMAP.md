@@ -2,7 +2,7 @@
 
 ## Resume here
 
-**Current.** Updating the 13 Markdown guides on `docs/v1.20.6-output-guides`. Check the guide links, architecture diagrams and release metadata before publishing the documentation update.
+**Current.** Published [v1.20.6](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.20.6) via [PR #6](https://github.com/ravikumarm1882/RAG_Application/pull/6). Updated all [13 Markdown guides](output/06-visual-index.md), rendered 27 Mermaid diagrams and verified 98 local links. Post-merge [quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52008066463), [containers](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52008066447) and [publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52008066521) passed. PDFs and runtime behavior are unchanged.
 
 **Previous.** Published [v1.20.5](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.20.5) covering Phase 3, v1.20.0 through v1.20.5. Tagged commit `2b257a0` merged to main at `6539145` via [PR #5](https://github.com/ravikumarm1882/RAG_Application/pull/5). One combined v1.20.5 package covers extractive summaries, dated events and fields, automatic tags, duplicate review, numeric charts, PDF and Office exports, and cited reports. [User and deployment guide](DOCUMENT_PRODUCTIVITY.md). [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52006535644), [AMD64 and ARM64 containers](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52006535655) and [publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52006535645) passed.
 
