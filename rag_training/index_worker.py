@@ -238,6 +238,7 @@ class Workers:
             return stats
 
     def process(self, row, beat=None):
+        from .notifications import document
         owner = self.base if self.local else self.base / row["owner"]
         lock = Writer(owner)
         if not lock.acquire():
@@ -262,10 +263,13 @@ class Workers:
             stats = self.perform(row, root, folder)
             if self.queue.update(row, "complete", phase="Complete", percent=100, stats=stats):
                 shutil.rmtree(folder, ignore_errors=True)
+                document(self.accounts, row["actor"], True)
         except Exception as error:
             permanent = isinstance(error, (ValueError, FileNotFoundError, crypto.DocumentKeyError))
             code = getattr(error, "status_code", getattr(error, "status", 422 if permanent else 503))
-            self.queue.failure(row, code in (408, 429, 500, 502, 503, 504), code)
+            transient = code in (408, 429, 500, 502, 503, 504)
+            if self.queue.failure(row, transient, code) and (not transient or row["attempts"] >= self.queue.limit):
+                document(self.accounts, row["actor"], False)
         finally:
             done.set()
             thread.join()

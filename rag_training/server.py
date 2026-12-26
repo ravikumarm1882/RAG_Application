@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from dotenv import load_dotenv
 
 SECRETS = ("QDRANT_API_KEY","DATABASE_URL","DOCGEMS_DATABASE_KEYS","DOCGEMS_DOCUMENT_KEYS","SUPABASE_SECRET_KEY",
-           "DOCGEMS_SMTP_PASSWORD","GROQ_API_KEY","GEMINI_API_KEY","RAG_API_KEY","RAG_USERS","RAG_TENANTS")
+           "DOCGEMS_SMTP_PASSWORD","RESEND_API_KEY","GROQ_API_KEY","GEMINI_API_KEY","RAG_API_KEY","RAG_USERS","RAG_TENANTS")
 
 
 def vault_value(ocid):
@@ -61,6 +61,8 @@ def configure():
         raise ValueError("Invalid backup retention")
     from .document_storage import validate as storage_settings
     storage_settings()
+    from .notifications import configured
+    configured()
     if env.get("DOCGEMS_JOB_QUEUE", "false") not in ("true", "false"):
         raise ValueError("Invalid queue setting")
     if env.get("DOCGEMS_JOB_QUEUE") == "true" and env.get("APP_ENV", "").strip().lower() == "supabase" and not env.get("DOCGEMS_DOCUMENT_KEYS"):

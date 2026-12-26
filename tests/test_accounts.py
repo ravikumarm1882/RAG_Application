@@ -132,7 +132,8 @@ class GoogleTests(unittest.TestCase):
         self.assertEqual(events, ["sweep", 3600, "sweep", 3600])
 
     def test_pkce_and_callback(self):
-        with patch("rag_training.privacy.Privacy.purge"), patch("rag_training.privacy.Privacy.retry_deletions"), client(ENV) as c:
+        with patch("rag_training.notifications.maintain", return_value=False), patch("rag_training.privacy.Privacy.purge"), \
+                patch("rag_training.privacy.Privacy.retry_deletions"), client(ENV) as c:
             self.assertIn('data-mode="supabase"', c.get("/").text)
             result = c.get("/auth/google")
             self.assertIn("code_challenge_method=s256", result.headers["location"].lower())
@@ -203,6 +204,7 @@ class PersonalLibraryTests(unittest.TestCase):
             ("rag_training.usage.Usage.counters", dict(return_value=({"daily": 0, "monthly": 0, "tokens": 0}, None))),
             ("rag_training.api.ACCOUNT_ROOT", dict(new=self.root)),
             ("rag_training.accounts.Accounts.profile", dict(side_effect=profile)),
+            ("rag_training.notifications.document", dict(return_value=None)),
             ("rag_training.api.RAGPipeline", dict(side_effect=pipeline)),
         ]:
             mocked = patch(name, **options)
@@ -457,6 +459,7 @@ class DatabaseTests(unittest.TestCase):
         self.db.execute(Path("migrations/014_organizations.sql").read_text())
         self.db.execute(Path("migrations/015_commercial.sql").read_text())
         self.db.execute(Path("migrations/016_document_jobs.sql").read_text())
+        self.db.execute(Path("migrations/017_notifications.sql").read_text())
         self.config = dict(ENV, DOCGEMS_BOOTSTRAP_ID=str(self.owner),
                            DOCGEMS_INVITES=",".join(f"{u}@example.org" for u in
                                                    (self.owner, self.member, self.other)),
@@ -472,6 +475,67 @@ class DatabaseTests(unittest.TestCase):
             result = c.get("/auth/callback?code=fixture")
             self.assertEqual(result.headers["location"], "/")
         return c
+
+    def test_notification_center(self):
+        path = "/v1/notifications"
+        a, b = self.login(self.owner), self.login(self.member)
+        a.headers.update({**POST, "X-DocGems-Account": str(self.owner)})
+        b.headers.update({**POST, "X-DocGems-Account": str(self.member)})
+        first = a.get(path)
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(first.json()["unread"], 2)
+        item = first.json()["items"][0]["id"]
+        self.assertEqual(b.post(path+"/read?item="+item, json={}).status_code, 404)
+        self.assertEqual(a.post(path+"/read?item="+item, json={}).status_code, 200)
+        self.assertEqual(a.get(path).json()["unread"], 1)
+        self.assertEqual(a.post(path+"/read", json={}).status_code, 200)
+        self.assertEqual(a.get(path).json()["unread"], 0)
+        self.assertEqual(b.get(path).json()["unread"], 2)
+        options = dict(first.json()["preferences"], email_security=False, email_invitations=False)
+        self.assertEqual(b.post(path+"/preferences", json=options).status_code, 200)
+        self.assertNotEqual(a.get(path).json()["preferences"], b.get(path).json()["preferences"])
+        org = a.post("/v1/organizations", json={"name":"Lab"}).json()["id"]
+        with patch("rag_training.teams.deliver") as smtp:
+            result = a.post("/v1/organizations/"+org+"/invite", json={"email":str(self.member)+"@example.org"})
+            self.assertIn("code", result.json())
+            smtp.assert_not_called()
+        self.assertEqual(b.get(path).json()["items"][0]["kind"], "invitation")
+        again = self.login(self.member)
+        again.headers.update({"X-DocGems-Account":str(self.member)})
+        kinds = [row["kind"] for row in again.get(path).json()["items"]]
+        self.assertEqual(kinds.count("welcome"), 1)
+        self.assertEqual(kinds.count("signin"), 2)
+
+    def test_business_email(self):
+        from rag_training import notifications
+        from rag_training.google_login import GoogleLogin
+        self.config.update(DOCGEMS_EMAIL_PROVIDER="resend", RESEND_API_KEY="fixture",
+                           DOCGEMS_EMAIL_FROM="test@example.org")
+        with patch.dict(os.environ, self.config, clear=True), patch("rag_training.notifications.httpx.post") as post:
+            db = GoogleLogin().accounts
+            self.addCleanup(self.db.execute, "DELETE FROM docgems.notifications WHERE user_id=%s", (self.owner,))
+            a = self.login(self.owner)
+            a.headers.update({**POST, "X-DocGems-Account": str(self.owner)})
+            post.return_value = SimpleNamespace(is_success=False, status_code=429)
+            self.assertTrue(notifications.dispatch(db))
+            key = post.call_args.kwargs["headers"]["Idempotency-Key"]
+            post.return_value = SimpleNamespace(is_success=True)
+            self.assertTrue(notifications.dispatch(db))
+            self.assertFalse(notifications.dispatch(db))
+            self.db.execute("UPDATE docgems.notifications SET due=now() WHERE user_id=%s", (self.owner,))
+            self.assertTrue(notifications.dispatch(db))
+            self.assertEqual(post.call_args.kwargs["headers"]["Idempotency-Key"], key)
+            self.assertEqual(post.call_args.kwargs["json"]["to"], [str(self.owner)+"@example.org"])
+            post.reset_mock()
+            notifications.document(db, self.owner, False)
+            self.assertFalse(notifications.dispatch(db))
+            options = dict(a.get("/v1/notifications").json()["preferences"], email_documents=True)
+            a.post("/v1/notifications/preferences", json=options)
+            notifications.document(db, self.owner, True)
+            self.assertTrue(notifications.dispatch(db))
+            self.assertIn("complete", post.call_args.kwargs["json"]["subject"])
+            notifications.invitation(self.db, db, str(self.member)+"@example.org", "sample-code")
+            self.assertIn("sample-code", post.call_args.kwargs["json"]["text"])
 
     def test_cloud_schema(self):
         from rag_training.cloud_check import schema
@@ -836,6 +900,10 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(len(mine), 3)
             self.assertTrue({j["id"] for j in mine}.issubset({j["id"] for j in jobs}))
             self.assertNotIn("lab.txt", str(jobs))
+            user.headers.update(headers)
+            notices = user.get("/v1/notifications").json()["items"]
+            self.assertEqual(sum(n["kind"] == "complete" for n in notices), 3)
+            self.assertNotIn("lab.txt", str(notices))
 
     def test_operations_permissions(self):
         with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp) / "accounts"), \
@@ -1215,7 +1283,7 @@ class DatabaseTests(unittest.TestCase):
         info = first.get("/auth/session").json()
         self.assertEqual(info["role"], "super_admin")
         self.assertGreater(info["expires_in"], 0)
-        self.assertEqual(set(info), {"display_name", "role", "id", "session_id", "expires_in", "sign_in_alert"})
+        self.assertEqual(set(info), {"display_name", "role", "id", "session_id", "expires_in", "sign_in_alert", "unread"})
         headers = {**POST, "X-DocGems-Account": str(self.owner), "X-DocGems-Session": info["session_id"]}
         for route in ("/auth/logout", "/auth/logout-all"):
             self.assertEqual(second.post(route, headers=headers, json={}).status_code, 409)

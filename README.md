@@ -1,5 +1,7 @@
 # DocGems
 
+**v1.19.13** [Business email and notifications](NOTIFICATIONS.md) adds the personal inbox, notification preferences and optional Resend delivery. Apply migration 017 after 016.
+
 **v1.19.12.1–5** [Document storage and indexing](DOCUMENT_OPERATIONS.md) covers OCI replicas, migration 016, queue configuration, upload recovery and offline lifecycle policies. These features are opt-in.
 
 **v1.19.12** [Monitoring, alerts and recovery](OPERATIONS.md) covers the super admin dashboard, offline backup schedule and isolated restore.

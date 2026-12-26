@@ -216,6 +216,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         watcher = None
         if google and app.state.monitor.enabled:
             watcher = asyncio.create_task(app.state.monitor.run(app, google.accounts, app.state.monitor_private))
+        mailer = asyncio.create_task(notifications.run(google.accounts)) if google else None
         task = asyncio.create_task(privacy.schedule()) if privacy else None
         if sessions:
             task = asyncio.create_task(password_expiry())
@@ -226,6 +227,10 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
                 journal.sweep("shutdown")
                 sessions.tokens.clear()
             try:
+                if mailer:
+                    mailer.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await mailer
                 if watcher:
                     watcher.cancel()
                     with suppress(asyncio.CancelledError):
@@ -440,6 +445,9 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             admission.release()
 
     if google:
+        from . import notifications
+        notifications.configured()
+        app.state.notification_accounts = google.accounts
         register_accounts(app, google)
     if local or google:
         root = Path(os.getenv("RAG_DOCS_DIR", "docs")) if local else None
@@ -682,6 +690,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     if google:
         from . import organizations
         privacy.register(ACCOUNT_ROOT)
+        notifications.register(app, privacy)
         organizations.register(app, privacy)
         if ai_mode == "private":
             preferences.register(privacy, ACCOUNT_ROOT)

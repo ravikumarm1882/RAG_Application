@@ -2,6 +2,12 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.19.13 — Business email and notifications
+
+- Added a personal notification center with unread counts, read controls, history and account-specific delivery preferences.
+- Added optional Resend email for welcome messages, security events, invitations and document results. Existing SMTP invitation delivery and private code sharing remain available.
+- Apply migration 017 after 016. Business email defaults to off. See [configuration and validation](NOTIFICATIONS.md). Live provider delivery and staging validation remain pending.
+
 ## v1.19.12.5 — Encrypted document storage, durable indexing and recovery
 
 - Added optional OCI replicas, migration, scoped cleanup and tier changes in v1.19.12.1.

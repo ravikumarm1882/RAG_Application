@@ -21,6 +21,18 @@
 #sessionMessage button{padding:8px;color:var(--sea);cursor:pointer}
 @media(max-width:48rem){#accountLabel{max-width:6rem}#accountTools{margin-block:4px}}
 @media(max-width:25rem){#accountLabel{display:none}}
+#noticeCenter{width:min(94vw,620px);max-height:88dvh;overflow:auto;background:var(--surface);color:var(--ink);padding:20px;border:1px solid var(--line);border-radius:16px}
+#noticeCenter::backdrop{background:#03191ec2}
+#noticeCenter .noticeControls{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;background:transparent;padding:0;position:static}
+#noticeCenter button{padding:10px 12px;border-radius:10px;background:var(--surface);color:var(--sea);border:1px solid var(--line);cursor:pointer;min-height:42px}
+#noticeCenter button:disabled{opacity:.55}
+#noticeCenter article{padding:14px 10px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#noticeCenter article.unread{border-inline-start:4px solid var(--sea);background:var(--tint)}
+#noticeCenter small{display:block;color:var(--muted);line-height:1.5}
+#noticeCenter label{display:block;margin:12px 0;cursor:pointer}
+#noticeCenter input{width:auto;accent-color:var(--sea)}
+#noticeCenter summary{cursor:pointer;font-weight:600;padding:12px 0}
+#noticeCenter .noticePages{margin-top:14px}
 #activityDialog{width:min(94vw,640px);max-height:88dvh;overflow:auto;color:var(--ink);background:var(--surface);border:1px solid var(--line);padding:20px;border-radius:16px;overflow-wrap:anywhere}
 #activityDialog::backdrop{background:#03191ec2}
 #activityDialog h2{font-size:1.35rem;margin:0}
@@ -42,6 +54,7 @@
 <a href="/#personalPanel" id="menuPreferences">Preferences</a>
 <a href="/#privacyCenter" id="menuPrivacy">Privacy and security</a>
 <a href="/admin" id="menuAdmin">Admin portal</a>
+<button type="button" id="menuNotices" hidden>Notifications</button>
 <button type="button" id="menuActivity">Sign-in history</button>
 <button type="button" id="menuAppearance">Appearance</button>
 <details><summary>Session help</summary>
@@ -50,6 +63,22 @@
 <button type="button" id="logoutEverywhere">Sign out on all devices</button>
 </div></div>
 <!-- behavior -->
+<dialog id="noticeCenter" aria-labelledby="noticeTitle">
+<div class="noticeControls"><h2 id="noticeTitle">Notifications</h2><button type="button" id="noticeClose">Close</button></div>
+<p id="noticeStatus" role="status"></p>
+<details id="noticeSettings" hidden><summary>Notification preferences</summary>
+<p>Welcome, security and invitation notices stay in your inbox. Messages expire after 90 days.</p>
+<form id="noticeForm">
+<label><input type="checkbox" name="inbox_documents"> Document updates in this inbox<small>Show when processing finishes or stops.</small></label>
+<label><input type="checkbox" name="email_documents"> Document emails<small>Receive the result without document names or contents.</small></label>
+<label><input type="checkbox" name="email_security"> Security emails<small>Get alerts about successful sign-ins and changes to account access.</small></label>
+<label><input type="checkbox" name="email_invitations"> Invitation emails<small>When off, ask the inviter to share the code privately.</small></label>
+<p id="noticeHelp"></p><button type="submit">Save preferences</button>
+</form></details>
+<button type="button" id="noticeRead">Mark all as read</button>
+<div id="noticeList"></div>
+<div class="noticeControls noticePages"><button type="button" id="noticeBack">Newer</button><button type="button" id="noticeRefresh">Refresh</button><button type="button" id="noticeNext">Older</button></div>
+</dialog>
 <dialog id="activityDialog" aria-labelledby="activityTitle">
 <div class="activityRow"><h2 id="activityTitle">My sign-in history</h2><button type="button" id="activityClose">Close</button></div>
 <p>Times use this device's time zone. Browser and device labels are estimates. If you see an unfamiliar sign-in, sign out on all devices and review your account.</p>
@@ -94,6 +123,57 @@ const accountMenu=(()=>{
     }
   });
   get('menuAppearance').onclick=()=>{show(false);toggle.focus();displaySettings.open()};
+  const center=get('noticeCenter'),feed=get('noticeList'),noticeForm=get('noticeForm'),status=get('noticeStatus');
+  let noticePage=0,noticeVersion=0;
+  async function notices(offset=0,action='',data={},item=''){
+    if(!expected||leaving)return;
+    const version=++noticeVersion,headers={'X-DocGems-Account':expected};
+    status.textContent='Loading notifications…';
+    const buttons=center.querySelectorAll('button:not(#noticeClose):not(#noticeRefresh)');
+    buttons.forEach(b=>b.disabled=true);
+    try{
+      async function call(path,post=false){
+        const result=await fetch('/v1/notifications'+path,{cache:'no-store',redirect:'error',method:post?'POST':'GET',
+          headers:post?{...headers,'Content-Type':'application/json'}:headers,body:post?JSON.stringify(data):undefined});
+        if(result.status===401){end();throw Error()}
+        const response=await result.json();
+        if(!result.ok)throw Error(response.detail||'Notifications unavailable.');
+        return response;
+      }
+      if(action)await call('/'+action+(item?'?item='+encodeURIComponent(item):''),true);
+      const d=await call('?offset='+offset);
+      if(version!==noticeVersion)return;
+      noticePage=offset;feed.replaceChildren();
+      get('noticeSettings').hidden=false;
+      for(const input of noticeForm.querySelectorAll('input')){
+        input.checked=d.preferences[input.name];
+        input.disabled=input.name==='email_invitations'?!d.invitations:input.name.startsWith('email_')&&!d.email;
+      }
+      get('noticeHelp').textContent=d.email?'Email is sent through Resend.':d.invitations?'Only invitation emails are available.':'Email delivery is disabled by your administrator.';
+      buttons.forEach(b=>b.disabled=false);
+      get('noticeRead').disabled=!d.unread;get('noticeBack').disabled=!offset;get('noticeNext').disabled=!d.more;
+      get('menuNotices').textContent='Notifications'+(d.unread?' ('+d.unread+')':'');
+      status.textContent=(action==='preferences'?'Preferences saved. ':'')+(d.items.length?d.unread+' unread':'No notifications yet.');
+      for(const n of d.items){
+        const card=document.createElement('article');feed.append(card);
+        function add(tag,text){const el=document.createElement(tag);el.textContent=text;card.append(el);return el}
+        add('strong',n.title);add('small',new Date(n.created_at).toLocaleString());add('p',n.text);
+        if(!n.seen){card.className='unread';add('button','Mark as read').onclick=()=>notices(offset,'read',{},n.id)}
+      }
+    }catch(error){if(version===noticeVersion)status.textContent=error.message||'Unable to load notifications. Try Refresh.'}
+  }
+  get('menuNotices').onclick=()=>{show(false);toggle.focus();center.showModal();notices()};
+  get('noticeClose').onclick=()=>center.close();
+  center.onclose=()=>{noticeVersion++;feed.replaceChildren();get('noticeSettings').open=false;get('noticeSettings').hidden=true};
+  get('noticeRead').onclick=()=>notices(noticePage,'read');
+  get('noticeBack').onclick=()=>notices(Math.max(0,noticePage-20));
+  get('noticeNext').onclick=()=>notices(noticePage+20);
+  get('noticeRefresh').onclick=()=>notices(noticePage);
+  noticeForm.onsubmit=e=>{
+    e.preventDefault();
+    const options=Object.fromEntries(Array.from(noticeForm.querySelectorAll('input'),i=>[i.name,i.checked]));
+    notices(noticePage,'preferences',options);
+  };
   const activityDialog=get('activityDialog');
   let activityOffset=0,activityVersion=0;
   async function historyPage(offset){
@@ -207,6 +287,8 @@ const accountMenu=(()=>{
       get('menuAdmin').hidden=admin||!['admin','super_admin'].includes(data.role);
       get('menuProfile').hidden=get('menuPrivacy').hidden=password;
       get('menuPreferences').hidden=password||!(admin?overview.local_models:document.body.dataset.privacy==='private');
+      get('menuNotices').hidden=password||!expected||data.unread===null;
+      if(Number.isInteger(data.unread))get('menuNotices').textContent='Notifications'+(data.unread?' ('+data.unread+')':'');
       tools.hidden=false;
     }catch{
       if(!user)message('Account menu unavailable. Refresh to retry.');

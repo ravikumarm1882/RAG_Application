@@ -253,7 +253,8 @@ def register(app, privacy):
             db.execute("""INSERT INTO docgems.organization_invites(id,org_id,issuer,proof,role,recipient)
                           VALUES (%s,%s,%s,%s,%s,%s)""", (invitation,org,uid,proof(code,email),change.role,recipient))
             teams.event(db,org,uid,"resent" if prior else "invited",invitation)
-            sent = teams.deliver(email,code)
+            from .notifications import invitation as notify_invitation
+            sent = notify_invitation(db, privacy.accounts, email, code)
             return {"id":invitation,"sent":sent,**({} if sent else {"code":code})}
 
     @router.post("/{org}/invites/{invitation}/revoke")
