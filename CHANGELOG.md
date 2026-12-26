@@ -2,6 +2,12 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.19.4 — Answer quality and evidence verification
+
+- Private AI checks dates, opposing policy terms, qualifying conditions and competing values in cited passages.
+- Chat explains why answers were withheld or unsupported claims were omitted. Exports preserve the explanation.
+- A labeled offline quality check measures unsupported answers and false abstentions. No new model, migration, environment setting or reindex is needed.
+
 ## v1.19.3 — Multi-document reasoning and comparison
 
 - Attach files directly in chat or select indexed documents. Uploads persist in the active workspace, including in temporary chat.

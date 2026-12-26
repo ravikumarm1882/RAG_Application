@@ -12,7 +12,7 @@ from .local_ai import LocalEmbedder, privacy_mode
 from .chunking import CHUNK_SIZE, chunk_document
 from .corrective import correct
 from .adaptive import candidate_depth, prioritize
-from .grounding import (conflicting_amounts, fit_context, grounded_claim, intact_quote,
+from .grounding import (claim_issue, conflicting_amounts, conflicting_rules, fit_context, intact_quote,
                         quantities_supported, relevant, search_topic, terms)
 from .graph import PassageGraph, run_agent, named_seed, visible_text
 from .providers import (
@@ -410,6 +410,7 @@ class RAGPipeline:
                 if not self.answer_sources:
                     raise
                 check_time()
+                event("abstain", reason="local_capacity")
                 event("fallback", reason="local_capacity")
                 return []
 
@@ -436,6 +437,7 @@ class RAGPipeline:
                 return []
             passages = fitted
         if not passages:
+            event("abstain", reason="no_passages")
             return []
         if self.strategy == "auto" and not relevant(question, " ".join(visible_text(p["text"]) for p in passages)):
             event("abstain", reason="question_coverage")
@@ -447,19 +449,39 @@ class RAGPipeline:
         else:
             with stage("generation"):
                 output = self.generator(prompt, [passage.copy() for passage in passages])
+        raw = output.get("claims") if isinstance(output, dict) else None
         claims = validate_claims(output, passages)
         if self.strategy == "auto":
+            if not claims:
+                reason = "invalid_citation" if raw else "no_support"
+                event("abstain", reason="ambiguous_lookup" if direct == [] else reason)
+                return []
             sources = {p["id"]: visible_text(p["text"]) for p in passages}
-            claims = [c for c in claims if grounded_claim(c) and all(
-                visible_text(ref["quote"]).strip() and
-                intact_quote(visible_text(ref["quote"]), sources[ref["id"]])
-                for ref in c["citations"])]
+            accepted = []
+            rejected = set()
+            for claim in claims:
+                issue = claim_issue(claim)
+                if not issue and not all(visible_text(ref["quote"]).strip() and
+                        intact_quote(visible_text(ref["quote"]), sources[ref["id"]])
+                        for ref in claim["citations"]):
+                    issue = "incomplete_quote"
+                if issue:
+                    rejected.add(issue)
+                else:
+                    accepted.append(claim)
+            if not accepted:
+                event("abstain", reason=next(iter(rejected)) if len(rejected) == 1 else "unsupported_claim")
+                return []
+            claims = accepted
         elif self.verify != "quotes":
             claims = [c for c in claims if quantities_supported(c)]
         if claims and self.verify == "semantic":
             with stage("verification"):
                 labels = groq_verify(claims, passages)
             claims = [c for c, label in zip(claims, labels, strict=True) if label == "supported"]
+            if not claims:
+                event("abstain", reason="unsupported_claim")
+                return []
         if self.strategy == "auto":
             citations = [ref for c in claims for ref in c["citations"]]
             if comparison:
@@ -467,16 +489,20 @@ class RAGPipeline:
                 # inside one source still prevents an unqualified comparison.
                 if any(len(c["citations"]) != 1 or c["text"] != c["citations"][0]["quote"]
                        for c in claims):
+                    event("abstain", reason="incomplete_comparison")
                     return []
-                conflicting = any(conflicting_amounts(
-                    [ref for ref in citations if ref["file"] == file],
-                    [p for p in passages if p["file"] == file])
-                    for file in {ref["file"] for ref in citations})
+                groups = [([ref for ref in citations if ref["file"] == file],
+                           [p for p in passages if p["file"] == file])
+                          for file in {ref["file"] for ref in citations}]
             else:
-                conflicting = citations and conflicting_amounts(citations, passages)
-            if conflicting:
-                event("abstain", reason="conflicting_amounts")
-                return []
+                groups = [(citations, passages)]
+            for refs, rows in groups:
+                if conflicting_amounts(refs, rows):
+                    event("abstain", reason="conflicting_amounts")
+                    return []
+                if conflicting_rules(refs, rows):
+                    event("abstain", reason="conflicting_rules")
+                    return []
             if chain and any(not any(
                 ref["id"] == p["id"] and p.get("_bridge", "") in ref["quote"]
                 for ref in citations
@@ -486,7 +512,6 @@ class RAGPipeline:
             if not relevant(question, " ".join(visible_text(c["quote"]) for c in citations)):
                 event("abstain", reason="citation_coverage")
                 return []
-        raw = output.get("claims") if isinstance(output, dict) else None
         if self.answer_mode == "deep" and isinstance(raw, list) and len(raw) != len(claims):
             event("abstain", reason="partial_support")
             return []

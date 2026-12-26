@@ -1,5 +1,7 @@
 # RAG evaluation
 
+[Verification benchmark](ANSWER_VERIFICATION.md) compares unsupported answers with false abstentions on 22 fixed cases. Run `python -m scripts.check_verification`. The CI report contains case numbers and counts only, plus elapsed time.
+
 Run `python -m scripts.compare_documents` for [selected-file coverage, conflict flags and source fidelity](MULTI_DOCUMENT.md). The synthetic cases use deterministic vectors and exclude generation. CI includes the JSON report in the RAG quality artifact.
 
 Run `python -m scripts.recall --check` to compare warmed hybrid retrieval on the same indexes with and without selective ranking. The [benchmark guide](ADVANCED_RETRIEVAL.md) covers fixtures, metrics, timing and CI limits.

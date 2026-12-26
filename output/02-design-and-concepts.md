@@ -1,5 +1,7 @@
 # Design and concepts
 
+Verification checks cited values, conditions and opposing rules. Reasons are request-local.
+
 Comparisons search each selected file and require citations from all of them. Field and version review run locally. Hybrid ranking can prioritize literal matches within the selected files. The model router checks digests and available memory, with one optional backup. Vision and embeddings use separate settings.
 
 ## Two linked stores

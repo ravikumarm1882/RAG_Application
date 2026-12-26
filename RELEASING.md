@@ -1,5 +1,7 @@
 # Releasing DocGems
 
+For v1.19.4 run `python -m scripts.check_verification`, `python scripts/check_auto.py`, the PostgreSQL suite and browser checks. Review [false answers and false abstentions](ANSWER_VERIFICATION.md). No migration or reindex is required.
+
 For v1.19.3 run `python -m scripts.compare_documents`, browser checks and PostgreSQL tests. Review [comparison limitations](MULTI_DOCUMENT.md), file replacement confirmation, quota enforcement, version isolation, CSV export and mobile controls. No migration or new environment setting is needed.
 
 For v1.19.2 run `python -m scripts.recall --check` after caching evaluation models. Review the [paired benchmark](ADVANCED_RETRIEVAL.md), HNSW check and `python scripts/check_auto.py`. No migration, reindex or settings change is required.

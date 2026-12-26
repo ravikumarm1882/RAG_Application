@@ -1,12 +1,14 @@
 # Testing overview
 
+Run `python -m scripts.check_verification` to check unsupported answers and false abstentions.
+
 Run `python -m scripts.compare_documents` to check field citations, file coverage and possible conflicts.
 
 Use `python -m scripts.recall --check` to compare hybrid evidence recall. CI publishes hybrid-recall.json with the RAG quality artifact.
 
 Verify automatic routing with fixed hardware fixtures and a local Ollama request. Check manual selection resets after submission at both browser widths.
 
-Python unittest discovery includes 236 tests in v1.19.3. Of these, 33 require an isolated PostgreSQL instance. Verify preference persistence, account isolation, export and key rotation before release.
+Python unittest discovery includes 245 tests in v1.19.4. Of these, 34 require an isolated PostgreSQL instance. Verify preference persistence, account isolation, export and key rotation before release.
 
 ## Run locally
 
@@ -38,11 +40,9 @@ Remove-Item Env:DOCGEMS_TEST_DSN
 
 ## Test inventory by responsibility
 
-Test counts under `tests/` for v1.19.3.
-
 | Module | Tests | Representative checks |
 | --- | ---: | --- |
-| `test_accounts.py` | 48 | Identity, isolation, privacy, quotas and workspace chats |
+| `test_accounts.py` | 49 | Identity, isolation, privacy, quotas and workspace chats |
 | `test_comparison.py` | 8 | Conflict checks, source coverage and isolation |
 | `test_customization.py` | 6 | Subject-specific prices, conflicting sources, deadlines and style isolation |
 | `test_adaptive.py` | 8 | Literal boundaries, scope, stable ranking, limits and mode isolation |
@@ -59,6 +59,7 @@ Test counts under `tests/` for v1.19.3.
 | `test_ranking.py` | 7 | Candidate ranking, reranking and diversity |
 | `test_graph.py` | 14 | Links, scope, cycles, planner behavior, required bridge citations and unsupported groups |
 | `test_corrective.py` | 9 | Evidence review and corrective search decisions |
+| `test_verification.py` | 8 | Evidence checks and isolated reasons |
 | `test_grounding.py` | 11 | Context, numeric evidence, claim and citation checks |
 | `test_local_ai.py` | 10 | Private model policy and local Ollama request formatting |
 | `test_routing.py` | 9 | Resource limits, task selection, overrides, cancellation and retries |

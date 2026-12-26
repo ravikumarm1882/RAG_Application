@@ -1,5 +1,7 @@
 # Development guide
 
+Run `python -m scripts.check_verification` for the labeled evidence checks. See ANSWER_VERIFICATION.md.
+
 See MULTI_DOCUMENT.md for comparison API examples, upload scope and limits. Run `python -m scripts.compare_documents` to check source coverage and conflict detection.
 
 After caching local evaluation models, run `python -m scripts.recall --check` to compare hybrid search rankings. See ADVANCED_RETRIEVAL.md for the benchmark design.

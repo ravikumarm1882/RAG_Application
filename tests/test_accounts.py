@@ -359,7 +359,8 @@ class PersonalLibraryTests(unittest.TestCase):
         self.assertEqual(self.search(), ["Policy paused"])
         self.assertEqual(self.search("Clover"), [])
         answer = self.client.post("/v1/ask", json={"question": "Clover", "mode": "bm25"})
-        self.assertEqual(answer.json(), {"status": "insufficient_evidence", "claims": []})
+        self.assertEqual(answer.json(), {"status": "insufficient_evidence", "claims": [],
+                                         "review": {"reason": "no_passages"}})
         self.finish(self.upload("Policy Orchid"))
         self.assertEqual(self.search(), ["Policy Orchid"])
         self.assertEqual(self.search(mode="dense"), ["Policy Orchid"])
@@ -1336,6 +1337,16 @@ class DatabaseTests(unittest.TestCase):
             question["action"] = "retrieve"
             result = user.post("/v1/chats/send", headers=POST, json=question)
             self.assertEqual(result.json()["response"][0]["text"], passage["text"])
+
+    def test_review_survives_saved_chat(self):
+        user = self.login(self.member)
+        with patch("rag_training.api.RAGPipeline.retrieve", return_value=[]):
+            result = user.post("/v1/chats/send", headers=POST, json={"action": "ask", "question": "test"})
+        self.assertEqual(result.status_code, 200, result.text)
+        data = result.json()
+        self.assertEqual(data["response"]["review"], {"reason": "no_passages"})
+        turns = user.get("/v1/chats/" + data["chat_id"]).json()["turns"]
+        self.assertEqual(turns[0]["response"]["review"], {"reason": "no_passages"})
 
     def test_saved_chats(self):
         user = self.login(self.member)

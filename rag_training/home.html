@@ -233,6 +233,8 @@ body[data-mode="supabase"] #chatLayout{display:grid;grid-template-columns:230px 
 .comparisonScroll th{background:var(--tint)}
 .comparisonScroll thead th{position:sticky;top:0}
 .conflictFlag{color:#802d07;background:#ffe5ca;padding:3px}
+.claimSupport{display:block;margin:6px 0;color:var(--muted)}
+.reviewNote{border-inline-start:3px solid var(--sea);padding:8px 12px;background:var(--tint);overflow-wrap:anywhere}
 #results .link{margin-top:8px}
 #history input,#history select{width:100%;min-width:0;margin-top:10px;padding:9px}
 .turnTools{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
@@ -510,6 +512,7 @@ main{overflow-wrap:anywhere}
 <p><b>Try another version.</b> Regenerate, Simplify and More detail send a new question using the original file selection against the current index. Each uses your allowance. Temporary answers stay temporary. Verified prices and deadlines can be quoted verbatim even if you choose another language.</p>
 <p><b>Local models.</b> In Customize answer, leave Local model on Automatic to let the server choose by task and available memory. If your administrator allows it, choose a specific model for one question. It may need more memory. Retries and follow-ups use automatic selection again. Direct evidence answers can skip generation entirely.</p>
 <p><b>Compare files.</b> Attach and upload files or choose existing ones. Select two to six and open Compare documents. Use Compare side by side for matching fields or Find conflicts for potential disagreements. Check every source, date and eligibility condition. For prose, ask a question such as "Compare the leave rules across these files." A comparison needs citations from every selected file. Use Previous versions in Manage my documents for a read-only change review.</p>
+<p><b>Check the evidence.</b> A direct quote matches source wording. A paraphrase needs closer review. Neither label guarantees accuracy. Open each citation to check dates, amounts and conditions. If verification fails, read the reason and use Matching passages to inspect the source. Deep Research withholds an answer if any proposed claim fails.</p>
 <p><b>Find a passage.</b> Choose Matching passages and press Send to search without generating an answer. Regenerate always asks for an answer. If an answer cannot be verified, Private AI may show up to three matching excerpts. Check the file and page before relying on them.</p>
 <p><b>Answer modes.</b> Choose Quick for a single fact, Balanced for everyday questions, or Deep Research to compare evidence across more passages. Deep Research uses your indexed documents only and may take longer. If any generated claim fails verification, it withholds the whole answer. Choose a mode in chat to override your saved default for one question.</p>
 <p><b>1. Choose how to search.</b> Try Hybrid for questions in your own words. In Private AI, use double quotes around a phrase or type the complete product code to prioritize exact matches. Quick skips this extra ranking. Use Keyword to search by word. Select files in chat to narrow any search.</p>
@@ -1552,6 +1555,32 @@ function richText(parent,text){
     }
   }
 }
+const reviewReasons={
+  no_passages:'No passages were retrieved. Check the selected files and workspace.',
+  question_coverage:'The search results did not cover the question. Try a specific subject or a term from the file.',
+  no_support:'The model returned no supporting claims. Try a narrower question.',
+  ambiguous_lookup:'The lookup did not identify a unique answer. Specify the plan, subject or date.',
+  invalid_citation:'The source references could not be verified. Check the original passages.',
+  incomplete_quote:'The quote may omit a condition or part of a value. Check the full sentence.',
+  quantity_mismatch:'A value, unit, date or its subject did not match the cited evidence.',
+  qualification_missing:'The answer omitted a condition from the source. Check eligibility and exceptions.',
+  polarity_mismatch:'The answer changed the meaning of a rule. Check what is allowed or required.',
+  unsupported_claim:'The cited text did not support the proposed answer.',
+  conflicting_amounts:'The sources contain conflicting values. Compare the documents and check effective dates.',
+  conflicting_rules:'The sources contain opposing rules. Check dates, eligibility and exceptions.',
+  citation_coverage:'The cited passages did not cover the question. Try asking about one topic.',
+  incomplete_chain:'A link between facts could not be verified. Check the related documents.',
+  partial_support:'Deep Research withheld the answer because some claims could not be verified.',
+  local_capacity:'No approved model fits available memory. Try again after freeing memory.',
+  context_limit:'The evidence exceeded the context limit. Narrow the file selection.',
+  comparison_context:'The comparison exceeded the evidence budget. Select fewer files or try Deep Research.',
+  missing_document:'At least one selected document returned no evidence. Check its index or try Hybrid search.',
+  incomplete_comparison:'The comparison could not be verified for every file. Review the side-by-side table.'
+};
+function reviewMessage(data){
+  if(data.review?.omitted)return 'Some proposed claims were omitted because their evidence could not be verified.';
+  return reviewReasons[data.review?.reason]||'';
+}
 function renderResponse(reply,summary,action,data){
     const items=action==='ask'?data.claims:data;
     const excerpts=action==='ask'&&!items.length?data.passages||[]:[];
@@ -1563,6 +1592,8 @@ function renderResponse(reply,summary,action,data){
         'No verified answer. Review these matching passages from your files.':
         'No verified answer. Choose Matching passages and press Send to inspect the search results.';
     }
+    const note=reviewMessage(data);
+    if(note)append(reply,'p',note).className='reviewNote';
     if(data.evidence_confidence){
       const direct=data.evidence_confidence==='direct';
       append(reply,'small',direct?'Evidence confidence · Direct quote':'Evidence confidence · Partial text match')
@@ -1600,6 +1631,11 @@ function renderResponse(reply,summary,action,data){
         append(cell,'p',item.text);
       }else richText(cell,item.text);
       const evidence=tag==='tr'?row.insertCell():row;
+      if(data.evidence_confidence==='partial'){
+        const wording=value=>value.trim().toLowerCase().replace(/\.+$/,'');
+        const exact=item.citations.some(ref=>wording(ref.quote)===wording(item.text));
+        append(evidence,'small',exact?'Direct quote':'Reworded claim. Check the cited text.').className='claimSupport';
+      }
       for(const ref of item.citations||[]){
         const detail=cite(evidence,ref);
         const badge=document.createElement('button');
@@ -1878,6 +1914,7 @@ async function exportChat(print){
       lines.push('## '+(turn.action==='ask'?'Original answer':'Matching passages'));
       const items=turn.action==='ask'?turn.response.claims:turn.response;
       const excerpts=turn.response.passages||[];
+      if(reviewMessage(turn.response))lines.push(reviewMessage(turn.response));
       if(!items.length)lines.push(turn.action==='retrieve'?'No matching passages.':
         excerpts.length?'No verified answer. Matching passages follow.':'No verified answer.');
       for(const item of items.length?items:excerpts){

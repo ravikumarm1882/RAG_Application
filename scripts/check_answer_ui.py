@@ -98,11 +98,11 @@ def handle(route):
             return route.fulfill(json=dict(chat_id=None,turn_id=None,temporary=True,
                 response=dict(status='answered',claims=claims,evidence_confidence='direct',replay=dict(files=indexed))))
         if sent[-1]['question']=='policy regression':
-            result={'claims':[], 'status':'insufficient_evidence',
+            result={'claims':[], 'status':'insufficient_evidence','review':{'reason':'conflicting_amounts'},
                     'passages':[dict(id='S1',file='a.txt',start=1,end=1,text='Policy requires approval.')]}
             return route.fulfill(json=dict(chat_id=None,turn_id=None,temporary=True,
                                            response=[] if sent[-1]['action']=='retrieve' else result))
-        return route.fulfill(json=dict(chat_id=None,turn_id=None,temporary=True,response={'claims':[{'text':'**Price** <img src=x>','citations':[dict(id='S1',start=1,end=1,file='a.txt',quote='Price')]}],'status':'answered','replay':dict(files=['a.txt'],presentation=sent[-1]['presentation'],answer_mode='quick',mode='hybrid')}))
+        return route.fulfill(json=dict(chat_id=None,turn_id=None,temporary=True,response={'evidence_confidence':'partial','claims':[{'text':'**Price** <img src=x>','citations':[dict(id='S1',start=1,end=1,file='a.txt',quote='Price')]}],'status':'answered','replay':dict(files=['a.txt'],presentation=sent[-1]['presentation'],answer_mode='quick',mode='hybrid')}))
     if path in ('/auth/logout','/auth/logout-all'):
         assert req.method=='POST' and req.headers['x-docgems-session']==session['session_id']
         if '/password' not in req.headers.get('referer',''):
@@ -265,6 +265,7 @@ with sync_playwright() as pw:
         assert sent[-1]['answer_mode']=='quick'
         expect(p.locator('.answerTable td strong')).to_have_text('Price')
         assert not p.locator('.answerTable img').count()
+        expect(p.locator('.answerTable .claimSupport')).to_contain_text('Reworded claim')
         p.get_by_text('Copy table',exact=True).click()
         expect(p.locator('#status')).to_have_text('Table copied.')
         assert 'Finding' in p.evaluate("navigator.clipboard.readText()")
@@ -280,6 +281,7 @@ with sync_playwright() as pw:
         p.locator('#submit').click()
         expect(p.get_by_text('Policy requires approval.',exact=True)).to_be_visible()
         expect(p.get_by_text('No verified answer.',exact=False)).to_be_visible()
+        expect(p.locator('.reviewNote')).to_contain_text('conflicting values')
         p.locator('#kind').select_option('retrieve')
         expect(p.locator('#answerModes')).to_be_hidden()
         p.locator('#terms').fill('policy regression')

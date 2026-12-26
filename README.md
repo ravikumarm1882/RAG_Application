@@ -1,5 +1,9 @@
 # DocGems
 
+## Answer verification (v1.19.4)
+
+Private AI explains why an answer was withheld or some claims were omitted. Open citations to check reworded claims and conditions. See [how verification works](ANSWER_VERIFICATION.md).
+
 ## Compare documents (v1.19.3)
 
 Use **Attach files** in chat or select two to six indexed files. Open **Compare documents** to check fields and possible conflicts with source references. Uploads persist in the active workspace, including in temporary chat. See [comparison and version review](MULTI_DOCUMENT.md).

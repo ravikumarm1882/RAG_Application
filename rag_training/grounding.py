@@ -103,6 +103,11 @@ def transposed(word, available):
                for i in range(len(word) - 1))
 
 
+# Single-word corrections require a known document term. Never guess names or codes.
+TYPO_TARGETS = frozenset("invoice refund policy payment deadline leave allowance coverage "
+                         "contract receipt insurance holiday storage renewal".split())
+
+
 def relevant(question, evidence, *, query=True):
     """Require concrete anchors, allowing minor typos and common paraphrases."""
     if query:
@@ -119,15 +124,56 @@ def relevant(question, evidence, *, query=True):
                 return False
     hits = len(requested & available)
     minimum = 2 if query and len(requested) == 2 else (len(requested) + 1) // 2
+    if query and not hits and len(requested) == 1:
+        word = next(iter(requested))
+        if len(word) >= 6 and transposed(word, available & TYPO_TARGETS):
+            return True
     if hits and hits < minimum:
         hits += sum(transposed(w, available) for w in requested - available)
     return hits >= minimum
+
+
+QUALIFIER = re.compile(r"\b(?:only (?:if|for|when)|except(?: for)?|unless|provided that|subject to)\b", re.I)
+DATE = re.compile(r"(?<!\d)\d{1,4}[-/]\d{1,2}[-/]\d{1,4}(?!\d)")
+CLAUSE = re.compile(r"[\n;]|(?<=[.!?])\s+|,\s+(?:but|while|whereas)\s+", re.I)
+STATUS = re.compile(r"\b(?P<negative>not\s+)?(?P<word>allowed|permitted|forbidden|prohibited|"
+                    r"covered|included|excluded|eligible|ineligible|required|mandatory|optional)\b", re.I)
+STATUS_GROUPS = {
+    "permission": ("allowed permitted", "forbidden prohibited"),
+    "coverage": ("covered included", "excluded"),
+    "eligibility": ("eligible", "ineligible"),
+    "requirement": ("required mandatory", "optional"),
+}
+POLARITIES = {word: (group, bool(i)) for group, pair in STATUS_GROUPS.items()
+              for i, words in enumerate(pair) for word in words.split()}
+
+
+def positions(text):
+    for m in STATUS.finditer(text):
+        group, negative = POLARITIES[m["word"].lower()]
+        yield group, negative != bool(m["negative"])
+
+
+def conflicting_rules(citations, passages):
+    """Require identical surrounding wording and opposing rule polarity."""
+    def rules(text):
+        for line in CLAUSE.split(text):
+            line = " ".join(line.casefold().split()).strip(". ")
+            matches = list(positions(line))
+            if len(matches) == 1:
+                group, negative = matches[0]
+                yield (group, STATUS.sub("#", line)), negative
+
+    cited = {rule for ref in citations for rule in rules(ref["quote"])}
+    return any((key, not negative) in cited for p in passages for key, negative in rules(p["text"]))
 
 
 def intact_quote(quote, passage):
     """Reject fragments cut from larger words or numbers and omitted nearby negations."""
     for match in re.finditer(re.escape(quote), passage):
         left, right = passage[:match.start()], passage[match.end():]
+        if QUALIFIER.match(right.lstrip(" ,:")):
+            continue
         if left and left[-1].isalnum() and quote[0].isalnum():
             continue
         if right and right[0].isalnum() and quote[-1].isalnum():
@@ -159,14 +205,56 @@ def conflicting_amounts(citations, passages):
     return False
 
 
-def grounded_claim(claim):
-    quotes = " ".join(c["quote"] for c in claim["citations"])
+def clean_condition(line):
+    return " ".join(line[QUALIFIER.search(line).start():].casefold().split()).rstrip(".!?")
+
+
+def claim_issue(claim):
+    """Return a fixed reason code. Never include source or generated text."""
+    quotes = [c["quote"] for c in claim["citations"]]
+    evidence = "\n".join(quotes)
     text = claim["text"]
-    if not quantities_supported(claim) or not relevant(text, quotes, query=False):
-        return False
-    if bool(NEGATION.search(text)) != bool(NEGATION.search(quotes)):
-        return False
-    return True
+    if text in quotes:
+        return None
+    if not quantities_supported(claim) or not set(DATE.findall(text)) <= set(DATE.findall(evidence)):
+        return "quantity_mismatch"
+    # Competing values must stay attached to their own subject. A combined
+    # bag of words can otherwise support the wrong plan, group or product.
+    def segments(value):
+        for line in CLAUSE.split(value):
+            if len(list(QUANTITY.finditer(line))) > 1:
+                yield from re.split(r"\s+(?:and|but|while|whereas)\s+|,\s+", line, flags=re.I)
+            else:
+                yield line
+
+    sources = [line for quote in quotes for line in segments(quote) if line.strip()]
+    if len(sources) > 1:
+        for clause in segments(text):
+            if not QUANTITY.search(clause):
+                continue
+            anchors = terms(QUANTITY.sub(" ", clause))
+            if not any(anchors <= terms(line) and quantities_supported(
+                    {"text": clause, "citations": [{"quote": line}]}) for line in sources):
+                return "quantity_mismatch"
+    if bool(NEGATION.search(text)) != bool(NEGATION.search(evidence)):
+        return "polarity_mismatch"
+    source_positions = set(positions(evidence))
+    if any((group, not negative) in source_positions for group, negative in positions(text)):
+        return "polarity_mismatch"
+    if QUALIFIER.search(evidence):
+        if not QUALIFIER.search(text):
+            return "qualification_missing"
+        conditions = [clean_condition(line) for line in sources if QUALIFIER.search(line)]
+        if any(condition not in conditions for condition in
+               (clean_condition(line) for line in CLAUSE.split(text) if QUALIFIER.search(line))):
+            return "qualification_missing"
+    if not relevant(text, evidence, query=False):
+        return "unsupported_claim"
+    return None
+
+
+def grounded_claim(claim):
+    return claim_issue(claim) is None
 
 
 def confidence(claims):

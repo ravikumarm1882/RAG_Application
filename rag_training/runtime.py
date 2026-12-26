@@ -14,6 +14,18 @@ from uuid import uuid4
 _stop = ContextVar("rag_stop", default=None)
 _current = ContextVar("rag_operation", default=None)
 _meter = ContextVar("rag_meter", default=None)
+_review = ContextVar("rag_review", default=None)
+
+
+@contextmanager
+def answer_review():
+    """Collect safe decision metadata across a single request's worker thread."""
+    review = {}
+    token = _review.set(review)
+    try:
+        yield review
+    finally:
+        _review.reset(token)
 
 
 @contextmanager
@@ -98,6 +110,12 @@ def check_time():
 
 
 def event(name, **fields):
+    review = _review.get()
+    if review is not None:
+        if name == "abstain":
+            review.setdefault("reason", fields["reason"])
+        elif name == "claims" and fields["generated"] > fields["accepted"]:
+            review["omitted"] = fields["generated"] - fields["accepted"]
     stats = _meter.get()
     if stats is not None:
         if name in ("search", "ranking", "generation", "ttft", "embedding", "dense", "lexical"):

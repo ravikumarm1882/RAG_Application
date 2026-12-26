@@ -32,7 +32,7 @@ from .auth import COOKIE, LIFETIME, Sessions
 from .grounding import confidence
 from .pipeline import RAGPipeline
 from .pages import page_with_appearance
-from .runtime import cancellation_scope
+from .runtime import answer_review, cancellation_scope
 from .local_ai import privacy_mode
 from .admin import register_admin
 from .privacy import Privacy
@@ -116,7 +116,13 @@ class Claim(BaseModel):
     citations: list[Citation]
 
 
+class Review(BaseModel):
+    reason: str | None = None
+    omitted: int | None = None
+
+
 class Answer(BaseModel):
+    review: Review | None = None
     passages: list[Passage] | None = None
     evidence_confidence: Literal["direct", "partial"] | None = None
     status: Literal["answered", "insufficient_evidence"]
@@ -494,6 +500,13 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
 
     @app.post("/v1/ask", response_model=Answer, response_model_exclude_none=True)
     async def ask(request: Request, query: AnswerQuery, pipeline=Depends(access)):
+        with answer_review() as review:
+            result = await run_answer(request, query, pipeline)
+        if ai_mode == "private" and pipeline.strategy == "auto" and review:
+            result["review"] = review
+        return result
+
+    async def run_answer(request, query, pipeline):
         if ai_mode == "private":
             saved = getattr(request.state, "preferences", None) or preferences.Preferences()
             if query.presentation is not None:

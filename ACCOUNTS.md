@@ -1,5 +1,7 @@
 # DocGems v1.18 accounts, workspaces and document management
 
+Saved Private AI chat turns can include an [evidence review](ANSWER_VERIFICATION.md). Explanations use fixed reason codes or an omitted count. Existing history, retention, export and temporary chat settings apply.
+
 [Chat attachments and comparison](MULTI_DOCUMENT.md) use the active workspace. Uploads persist even in temporary chat. The local `matrix`, `conflicts` and `changes` tasks each use one question. Version review is read-only.
 
 Only super admins can enable [local model routing](MODEL_ROUTING.md). When permitted, signed-in users can select an approved text model for one question in Customize answer. This choice is independent of saved profile and workspace preferences.

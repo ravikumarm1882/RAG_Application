@@ -1,5 +1,7 @@
 # Supabase, PostgreSQL and Google Auth
 
+Saved turns can include a reason code or omitted count. Version 1.19.4 needs no migration.
+
 Chat attachments share workspace storage and version history. Each comparison uses one question. Version 1.19.3 needs no database migration.
 
 Routing is stored in the server model policy. Only super admins change it. A signed-in user can choose a model for one question if permitted. Version 1.19.1 adds no database migration.

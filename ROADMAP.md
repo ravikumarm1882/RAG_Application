@@ -2,6 +2,10 @@
 
 ## Resume here
 
+**Current.** v1.19.4 on `feature/v1.19.4-answer-verification` from main `c57daaa`. Implemented claim verification, request-local explanations, mixed-answer notices and a labeled CI benchmark. All 22 fixture decisions and existing offline quality checks passed. All 245 tests passed with disposable PostgreSQL (stopped). Desktop and mobile fixtures passed at 1280 and 390 pixels. Local qwen2.5:3b answered from a single policy and withheld an answer for two opposing policies. Release metadata passed and five PDF guides opened. See [verification guide](ANSWER_VERIFICATION.md). Live signed-in use, hosted CI and broader multilingual accuracy remain unverified. Await release instructions. Next phase is v1.19.5. Keep docs/employee-handbook.pdf out of Git.
+
+### Previous release
+
 **Current - 26 December 2026.** [v1.19.3](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.3) published at `19a67d1` from `feature/v1.19.3-multi-document-reasoning` from main `420f553`. [Comparison guide](MULTI_DOCUMENT.md). Chat uploads persist in the active workspace. Two to six selected documents support per-file retrieval and independent cited line selection. Local table and conflict checks, read-only version review, CSV export and print are implemented. No migration, reindex or new environment setting required.
 
 **Verification.** Mobile and desktop fixtures passed at 390 and 1280 pixels. Synthetic benchmark covered 6/6 documents, verified 24/24 references and detected 6/6 labeled conflicts without extra flags. Local qwen2.5:3b selected both sources for approval rules and different leave allowances. An initial free-form comparison omitted a file and was replaced by one required line selection per document. All five PDFs built and opened. Live signed-in use, real-world conflict accuracy and browser PDF output are unverified.
@@ -77,7 +81,7 @@ Private AI comes first. Keep inference local and external fallback disabled for 
 | | v1.19.1 | Implemented - Intelligent local model routing by task and available resources |
 | | v1.19.2 | Implemented - Advanced retrieval, selective reranking and recall benchmarks |
 | | v1.19.3 | Implemented - Multi-document reasoning, comparisons and contradiction detection |
-| | v1.19.4 | Answer quality, evidence verification and abstention calibration |
+| | v1.19.4 | Implemented - Answer quality, evidence verification and abstention calibration |
 | | v1.19.5 | Inference performance, concurrency and resource controls |
 | 3 · Document productivity | v1.20.0 | Advanced document summarization |
 | | v1.20.1 | Structured information and timeline extraction |

@@ -1,5 +1,7 @@
 # Private AI answer modes
 
+[Answer verification](ANSWER_VERIFICATION.md) explains omitted claims in Quick and Balanced modes. Deep Research withholds partially supported answers. Check the displayed reason and inspect the original evidence.
+
 Private AI comparison questions with two to six selected files [retrieve across each file](MULTI_DOCUMENT.md) and require citations from all selections. Use Deep Research for more context. A six-file comparison may show up to six related excerpts if the answer is withheld.
 
 Balanced and Deep Research can [prioritize quoted phrases and identifiers](ADVANCED_RETRIEVAL.md) in Hybrid searches before comparison or diversity ranking. Quick skips this step. File selection still limits the search.

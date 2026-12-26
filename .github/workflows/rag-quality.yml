@@ -57,6 +57,10 @@ jobs:
         run: |
           python -m scripts.compare_documents > .rag/ci/document-comparison.json
           cat .rag/ci/document-comparison.json
+      - name: Check supported answers and abstentions
+        run: |
+          python -m scripts.check_verification > .rag/ci/verification.json
+          cat .rag/ci/verification.json
       - name: Run local benchmarks
         run: |
           rag-training evaluate --offline-docs docs --answers --mode hybrid --k 2 --results-dir .rag/ci > /dev/null

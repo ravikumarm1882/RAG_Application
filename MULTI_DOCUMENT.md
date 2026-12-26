@@ -1,5 +1,7 @@
 # Comparing documents in DocGems v1.19.3
 
+[Answer verification](ANSWER_VERIFICATION.md) checks opposing rules within each source independently. Differences across files can appear as separate direct quotes. Missing citations for any selected file block the comparison.
+
 ## Attach and ask
 
 1. Sign in, choose the workspace, then open **Chat with my docs**.

@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from dotenv import load_dotenv
 
 from .grounding import confidence
+from .runtime import answer_review
 from .local_eval import EMBED, LocalModels
 from .reports import benchmark as run_benchmark
 from .pipeline import LEGACY_INDEX_PATH, RAGPipeline
@@ -129,10 +130,13 @@ def main():
             return 0
         if not args.question.strip():
             ask_command.error("supply a non-empty question")
-        claims = pipeline.ask(args.question.strip(), mode=args.mode)
+        with answer_review() as review:
+            claims = pipeline.ask(args.question.strip(), mode=args.mode)
         if args.json:
             status = "answered" if claims else "insufficient_evidence"
             result = {"status": status, "claims": claims}
+            if review and args.strategy == "auto" and pipeline.privacy == "private":
+                result["review"] = review
             if claims and args.strategy == "auto":
                 result["evidence_confidence"] = confidence(claims)
             print(json.dumps(result, indent=2))
