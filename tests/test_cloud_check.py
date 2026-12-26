@@ -40,6 +40,51 @@ class CloudChecks(unittest.TestCase):
             connect.assert_not_called()
             self.assertNotIn("secret", json.dumps(result))
 
+    @patch.object(cloud, "storage", return_value=True)
+    def test_profile_origin_rules(self, storage):
+        for origin in ("https://localhost:8000", "https://127.0.0.1:8000"):
+            os.environ["DOCGEMS_ORIGIN"] = origin
+            self.assertTrue(cloud.report()["passed"])
+            for profile in ("staging", "production"):
+                self.assertFalse(cloud.report(profile=profile)["checks"]["supabase"])
+        for origin in ("http://localhost", "https://192.168.1.1", "https://dev.localhost"):
+            os.environ["DOCGEMS_ORIGIN"] = origin
+            self.assertFalse(cloud.report(profile="production")["passed"])
+        os.environ.update(DOCGEMS_ORIGIN="https://localhost:8000", SUPABASE_URL="https://localhost")
+        self.assertFalse(cloud.report()["passed"])
+
+    @patch.object(cloud, "storage", return_value=True)
+    def test_recommendations_and_invalid_configuration(self, storage):
+        os.environ["DOCGEMS_PROFILE"] = "staging"
+        self.assertTrue(cloud.report()["passed"])
+        self.assertTrue(cloud.report()["warnings"])
+        del os.environ["DOCGEMS_DOCUMENT_KEYS"]
+        del os.environ["DOCGEMS_DATABASE_KEYS"]
+        self.assertFalse(cloud.report()["passed"])
+        result = cloud.report(profile="development")
+        self.assertTrue(result["passed"])
+        self.assertTrue(result["warnings"])
+        os.environ["DOCGEMS_SMTP_HOST"] = "smtp.example.org"
+        self.assertFalse(cloud.report(profile="development")["passed"])
+        os.environ["DOCGEMS_PROFILE"] = "unknown"
+        self.assertFalse(cloud.report()["passed"])
+
+    @patch.object(cloud, "storage", return_value=True)
+    def test_online_checks_are_scoped(self, storage):
+        with patch.object(cloud, "database", return_value=True) as database, patch(
+                "rag_training.vector_cloud.validate", return_value=True) as validate:
+            self.assertTrue(cloud.report(True, vectors=True)["passed"])
+            database.assert_called_once()
+            validate.assert_not_called()
+            os.environ.update(APP_ENV="development", DOCGEMS_VECTOR_STORE="qdrant-cloud")
+            self.assertTrue(cloud.report(True, vectors=True)["passed"])
+            database.assert_called_once()
+            validate.assert_called_with(probe=True)
+            validate.side_effect = RuntimeError("private-key")
+            result = cloud.report(vectors=True)
+            self.assertFalse(result["passed"])
+            self.assertNotIn("private-key", json.dumps(result))
+
     def test_forwarded_scheme(self):
         import asyncio
         import shlex

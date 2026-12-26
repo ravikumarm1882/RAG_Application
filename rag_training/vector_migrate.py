@@ -5,7 +5,7 @@ from pathlib import Path
 from shutil import rmtree
 from uuid import UUID
 
-from .store import QdrantStore
+from .store import COLLECTION, QdrantStore
 from .vector_cloud import CLOUD, Config, Remote, connection
 
 
@@ -117,17 +117,30 @@ def transfer(path, target, *, apply=False):
             source.cloud = remote
         if target == CLOUD:
             dest.cloud = remote
-    current = source._search_index()
-    if previous == target:
-        return 0
+    with source._lock():
+        current = source._search_index()
+        if previous == target:
+            return 0
+        # Older embedded manifests predate the count field. Read the actual
+        # collection under lock without rewriting the user's active manifest.
+        if previous == "embedded" and "count" not in current:
+            client = source._reader(current)
+            try:
+                count = client.count(collection_name=COLLECTION, exact=True).count
+            finally:
+                client.close()
+        else:
+            count = current.get("count")
+        if type(count) is not int or count <= 0:
+            raise RuntimeError("Missing or invalid passage count.")
     if apply:
         generation, points = source.snapshot()
-        if generation != current["generation"] or not points or len(points) != current["count"]:
+        if generation != current["generation"] or not points or len(points) != count:
             raise RuntimeError("Source index changed or is incomplete.")
         ordered = sorted(points, key=lambda point:point.id)
         chunks = [dict(point.payload,vector=point.vector) for point in ordered]
         dest.replace(chunks, expected_generation=generation, source=source)
-    return current["count"]
+    return count
 
 
 def main():

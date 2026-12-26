@@ -13,7 +13,7 @@ EnvironmentFile=/etc/docgems/server.env
 Environment=HOME=/var/lib/docgems
 Environment=PYTHONDONTWRITEBYTECODE=1
 UMask=0077
-ExecStartPre=/opt/docgems/venv/bin/python -m rag_training.cloud_check --database
+ExecStartPre=/opt/docgems/venv/bin/python -m rag_training.cloud_check --profile production --database --vectors
 ExecStart=/opt/docgems/venv/bin/python -m uvicorn rag_training.api:create_app --factory --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-access-log
 Restart=on-failure
 RestartSec=30

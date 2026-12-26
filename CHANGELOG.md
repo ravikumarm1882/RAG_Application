@@ -2,6 +2,12 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.19.10.1 — Profile-aware readiness and legacy vector migration
+
+- Accept local HTTPS application origins for development. Require hosted HTTPS domains in staging and production.
+- Report profile, optional recommendations and connection results separately.
+- Read passage counts from older embedded indexes during migration preview and transfer.
+
 ## v1.19.10 — Optional Qdrant Cloud vector storage
 
 - Send only vectors and opaque identifiers to the vector database. Keep source passages and citations on the DocGems host.

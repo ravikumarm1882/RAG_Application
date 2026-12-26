@@ -33,6 +33,8 @@ Provide QDRANT_API_KEY only in the private server environment. For the desktop l
 
 ## Move existing libraries
 
+From v1.19.10.1 a missing passage count in a legacy embedded manifest is read directly from the collection. Preview leaves the original manifest unchanged.
+
 Run from the data root with the correct installation environment. Probe performs an authenticated collection listing. It uploads nothing. A successful probe does not verify writes. The next two commands preview and then apply the move. Existing vectors are reused without re-embedding source files.
 
 ```powershell

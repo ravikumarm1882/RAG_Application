@@ -4,6 +4,18 @@
 
 This deployment profile targets a Linux VM such as Oracle Cloud. It uses one API process, local Ollama and embedded Qdrant by default. Supabase stores account and chat data. See [optional Qdrant Cloud setup](QDRANT_CLOUD.md) for vector storage, migration, rollback and data boundaries. Use --vectors with the readiness command for an explicit cluster check.
 
+## Choose the readiness profile
+
+From v1.19.10.1 the checker reads DOCGEMS_PROFILE and defaults to development. The Qdrant namespace does not select a deployment profile. Use --profile for a one-time override. A passing offline check covers configuration only.
+
+    python -m rag_training.cloud_check --database --vectors
+    python -m rag_training.cloud_check --profile staging --database --vectors
+    python -m rag_training.cloud_check --profile production --database --vectors
+
+Development accepts https://localhost and https://127.0.0.1 for the application origin. The Supabase endpoint still requires HTTPS and a domain. APP_ENV=development skips Supabase checks. APP_ENV=supabase keeps the database checks. Missing encryption keys produce a development warning when neither key ring is configured. Incomplete or invalid keys fail.
+
+Staging and production require an HTTPS domain and separate encryption keys. Missing SMTP produces a recommendation. An incomplete configured SMTP server fails validation. The checker does not send email or validate public DNS. The hosted service runs database and enabled Qdrant probes on startup. Embedded storage skips the remote probe.
+
 ## Check the proposed server
 
 Install the package with the api and local extras. Run from the intended service working directory with the server environment loaded. Existing environment variables take precedence over a local .env. Run the first command for local checks only. The second additionally connects to the configured PostgreSQL instance using a read-only transaction.

@@ -87,7 +87,7 @@ def main():
     hosted = profile != "development"
     if hosted:
         from .cloud_check import report
-        checks = report(live=True)
+        checks = report(live=True, profile=profile, vectors=True)
         print(json.dumps(checks),flush=True)
         if not checks["passed"]:
             return 1

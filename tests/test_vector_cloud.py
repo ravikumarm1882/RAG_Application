@@ -1,4 +1,5 @@
 """Exercise real Qdrant operations with a shared in-memory cluster. No external API."""
+import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -95,6 +96,21 @@ class VectorCloudTests(TestCase):
         rag.index(docs)
         self.assertEqual(self.db.count("fixture_passages_2").count,1)
         self.assertNotIn("blue",str(rag.retrieve("policy")))
+
+    def test_legacy_embedded_manifest_without_count(self):
+        rag = self.seed(self.root,"blue",False)
+        manifest = rag.store.manifest
+        legacy = json.loads(manifest.read_text())
+        del legacy["count"]
+        manifest.write_text(json.dumps(legacy))
+        original = manifest.read_bytes()
+        with patch.object(Config,"connect",side_effect=AssertionError("preview contacted cloud")):
+            self.assertEqual(transfer(self.root,CLOUD),1)
+        self.assertEqual(manifest.read_bytes(),original)
+        self.assertEqual(transfer(self.root,CLOUD,apply=True),1)
+        self.assertIn("blue",str(self.pipeline(self.root).retrieve("policy")))
+        self.assertEqual(transfer(self.root,"embedded",apply=True),1)
+        self.assertEqual(json.loads(manifest.read_text())["count"],1)
 
     def test_migration_rollback(self):
         rag = self.seed(self.root,"blue",False)
