@@ -2,7 +2,7 @@
 
 ## Resume here
 
-**Current.** Implemented v1.19.12.1–5 locally on `feature/v1.19.12.1-5-storage-workers` from 20f8025. Release v1.19.12.5 authorized for publication with live staging verification pending. Keep v1.20.0 on hold pending live staging validation. Preserve unrelated untracked handbook and output files. See [document operations](DOCUMENT_OPERATIONS.md).
+**Current.** Published [v1.19.12.5](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.12.5) covering all five subphases. Tagged commit `2343a0f` merged into main at `585405e` via [PR #3](https://github.com/ravikumarm1882/RAG_Application/pull/3). [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51996304211), [AMD64 and ARM64 containers](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51996304336) and [publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51996304168) passed. Keep v1.20.0 on hold pending live staging validation. Preserve unrelated untracked handbook and output files. See [document operations](DOCUMENT_OPERATIONS.md).
 
 1. v1.19.12.1 encrypted document storage, OCI integration and migration.
 2. v1.19.12.2 persistent queues and indexing workers.
