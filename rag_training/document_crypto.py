@@ -73,8 +73,15 @@ def prepare(root):
         from .pipeline import documents
         if next(documents(root), None) or (root / ".docgems").exists():
             raise DocumentKeyError("Migrate existing documents before uploading.")
-        with marker.open("xb") as output:
+        from tempfile import NamedTemporaryFile
+        with NamedTemporaryFile(dir=root, prefix=".key-", delete=False) as output:
             output.write(seal(os.urandom(32), b"library", ring))
+        try:
+            os.link(output.name, marker)
+        except FileExistsError:
+            library_id(root, ring)
+        finally:
+            Path(output.name).unlink(missing_ok=True)
     return ring
 
 

@@ -14,7 +14,7 @@ export DOCGEMS_SECRET_DIR="/etc/docgems/$profile/secrets"
 export COMPOSE_PROJECT_NAME="docgems-$profile"
 export COMPOSE_FILE=compose.yaml
 if [ "$profile" != development ]; then
-  if [ "${DOCGEMS_BACKUP_OCI:-no}" = yes ]; then export DOCGEMS_EXTRAS=api,local,vault; fi
+  if [ "${DOCGEMS_BACKUP_OCI:-no}" = yes ] || [ "${DOCGEMS_DOCUMENT_OCI:-no}" = yes ]; then export DOCGEMS_EXTRAS=api,local,vault; fi
   if [ "${DOCGEMS_USE_VAULT:-no}" = yes ]; then
     export DOCGEMS_EXTRAS=api,local,vault
   else
@@ -51,6 +51,23 @@ case "$action" in
       if [ "$action" = upgrade ]; then rollback; fi
       exit 1
     fi ;;
+  worker)
+    [ "$profile" != development ] || exit 2
+    exec 9>"/run/lock/docgems-$profile-backup.lock"
+    flock -sn 9 || exit 1
+    dc run --rm --no-deps -T -e DOCGEMS_INDEX_WORKERS="${DOCGEMS_WORKER_COUNT:-2}" --entrypoint python api -m rag_training.index_worker ;;
+  lifecycle)
+    [ "$profile" != development ] || exit 2
+    exec 9>"/run/lock/docgems-$profile-backup.lock"
+    flock -n 9 || exit 1
+    shift 2
+    dc exec -T api python -c 'from pathlib import Path;import sys;sys.exit(not Path(".rag/accounts").is_dir())'
+    restart_api() { dc up --no-build --wait --wait-timeout 150 api; }
+    trap restart_api EXIT
+    dc stop api
+    dc run --rm --no-deps -T --entrypoint python api -m rag_training.lifecycle --offline "$@"
+    trap - EXIT
+    restart_api ;;
   backup|requested)
     [ "$profile" != development ] || exit 2
     exec 9>"/run/lock/docgems-$profile-backup.lock"

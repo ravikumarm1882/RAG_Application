@@ -16,7 +16,9 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 
 from .document_crypto import binary, logical_size, prepare, stage_file, text_stream
-from . import catalog, model_management
+from . import catalog, model_management, document_storage
+from .index_worker import identity, Writer, spool
+import shutil
 from .media import fingerprint, pdf_preview, image_preview
 from .formats import IMAGES
 from .intelligence import Analysis, analyze, overview, validate_request
@@ -25,7 +27,7 @@ from .pipeline import FORMATS, documents, read_document
 
 class Change(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["delete", "index", "restore"]
+    action: Literal["delete", "index", "restore", "undelete", "purge"]
     version: str = ""
     revision: str
     name: str = ""
@@ -188,7 +190,13 @@ def apply_change(root, pipeline, expected, updates, progress, *, personal, resto
         raise HTTPException(409, "Files changed. Refresh the list and try again.")
     root.mkdir(parents=True, exist_ok=True)
     backups = {}
+    recycled = []
     try:
+        if document_storage.enabled() and updates:
+            objects = document_storage.Objects()
+            for target, content in updates.items():
+                if content:
+                    objects.put(root, target, content)
         for target, content in updates.items():
             if target.exists() and target not in current.values():
                 raise HTTPException(409, "Refresh the document list before replacing this file.")
@@ -197,6 +205,8 @@ def apply_change(root, pipeline, expected, updates, progress, *, personal, resto
                 backup = catalog.backup_path(root, target)
                 target.replace(backup)
             backups[target] = backup
+            if backup and content is None and document_storage.days("TRASH"):
+                recycled.append(document_storage.recycle(root, target, backup))
             if content is not None:
                 content.replace(target)
                 if target.suffix.lower() in {".md", ".txt", ".csv"}:
@@ -218,6 +228,8 @@ def apply_change(root, pipeline, expected, updates, progress, *, personal, resto
         else:
             raise HTTPException(409, "Keep at least one document. Upload a replacement first.")
     except Exception as error:
+        for item in recycled:
+            document_storage.reclaim(root, item)
         for path, backup in backups.items():
             if backup:
                 backup.replace(path)
@@ -246,6 +258,7 @@ class Library:
 def register_library(app, local_root, access, job_access, execute, limits):
     from .workspaces import totals as workspace_totals
 
+    workers = getattr(app.state, "workers", None)
     libraries = {}
     app.state.libraries = libraries
 
@@ -253,12 +266,23 @@ def register_library(app, local_root, access, job_access, execute, limits):
         # Resolved only from the authenticated pipeline, never a request parameter.
         if pipeline not in libraries:
             libraries[pipeline] = Library(local_root or pipeline.index_path / "documents")
+            if workers and local_root is not None:
+                libraries[pipeline].writer = Writer(local_root)
             if local_root is None:
                 libraries[pipeline].writer = pipeline.workspace_lock
         return libraries[pipeline]
 
-    def start(pipeline, expected, updates, temporary=None, restored=None):
+    async def start(request, pipeline, expected, updates, temporary=None, restored=None, trash_id=None, intake=False):
         state = library(pipeline)
+        if workers:
+            actor = str(getattr(request.state, "library_uid", "local"))
+            result = await run_in_threadpool(workers.submit, state.root, pipeline, actor, expected,
+                                             updates, restored, trash_id)
+            if temporary:
+                temporary.cleanup()
+            if not intake:
+                state.writer.release()
+            return result
         job = {"id": uuid4().hex, "state": "running", "phase": "Preparing index", "percent": 0}
         state.latest = job
 
@@ -275,6 +299,8 @@ def register_library(app, local_root, access, job_access, execute, limits):
                     stats = pipeline.usage.run(apply_change, *args, personal=True, restored=restored)
                 else:
                     stats = apply_change(*args, personal=False, restored=restored)
+                if trash_id:
+                    document_storage.reclaim(state.root, trash_id)
                 result = dict(state="complete", stats=stats, percent=100, phase="Complete")
             except HTTPException as error:
                 result = dict(state="failed", detail=error.detail, code=error.status_code)
@@ -328,7 +354,7 @@ def register_library(app, local_root, access, job_access, execute, limits):
             path = sources(root).get(name)
             if path is None:
                 raise HTTPException(404, "Document unavailable.")
-            with binary(path) as stream:
+            with (document_storage.Objects().read(root, path) if document_storage.enabled() else binary(path)) as stream:
                 return Response(stream.read(), media_type="application/octet-stream", headers={
                     "Cache-Control":"private, no-store", "Content-Disposition":"attachment; filename*=UTF-8''"+quote(name,safe="")})
         try:
@@ -396,8 +422,27 @@ def register_library(app, local_root, access, job_access, execute, limits):
             state.writer.release()
 
     @app.get("/v1/documents/job")
-    async def status(pipeline=Depends(job_access)):
+    async def status(id: str | None = None, pipeline=Depends(job_access)):
+        if workers:
+            rows = await run_in_threadpool(workers.queue.history, *identity(pipeline), id)
+            return rows[0] if rows else {}
         return library(pipeline).latest.copy()
+
+    @app.get("/v1/documents/activity")
+    async def activity(pipeline=Depends(job_access)):
+        state = library(pipeline)
+        jobs = await run_in_threadpool(workers.queue.history, *identity(pipeline)) if workers else []
+        return {"jobs": jobs, "trash": await run_in_threadpool(lambda: list(document_storage.trash(state.root))),
+                "retention": document_storage.days("TRASH"), "queue": bool(workers)}
+
+    @app.post("/v1/documents/jobs/{job}/{action}")
+    async def control(job: str, action: Literal["cancel", "retry"], pipeline=Depends(access)):
+        if not workers:
+            raise HTTPException(409, "Queue disabled.")
+        row = await run_in_threadpool(workers.queue.change, job, action, *identity(pipeline))
+        if action == "cancel":
+            shutil.rmtree(spool(library(pipeline).root, row["id"]), ignore_errors=True)
+        return {"id": job}
 
     @app.get("/v1/documents")
     async def listing(check: bool = False, search: str = "", initial: bool = False,
@@ -406,6 +451,10 @@ def register_library(app, local_root, access, job_access, execute, limits):
                       folder: str = "", category: str = "", sort: Literal["name","modified","size"] = "name",
                       doc_id: str = "", pipeline=Depends(access)):
         state = library(pipeline)
+        if workers and initial:
+            latest = await status(None, pipeline)
+            if latest.get("state") in ("queued", "retry", "running"):
+                return {"job": latest}
         if (initial or count_only) and state.latest.get("state") == "running":
             return {"job": state.latest.copy()}
         root = state.acquire()
@@ -415,7 +464,8 @@ def register_library(app, local_root, access, job_access, execute, limits):
             if check:
                 return await execute(lambda: {"revision": revision(sources(root))})
             listing = {**await execute(inventory, root, pipeline, search, compact and not search,
-                                       page_size, offset, folder, category, sort, doc_id), "limits": limits}
+                                       page_size, offset, folder, category, sort, doc_id), "limits": limits,
+                       "storage": {"queue": bool(workers), "trash": document_storage.days("TRASH")}}
             if initial:
                 listing["job"] = state.latest.copy()
             return listing
@@ -423,11 +473,30 @@ def register_library(app, local_root, access, job_access, execute, limits):
             state.writer.release()
 
     @app.post("/v1/documents", status_code=202)
-    async def modify(change: Change, pipeline=Depends(access)):
+    async def modify(request: Request, change: Change, pipeline=Depends(access)):
         state = library(pipeline)
         root = state.acquire()
         try:
             updates = {}
+            if change.action == "purge":
+                if not any(x["id"] == change.version for x in document_storage.trash(root)):
+                    raise HTTPException(404, "Item unavailable.")
+                document_storage.reclaim(root, change.version)
+                state.writer.release()
+                return {"purged": True}
+            if change.action == "undelete":
+                tmp = TemporaryDirectory(dir=root, prefix=".upload-")
+                try:
+                    path, staged = await run_in_threadpool(document_storage.undelete, root, change.version, Path(tmp.name))
+                    if getattr(pipeline, "single_document", False) and sources(root):
+                        raise HTTPException(409, "This restricted library holds one document.")
+                    usage = pipeline.usage if local_root is None else None
+                    other = workspace_totals(pipeline.owner, root) if usage else None
+                    catalog.check_batch(root, list(sources(root).values()), {path: staged}, usage, change.version, other=other)
+                    return await start(request, pipeline, change.revision, {path: staged}, tmp, trash_id=change.version)
+                except BaseException:
+                    tmp.cleanup()
+                    raise
             if change.action in ("delete", "restore"):
                 files = await run_in_threadpool(sources, root)
                 if change.name not in files:
@@ -441,28 +510,37 @@ def register_library(app, local_root, access, job_access, execute, limits):
                     try:
                         updates[path] = await run_in_threadpool(stage_restore, root, path, Path(tmp.name), old)
                         await run_in_threadpool(catalog.check_batch, root, list(files.values()), updates, None, old)
-                        return start(pipeline, change.revision, updates, tmp, old)
+                        return await start(request, pipeline, change.revision, updates, tmp, old)
                     except BaseException:
                         tmp.cleanup()
                         raise
                 updates[path] = None
-            return start(pipeline, change.revision, updates)
+            return await start(request, pipeline, change.revision, updates)
         except BaseException:
             state.writer.release()
             raise
 
     @app.post("/v1/documents/upload", status_code=202)
-    async def upload(request: Request, revision: str, pipeline=Depends(access)):
+    async def upload(request: Request, revision: str, pipeline=Depends(access), checksum: str = '', offset: int = 0, length: int = 0):
         state = library(pipeline)
-        root = state.acquire()
+        root = state.root if workers else state.acquire()
         temporary = None
         try:
             # Starlette parses the incoming stream into spooled temporary files.
             # Move ownership to our own staging directory before the form closes.
             async with request.form(max_files=limits["files"], max_fields=0) as form:
                 root.mkdir(parents=True, exist_ok=True)
+                parts = form.multi_items()
+                if checksum:
+                    if not workers:
+                        raise HTTPException(409, "Resumable uploads disabled.")
+                    from .transfers import receive
+                    parts = await run_in_threadpool(receive, root, getattr(request.state, "library_uid", "local"),
+                                                    parts, limits, checksum, offset, length)
+                    if isinstance(parts, dict):
+                        return parts
                 temporary = TemporaryDirectory(dir=root, prefix=".upload-")
-                updates = await run_in_threadpool(stage, root, temporary.name, form.multi_items(), limits)
+                updates = await run_in_threadpool(stage, root, temporary.name, parts, limits)
             usage = pipeline.usage if local_root is None else None
             def validate():
                 files = list(sources(root).values())
@@ -472,9 +550,10 @@ def register_library(app, local_root, access, job_access, execute, limits):
                 catalog.check_batch(root, files, updates, usage, other=others)
 
             await run_in_threadpool(validate)
-            return start(pipeline, revision, updates, temporary)
+            return await start(request, pipeline, revision, updates, temporary, intake=bool(workers))
         except BaseException:
-            state.writer.release()
+            if not workers:
+                state.writer.release()
             if temporary:
                 temporary.cleanup()
             raise

@@ -1,5 +1,7 @@
 # DocGems
 
+**v1.19.12.1–5** [Document storage and indexing](DOCUMENT_OPERATIONS.md) covers OCI replicas, migration 016, queue configuration, upload recovery and offline lifecycle policies. These features are opt-in.
+
 **v1.19.12** [Monitoring, alerts and recovery](OPERATIONS.md) covers the super admin dashboard, offline backup schedule and isolated restore.
 
 [Windows Docker test lab](DOCKER_LAB.md) runs isolated integration checks with disposable PostgreSQL and Qdrant.

@@ -59,6 +59,17 @@ def configure():
         raise ValueError("Configure SMTP before enabling email alerts")
     if not env.get("DOCGEMS_BACKUP_KEEP", "7").isdecimal() or not 1 <= int(env.get("DOCGEMS_BACKUP_KEEP", "7")) <= 365:
         raise ValueError("Invalid backup retention")
+    from .document_storage import validate as storage_settings
+    storage_settings()
+    if env.get("DOCGEMS_JOB_QUEUE", "false") not in ("true", "false"):
+        raise ValueError("Invalid queue setting")
+    if env.get("DOCGEMS_JOB_QUEUE") == "true" and env.get("APP_ENV", "").strip().lower() == "supabase" and not env.get("DOCGEMS_DOCUMENT_KEYS"):
+        raise ValueError("Hosted queue requires document encryption")
+    if env.get("DOCGEMS_JOB_QUEUE") == "true":
+        from .job_queue import setting
+        setting("INDEX_WORKERS", 2, 0 if env.get("APP_ENV") == "supabase" else 1, 16)
+        setting("QUEUE_CAPACITY", 32, 1, 500)
+        setting("JOB_ATTEMPTS", 4, 1, 12)
     from .vector_cloud import validate
     validate()
     from .api import access_mode

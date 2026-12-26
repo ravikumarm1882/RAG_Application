@@ -25,7 +25,7 @@ try {
                 'DocGems API health' = @('exec','-T','api','python','-m','rag_training.server','--probe')
                 'Qdrant vector isolation' = @('run','--rm','--no-deps','checks','check_vector_server.py')
                 'PostgreSQL and account tests' = @('run','--rm','--no-deps','checks','-m','unittest','-q','test_accounts')
-                'Monitoring and archive safeguards' = @('run','--rm','--no-deps','checks','-m','unittest','-q','test_operations')
+                'Monitoring and archive safeguards' = @('run','--rm','--no-deps','checks','-m','unittest','-q','test_operations','test_storage_workers')
                 'Isolated restore and tenant retrieval' = @('run','--rm','--no-deps','checks','rehearse_restore.py')
             }
             foreach ($stage in $checks.Keys) {

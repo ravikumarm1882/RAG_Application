@@ -2,6 +2,15 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.19.12.5 — Encrypted document storage, durable indexing and recovery
+
+- Added optional OCI replicas, migration, scoped cleanup and tier changes in v1.19.12.1.
+- Added PostgreSQL and local SQLite jobs, bounded indexing workers and supervision in v1.19.12.2.
+- Added resumable single-file transfers, job history, cancellation and bounded retries in v1.19.12.3.
+- Added recycle, expiration, reconciliation and growth estimates in v1.19.12.4.
+- Added isolation, failover, concurrency and encrypted recovery checks in v1.19.12.5. Live Oracle and managed-service staging validation remain pending.
+- See [deployment instructions](DOCUMENT_OPERATIONS.md) before enabling these settings. Hosted queues require migration 016 and document encryption.
+
 ## v1.19.12 — Monitoring, alerts and coordinated backups
 
 - Added a super admin Operations dashboard with service health, latency, configurable alerts, acknowledgement, recovery history and optional SMTP delivery.

@@ -1,5 +1,7 @@
 # Releasing DocGems
 
+**v1.19.12.1–5** Verify migration 016 in the disposable lab, run the storage suite and encrypted restore, and record the [staging checklist](DOCUMENT_OPERATIONS.md). Keep live validation status explicit.
+
 **v1.19.12** Run the [Docker lab](DOCKER_LAB.md), browser and operations tests. Check that an isolated restore preserves access boundaries and retrieval. Record unverified delivery or deployment steps. Check [backup prerequisites](OPERATIONS.md) before enabling scheduled work.
 
 **v1.19.10** [Qdrant Cloud is optional](QDRANT_CLOUD.md). Embedded storage remains the default. Verify isolation, migration, deletion and rollback with synthetic data before rollout.
