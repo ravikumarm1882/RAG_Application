@@ -34,7 +34,7 @@ def main():
     view.add_argument("--output", type=Path, default=Path(".rag/evaluations/dashboard.html"))
     gate.add_argument("--output", type=Path, default=Path(".rag/evaluations/quality.json"))
     gate.add_argument("--baseline", type=Path, help="Require exact configuration matches to this run.")
-    index_command = commands.add_parser("index", help="Build the local document index.")
+    index_command = commands.add_parser("index", help="Build the configured document index.")
     index_command.add_argument("folder", type=Path)
     index_command.add_argument("--index-path", type=Path, help="Explicit destination for a tenant index.")
     index_command.add_argument("--rebuild", action="store_true", help="Ignore saved document vectors.")
@@ -109,6 +109,9 @@ def main():
                     options.update(index_path=Path(temp) / "index", embedder=models.embed,
                                    embedding_model=EMBED, generator=models.extract)
                 pipeline = RAGPipeline(top_k=args.k, trace=args.trace, deadline=args.deadline, **options)
+                if not args.offline_docs:
+                    from .vector_cloud import bind
+                    bind(pipeline)
                 if args.offline_docs:
                     pipeline.index(args.offline_docs)
                 reports, folder = run_benchmark(args, pipeline, models)
@@ -118,6 +121,8 @@ def main():
         pipeline = RAGPipeline(top_k=6,
                                trace=getattr(args, "trace", False),
                                deadline=getattr(args, "deadline", 90), **options)
+        from .vector_cloud import bind
+        bind(pipeline)
         if args.command == "index":
             total = pipeline.index(args.folder, rebuild=args.rebuild)
             stats = pipeline.last_index_stats

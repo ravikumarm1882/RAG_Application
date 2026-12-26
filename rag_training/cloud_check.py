@@ -111,15 +111,31 @@ def report(live=False):
         except Exception:
             # DSNs, key material and paths can appear in library exception messages.
             checks[name] = False
-    return {"passed": all(checks.values()), "checks": checks, "vector_store": "embedded"}
+    from .vector_cloud import backend, validate, CLOUD
+    store = "invalid"
+    try:
+        store = backend()
+        if store == CLOUD:
+            checks["qdrant_cloud"] = validate()
+    except Exception:
+        checks["qdrant_cloud"] = False
+    return {"passed": all(checks.values()), "checks": checks, "vector_store": store}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", action="store_true", help="Check backend privileges and migration 015 online")
+    parser.add_argument("--vectors",action="store_true",help="Probe the configured Qdrant Cloud endpoint")
     args = parser.parse_args()
     load_dotenv(Path(".env"))
     result = report(args.database)
+    if args.vectors:
+        from .vector_cloud import validate, CLOUD
+        try:
+            result["checks"]["vector_connection"] = result["vector_store"] == CLOUD and validate(probe=True)
+        except Exception:
+            result["checks"]["vector_connection"] = False
+        result["passed"] = all(result["checks"].values())
     print(json.dumps(result, indent=2))
     return 0 if result["passed"] else 1
 

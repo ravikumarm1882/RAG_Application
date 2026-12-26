@@ -1,5 +1,7 @@
 # Commercial deployment guide
 
+**v1.19.10** [Qdrant Cloud is optional](QDRANT_CLOUD.md). Embedded storage remains the default. Verify isolation, migration, deletion and rollback with synthetic data before rollout.
+
 These three changes are staged together. Existing deployments need migration 015 for organization features. Existing personal libraries and indexes stay in place. This is a single-host deployment with embedded Qdrant, one API worker and local Ollama. Do not run two services on the same data volume.
 
 ## v1.19.9.1 · Performance and stability

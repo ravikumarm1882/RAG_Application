@@ -144,7 +144,7 @@ window.workspace=(()=>{
           const r=await fetch('/v1/diagnostics',{headers:accountHeaders()});
           if(!r.ok)throw Error();
           const data=await r.json(),m=data.latency;
-          feedback.textContent=Object.entries(data.checks).map(([k,v])=>k+' '+(v?'ready':'unavailable')).join(' · ')+
+          feedback.textContent='Vector storage · '+(data.vector_store==='qdrant-cloud'?'Qdrant Cloud':'Embedded Qdrant')+' · '+Object.entries(data.checks).map(([k,v])=>k+' '+(v?'ready':'unavailable')).join(' · ')+
             (m.samples?' · Workspace requests ('+m.samples+') P50 / P95 / P99 in ms '+[m.p50_ms,m.p95_ms,m.p99_ms].join(' / '):'');
         }catch{feedback.textContent='Could not check services. Retry after sign-in.'}
         finally{check.disabled=false}
@@ -579,6 +579,9 @@ window.workspace=(()=>{
       if(home)return await landing();
       if(path==='/403'){link(view,'/','Return home');return}
       navigation(me);
+      if(document.body.dataset.vectorCloud==='true'&&(chat||path==='/dashboard')){
+        const notice=append(stage,'p',vectorNotice.trim());notice.className='hint';
+      }
       if(cloud&&path==='/organizations'){
         try{await organizations(me)}catch(e){feedback.textContent=e.message}
         return;

@@ -807,6 +807,9 @@ byId('ai-label').textContent={
   hybrid:'Hybrid AI · Local embeddings and Groq answers',
   cloud:'Cloud AI · Gemini embeddings and Groq answers'
 }[document.body.dataset.privacy];
+const remoteVectors=document.body.dataset.vectorCloud==='true';
+const vectorNotice=remoteVectors?' Qdrant Cloud stores document vectors and receives search vectors. Passage text and filenames stay on this host for vector storage.':'';
+if(remoteVectors)byId('ai-label').textContent+=' · Qdrant Cloud';
 let active;
 function updateAccess(signedIn){
   if(mode==='production'&&signedIn)accountMenu.start();
@@ -1055,7 +1058,7 @@ if(mode==='supabase'){
     private:'Embeddings and answers run locally on the application host.',
     hybrid:'Embeddings run locally. Groq receives questions and selected passages for answers.',
     cloud:'Gemini receives embedding inputs. Groq receives questions and selected passages for answers.'
-  }[document.body.dataset.privacy];
+  }[document.body.dataset.privacy]+vectorNotice;
   async function privacyRequest(path='',body){
     const response=await fetch('/v1/privacy'+path,{method:body?'POST':'GET',
       headers:{...accountHeaders(),'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
@@ -2157,7 +2160,7 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
     window.workspace?.documents(state);
     byId('versionOutput').replaceChildren();
     const limits=state.limits;
-    byId('uploadLimits').textContent='PDF, Word, Excel, PowerPoint, CSV, text, PNG, JPEG and WebP • Max '+Number((limits.file/1048576).toFixed(3))+' MB per file';
+    byId('uploadLimits').textContent='PDF, Word, Excel, PowerPoint, CSV, text, PNG, JPEG and WebP • Max '+Number((limits.file/1048576).toFixed(3))+' MB per file'+vectorNotice;
     byId('selection').textContent=picker.files.length?selectionText():
       'Markdown also supported • Up to '+limits.files+' files, '+Number((limits.batch/1048576).toFixed(3))+' MB total';
     list.replaceChildren();

@@ -2,6 +2,12 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.19.10 — Optional Qdrant Cloud vector storage
+
+- Send only vectors and opaque identifiers to the vector database. Keep source passages and citations on the DocGems host.
+- Add workspace isolation, migration checks, rollback, scoped deletion and recovery tools.
+- Embedded Qdrant remains the default. See the [operator guide](https://github.com/ravikumarm1882/RAG_Application/blob/v1.19.10/QDRANT_CLOUD.md) before enabling remote storage.
+
 ## v1.19.9.3 — Performance, organization management and deployment profiles
 
 - Add Linux Compose deployment, native ARM64 and AMD64 CI, file and OCI Vault secret sources and rollback tooling.

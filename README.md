@@ -1,5 +1,7 @@
 # DocGems
 
+**v1.19.10** [Qdrant Cloud is optional](QDRANT_CLOUD.md). Embedded storage remains the default. Verify isolation, migration, deletion and rollback with synthetic data before rollout.
+
 **v1.19.9.1 through v1.19.9.3** See [commercial deployment and upgrade instructions](COMMERCIAL_READINESS.md). Apply migration 015 after 014 before using updated organization features.
 
 See [single-host cloud readiness](CLOUD_READINESS.md) for the v1.19.9 preflight, Linux deployment templates and recovery checks.
@@ -314,7 +316,7 @@ By default, `ask` prints each distinct source quote with its citation ID, filena
 
 If query embedding fails or vector search returns no passages, BM25 scans the existing Qdrant passage text for matching words. No rebuild is needed. This scan is intended for small collections. If no words match, the pipeline skips Groq and returns no claims. Indexing still requires embeddings.
 
-Qdrant runs in the Python process with no server or database account. Its embedded mode is intended for small local collections and supports one process accessing the store at a time.
+By default Qdrant runs in the Python process with no server or database account. Its embedded mode is intended for small local collections and supports one process accessing the store at a time.
 
 ## Use from Python
 

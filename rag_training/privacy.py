@@ -296,6 +296,8 @@ class Privacy:
                     try:
                         if path.resolve() == self.root.resolve() / str(uid):
                             try:
+                                from .vector_migrate import purge_owner
+                                purge_owner(path)
                                 shutil.rmtree(path)
                             except FileNotFoundError:
                                 pass
@@ -303,7 +305,7 @@ class Privacy:
                                 path.lstat()
                             except FileNotFoundError:
                                 files = True
-                    except (OSError, RuntimeError):
+                    except (OSError, RuntimeError, ValueError, KeyError):
                         pass
                 if not auth and self.accounts.delete_identity:
                     auth = self.accounts.delete_identity(uid)

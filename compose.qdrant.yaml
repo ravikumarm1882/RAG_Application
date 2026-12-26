@@ -1,0 +1,10 @@
+# Optional override. Mount a server-side Qdrant database key.
+services:
+  api:
+    secrets:
+      - qdrant_api_key
+    environment:
+      QDRANT_API_KEY_FILE: /run/secrets/qdrant_api_key
+secrets:
+  qdrant_api_key:
+    file: ${DOCGEMS_SECRET_DIR:?set secret directory}/qdrant_api_key

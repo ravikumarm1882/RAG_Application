@@ -29,7 +29,7 @@ DocGems lets people search their own documents, ask questions and check the pass
 
 The API reuses up to six PostgreSQL connections per worker by default. See PERFORMANCE.md for tuning and benchmarks. Private AI shares one generation slot. per server process by default. Text and vision calls wait up to two seconds for capacity. See INFERENCE.md for deployment settings and timing metrics.
 
-> **Reading the guides.** This suite describes package 1.19.9.3. Share files in Organizations. Sign out from the header. Admins can export audit events. See Local models in the admin portal for service health and approvals. Open Appearance for themes, text scaling, motion, contrast and keyboard help. Workspace answer defaults override your profile. Choose Matching passages and press Send to search. Unverified answers may include separate excerpts. Use numbered citations to review exact source excerpts. Open Preferences and expand the user guide for help with each choice. Guide 02 explains the data model, 03 covers installation, 04 covers Google accounts and 05 covers verification.
+> **Reading the guides.** This suite describes package 1.19.10. Share files in Organizations. Sign out from the header. Admins can export audit events. See Local models in the admin portal for service health and approvals. Open Appearance for themes, text scaling, motion, contrast and keyboard help. Workspace answer defaults override your profile. Choose Matching passages and press Send to search. Unverified answers may include separate excerpts. Use numbered citations to review exact source excerpts. Open Preferences and expand the user guide for help with each choice. Guide 02 explains the data model, 03 covers installation, 04 covers Google accounts and 05 covers verification.
 
 ---
 
@@ -47,7 +47,7 @@ Browser: home.html or admin.html         rag-training CLI
        |                    |             Local ONNX / Ollama
        |                    |             Optional Gemini / Groq
        |                    v
-       |              Files + embedded Qdrant
+       |              Files + Qdrant vectors
        |
        +--> Supabase Auth --> Google identity
        +--> psycopg -------> PostgreSQL schema docgems
@@ -61,7 +61,7 @@ Browser: home.html or admin.html         rag-training CLI
 - The pipeline applies source restrictions, retrieves candidates, optionally follows indexed links and validates generated claims. The browser renders the returned evidence. It does not call the vector store directly.
 - Private mode uses BGE or E5 on CPU and local Ollama. Hybrid keeps embeddings local but sends generation inputs to Groq. Cloud uses Gemini embeddings and Groq generation. Image interpretation uses local Ollama in all three modes.
 
-> **Deployment boundary.** One worker owns the in-process coordination and local Qdrant store. Keeping only PostgreSQL backups will omit documents, workspace metadata and indexes. The Windows launcher manages local processes and does not provision hosting.
+> **Deployment boundary.** One worker uses embedded or opt-in Qdrant Cloud storage. Keeping only PostgreSQL backups will omit documents, workspace metadata and indexes. The Windows launcher manages local processes and does not provision hosting.
 
 ---
 
@@ -76,7 +76,7 @@ Paths in this suite are relative to the repository root. Python module names in 
 | Identity | `google_login.py`, `auth.py` and `accounts.py` separate Supabase Auth PKCE, local password sessions and PostgreSQL operations. `admin.py`, `privacy.py` and `usage.py` enforce account controls. |
 | Library | `library.py`, `catalog.py` and `workspaces.py` coordinate jobs, versions and directories. pypdf reads text, PDFium renders pages, pdfplumber reads ruled tables, Pillow and RapidOCR handle images. |
 | Office files | `formats.py` and `pipeline.py` use openpyxl, python-pptx and python-docx. defusedxml supports safer XML processing. `intelligence.py` handles analysis tasks. |
-| Search | `chunking.py`, `store.py`, `ranking.py`, `graph.py` and `grounding.py` connect embedded qdrant-client, lexical ranking and evidence checks. portalocker coordinates index access. |
+| Search | `chunking.py`, `store.py`, `ranking.py`, `graph.py` and `grounding.py` connect qdrant-client, lexical ranking and evidence checks. portalocker coordinates index access. |
 | Inference | `local_ai.py` uses tokenizers and ONNX Runtime for local vectors. `providers.py` builds cloud HTTPS requests. `runtime.py` manages deadlines and trace events. |
 | Operations | `scripts/` holds setup, launcher, evaluation and release helpers. `migrations/` contains ordered SQL. `tests/`, `datasets/`, `quality/` and `.github/workflows/` implement checks. |
 

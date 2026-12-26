@@ -264,14 +264,25 @@ def register(app, access, job_access, execute, limits, factory):
                     change.name = original[:65] + f" (copy {counter})"
                     counter += 1
                 save(staged, change)
-                if sources(staged / "documents"):
-                    rag = factory(staged, strategy="auto")
-                    configure(rag, change)
-                    pipeline.usage.run(rag.index, staged / "documents")
                 key = str(uuid4())
                 target = directory(pipeline.owner, key)
-                target.parent.mkdir(exist_ok=True)
-                staged.rename(target)
+                rag = None
+                if sources(staged / "documents"):
+                    rag = factory(staged, strategy="auto", cloud_identity=target)
+                    configure(rag, change)
+                    pipeline.usage.run(rag.index, staged / "documents")
+                try:
+                    target.parent.mkdir(exist_ok=True)
+                    staged.rename(target)
+                except OSError:
+                    if rag and rag.store.cloud:
+                        try:
+                            rag.store.clear()
+                        except RuntimeError:
+                            from .vector_migrate import retain_import
+                            retain_import(target,rag.store._active())
+                            raise
+                    raise
                 return {"id": key}
 
         async with request.form(max_files=1, max_fields=0) as form:

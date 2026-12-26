@@ -2,7 +2,7 @@
 
 **v1.19.9.1 through v1.19.9.3** See [commercial deployment and upgrade instructions](COMMERCIAL_READINESS.md). Apply migration 015 after 014 before using updated organization features.
 
-This optional v1.19.9 deployment profile targets a Linux VM such as Oracle Cloud. It uses one API process, local Ollama and embedded Qdrant. It creates no cloud resources. Supabase stores account and chat data. Files, extracted passages, vectors and local model state stay on the VM. Do not configure a Qdrant Cloud key or copy indexes to a shared collection. A remote store would need separate tenant routing, deletion and recovery tests before rollout.
+This deployment profile targets a Linux VM such as Oracle Cloud. It uses one API process, local Ollama and embedded Qdrant by default. Supabase stores account and chat data. See [optional Qdrant Cloud setup](QDRANT_CLOUD.md) for vector storage, migration, rollback and data boundaries. Use --vectors with the readiness command for an explicit cluster check.
 
 ## Check the proposed server
 

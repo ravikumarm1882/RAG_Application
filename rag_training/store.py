@@ -86,12 +86,13 @@ def bm25_search(client, question, limit, scope=None):
 
 
 class QdrantStore:
-    """Persist passage vectors and citation metadata in embedded Qdrant."""
+    """Publish local metadata and one isolated embedded or cloud vector generation."""
 
     def __init__(self, path, embedding_model, cache_size=0):
         self.path = path
         self.embedding_model = embedding_model
         self.manifest = path / "active.json"
+        self.cloud = None
         self.cache_size = cache_size
         self._library_metadata = None
         self._queries = OrderedDict()
@@ -120,7 +121,30 @@ class QdrantStore:
             return None
         except (AttributeError, KeyError, TypeError, ValueError) as error:
             raise RuntimeError("Invalid Qdrant index manifest.") from error
+        if active.get("cloud") != (self.cloud.binding if self.cloud else None):
+            raise RuntimeError("Index storage differs from configuration. Run the offline vector migration.")
         return active
+
+    def _reader(self, active, files=None):
+        folder = self.path / active["generation"]
+        if self.cloud:
+            from .vector_cloud import Reader
+            return Reader(self.cloud, folder, active, files)
+        return QdrantClient(path=str(folder))
+
+    def _retire(self, active):
+        folder = self.path / active["generation"]
+        if self.cloud:
+            try:
+                self.cloud.remove(active)
+            except RuntimeError:
+                if self.cloud.path != self.path:
+                    # Imported indexes may be staged in a short-lived directory.
+                    from .vector_migrate import retain_import
+                    retain_import(self.cloud.path, active)
+                logging.getLogger(__name__).error("Cloud cleanup pending. Run vector maintenance offline.")
+                return
+        rmtree(folder, ignore_errors=True)
 
     @contextmanager
     def _lock(self):
@@ -144,8 +168,10 @@ class QdrantStore:
                 return generation, []
             database = self.path / generation
             if not database.is_dir():
+                if self.cloud:
+                    raise RuntimeError("Local cloud metadata missing. Restore a backup or rebuild.")
                 return generation, []
-            client = QdrantClient(path=str(database))
+            client = self._reader(active)
             try:
                 offset = None
                 points = []
@@ -160,25 +186,37 @@ class QdrantStore:
             finally:
                 client.close()
 
-    def replace(self, chunks, *, only_if_empty=False, expected_generation=None, unchanged=False):
+    def replace(self, chunks, *, only_if_empty=False, expected_generation=None, unchanged=False, source=None):
         self.path.mkdir(parents=True, exist_ok=True)
         # Build a private generation while readers continue using the previous one.
         generation = uuid4().hex
         database = self.path / generation
         temporary = self.path / f"{generation}.tmp"
         published = False
+        source = source or self
+        if source.path != self.path:
+            raise ValueError("Index migration requires the same directory.")
+        active = None
         try:
             if not unchanged:
-                self._write_database(database, chunks)
-                temporary.write_text(json.dumps({
+                active = {
                     "version": FORMAT_VERSION,
                     "generation": generation,
                     "model": self.embedding_model,
                     "dimensions": len(chunks[0]["vector"]),
                     "count": len(chunks),
-                }), encoding="utf-8")
+                }
+                if self.cloud:
+                    active["cloud"] = self.cloud.binding
+                    payloads = [{f:c[f] for f in (*PAYLOAD_FIELDS,*METADATA_FIELDS) if f in c} for c in chunks]
+                    self.cloud.publish(database, active, chunks, payloads)
+                else:
+                    self._write_database(database, chunks)
+                temporary.write_text(json.dumps(active), encoding="utf-8")
+                if source is not self:
+                    self._verify_transfer(active, chunks)
             with self._lock():
-                previous = self._active()
+                previous = source._active()
                 if only_if_empty and previous:
                     raise RuntimeError("A Qdrant index already exists. Use index to rebuild it.")
                 if expected_generation and (not previous or previous["generation"] != expected_generation):
@@ -189,11 +227,29 @@ class QdrantStore:
                 self._library_metadata = None
                 published = True
             if previous:
-                rmtree(self.path / previous["generation"], ignore_errors=True)
+                source._retire(previous)
         finally:
             if not published and not unchanged:
                 temporary.unlink(missing_ok=True)
-                rmtree(database, ignore_errors=True)
+                if active and database.exists():
+                    self._retire(active)
+
+    def _verify_transfer(self, active, chunks):
+        client = self._reader(active)
+        try:
+            for start in range(0,len(chunks),BATCH_SIZE):
+                ids = list(range(start,min(start+BATCH_SIZE,len(chunks))))
+                points = client.retrieve(collection_name=COLLECTION, ids=ids, with_vectors=True, with_payload=True)
+                if {p.id for p in points} != set(ids):
+                    raise RuntimeError("Incomplete vector migration.")
+                for point in points:
+                    chunk = chunks[point.id]
+                    if point.payload != {k:v for k,v in chunk.items() if k!="vector"} or len(point.vector)!=len(chunk["vector"]):
+                        raise RuntimeError("Vector migration metadata mismatch.")
+                    if not all(math.isclose(a,b,abs_tol=1e-5,rel_tol=1e-4) for a,b in zip(point.vector,chunk["vector"])):
+                        raise RuntimeError("Vector migration mismatch.")
+        finally:
+            client.close()
 
     def clear(self):
         """Unpublish the last document under the same lock used by readers."""
@@ -201,6 +257,8 @@ class QdrantStore:
         with self._lock():
             active = self._active()
             if active:
+                if self.cloud:
+                    self.cloud.remove(active)
                 self.manifest.unlink()
             self._library_metadata = None
             self._queries.clear()
@@ -236,11 +294,16 @@ class QdrantStore:
             client.close()
 
     def ready(self):
-        """Check local index compatibility without contacting an AI provider."""
+        """Check active index compatibility without invoking an AI model."""
         if not self.path.is_dir():
             return False
         with self._lock():
             active = self._search_index()
+            if self.cloud:
+                from .vector_cloud import connection
+                self._reader(active)
+                with connection(self.cloud.config) as client:
+                    return self.cloud.count(client, active) == active["count"] > 0
             client = QdrantClient(path=str(self.path / active["generation"]))
             try:
                 return client.count(collection_name=COLLECTION, exact=True).count > 0
@@ -323,7 +386,9 @@ class QdrantStore:
             if vector is not None and question not in self._queries:
                 self._remember(self._queries, question, vector)
             index = client = None
-            if self.cache_size and (self.hnsw or active.get("count", 5001) <= 5000):
+            if self.cloud:
+                client = self._reader(active, files)
+            elif self.cache_size and (self.hnsw or active.get("count", 5001) <= 5000):
                 if self._index is None:
                     self._index = self._load_index(database)
                 index = self._index

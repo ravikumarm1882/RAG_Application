@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
-SECRETS = ("DATABASE_URL","DOCGEMS_DATABASE_KEYS","DOCGEMS_DOCUMENT_KEYS","SUPABASE_SECRET_KEY",
+SECRETS = ("QDRANT_API_KEY","DATABASE_URL","DOCGEMS_DATABASE_KEYS","DOCGEMS_DOCUMENT_KEYS","SUPABASE_SECRET_KEY",
            "DOCGEMS_SMTP_PASSWORD","GROQ_API_KEY","GEMINI_API_KEY","RAG_API_KEY","RAG_USERS","RAG_TENANTS")
 
 
@@ -52,6 +52,8 @@ def configure():
     if env.get("DOCGEMS_SMTP_HOST") and (not env.get("DOCGEMS_SMTP_FROM") or
             bool(env.get("DOCGEMS_SMTP_USER")) != bool(env.get("DOCGEMS_SMTP_PASSWORD"))):
         raise ValueError("Incomplete SMTP configuration")
+    from .vector_cloud import validate
+    validate()
     from .api import access_mode
     from .local_ai import privacy_mode
     from .usage import plans

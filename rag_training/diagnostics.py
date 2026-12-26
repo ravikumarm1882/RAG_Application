@@ -38,4 +38,5 @@ def check(pipeline, accounts, private):
     if private:
         result["ollama_model"] = probe(lambda: models.inference_model() in models.tags())
         result["embeddings"] = probe(lambda: models.installed(models.embedding()))
-    return {"checks":result,"latency":pipeline.timings.report()}
+    from .vector_cloud import backend
+    return {"checks":result,"vector_store":backend(),"latency":pipeline.timings.report()}

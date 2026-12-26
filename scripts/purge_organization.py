@@ -24,6 +24,8 @@ def purge(db, root, org, apply=False):
         db.execute("DELETE FROM docgems.conversations WHERE workspace=%s OR workspace LIKE %s",(key,key+".%"))
         db.execute("DELETE FROM docgems.organizations WHERE id=%s",(org,))
         if folder.exists():
+            from rag_training.vector_migrate import purge_owner
+            purge_owner(folder)
             shutil.rmtree(folder)
 
 
@@ -32,6 +34,8 @@ if __name__=="__main__":
     parser.add_argument("org",type=UUID)
     parser.add_argument("--apply-offline",action="store_true")
     args=parser.parse_args()
+    from rag_training.server import configure
+    configure()
     with psycopg.connect(os.environ["DOCGEMS_MAINTENANCE_DSN"]) as db:
         purge(db,Path(".rag/accounts"),args.org,args.apply_offline)
     print("Removed." if args.apply_offline else "Eligible. Dry run only.")

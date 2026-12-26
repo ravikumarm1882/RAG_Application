@@ -129,12 +129,17 @@ class Answer(BaseModel):
     claims: list[Claim]
 
 
+def configured_pipeline(*args, cloud_identity=None, **opts):
+    from .vector_cloud import bind
+    return bind(RAGPipeline(*args, **opts), cloud_identity)
+
+
 def configured_pipelines():
     key, tenants = os.getenv("RAG_API_KEY"), os.getenv("RAG_TENANTS")
     if bool(key) == bool(tenants):
         raise ValueError("Set exactly one of RAG_API_KEY or RAG_TENANTS.")
     if key:
-        return {key: RAGPipeline(strategy="auto")}
+        return {key: configured_pipeline(strategy="auto")}
     mapping = json.loads(tenants)
     if not isinstance(mapping, dict) or not mapping:
         raise ValueError("RAG_TENANTS must map tenant names to unique API keys.")
@@ -147,7 +152,7 @@ def configured_pipelines():
         path = (root / name).resolve()
         if path.parent != root or path.name != name:
             raise ValueError("Invalid tenant index path.")
-        pipelines[secret] = RAGPipeline(path, strategy="auto")
+        pipelines[secret] = configured_pipeline(path, strategy="auto")
     return pipelines
 
 
@@ -160,8 +165,11 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     google = None
     sessions = None
     local = None
+    injected = pipelines is not None
     if pipelines is None:
         load_dotenv(Path(".env"))
+        from .vector_cloud import validate
+        validate()
         document_keys()
         mode = access_mode()
         if mode == "supabase":
@@ -169,7 +177,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             pipelines = {}
         elif mode == "development":
             pipelines = {}
-            local = (RAGPipeline(strategy="auto"), deque())
+            local = (configured_pipeline(strategy="auto"), deque())
         else:
             pipelines = configured_pipelines()
     if (not pipelines and not local and not google) or any(not re.fullmatch(r"[!-~]{32,256}", key) for key in pipelines):
@@ -326,7 +334,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
                 raise HTTPException(503, "Organization storage unavailable.")
             directory = workspaces.directory(owner, child or "default")
             if key not in shared:
-                pipeline = RAGPipeline(directory, strategy="auto")
+                pipeline = configured_pipeline(directory, strategy="auto")
                 pipeline.workspace_lock = team_locks.setdefault(base,Lock())
                 pipeline.single_document = kind == "document"
                 pipeline.workspace = key
@@ -345,7 +353,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             personal[uid] = ({}, deque(), Lock())
         spaces, history, writer = personal[uid]
         if key not in spaces:
-            pipeline = RAGPipeline(workspaces.directory(path, key), strategy="auto")
+            pipeline = configured_pipeline(workspaces.directory(path, key), strategy="auto")
             pipeline.workspace_lock = writer
             pipeline.workspace = key
             pipeline.owner = path
@@ -417,6 +425,13 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
 
     ai_mode = privacy_mode()
     home_page = home_page.replace('data-privacy="private"', f'data-privacy="{ai_mode}"')
+    from .vector_cloud import CLOUD, backend
+    if (not injected and backend() == CLOUD) or (injected and any(
+            getattr(getattr(p, "store", None), "cloud", None) for p in pipelines.values())):
+        home_page = home_page.replace('<body id="top"', '<body id="top" data-vector-cloud="true"')
+        home_page = home_page.replace("Documents and search indexes stay on the application host.",
+                                      "Documents and passage text stay on the host for search. Qdrant Cloud receives document and search vectors.")
+        home_page = home_page.replace("Check the local index and Ollama.", "Check Qdrant Cloud and Ollama.")
     if ai_mode == "cloud":
         home_page = home_page.replace("Embeddings run locally.", "Indexing sends passages to Gemini.")
     if ai_mode != "private":
@@ -642,7 +657,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             preferences.register(privacy, ACCOUNT_ROOT)
         register_admin(app, google.accounts, plan, ACCOUNT_ROOT, privacy, private=ai_mode == "private")
         workspaces.register(app, access, job_access, execute, limits,
-                            lambda path, **opts: RAGPipeline(path, **opts))
+                            lambda path, **opts: configured_pipeline(path, **opts))
         chats = Conversations(google.accounts, ACCOUNT_ROOT)
         chats.register(app)
 

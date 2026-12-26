@@ -20,6 +20,9 @@ if [ "$profile" != development ]; then
     export COMPOSE_FILE=compose.yaml:compose.secrets.yaml
   fi
 fi
+if [ "${DOCGEMS_QDRANT_FILE:-no}" = yes ]; then
+  export COMPOSE_FILE="$COMPOSE_FILE:compose.qdrant.yaml"
+fi
 dc() { docker compose --env-file /dev/null "$@"; }
 current="docgems:$DOCGEMS_IMAGE_TAG"
 previous="docgems:$profile-previous"
@@ -38,6 +41,7 @@ case "$action" in
       exit 1
     fi ;;
   rollback) rollback ;;
+  vectors) shift 2; dc run --rm --no-deps --entrypoint python api -m rag_training.vector_migrate "$@" ;;
   check) dc run --rm --no-deps api --check ;;
   status) dc ps ;;
   stop) dc stop ;;

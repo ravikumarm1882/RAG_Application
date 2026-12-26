@@ -2,7 +2,9 @@
 
 ## Resume here
 
-**Current.** Published [v1.19.9.3](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.9.3) at `663672b` from `feature/v1.19.9-commercial-readiness` as one release covering all three [commercial readiness milestones](COMMERCIAL_READINESS.md). On main. Before starting v1.19.10, bring the existing Qdrant Cloud branch up to date with main. Keep the v1.20.0 branch and exclude docs/employee-handbook.pdf.
+**Current.** v1.19.10 implemented locally on `feature/v1.19.10-qdrant-integration` from 3762b01. [Qdrant Cloud guide](QDRANT_CLOUD.md). Embedded remains the default. All 282 tests passed including disposable PostgreSQL. Both browser suites, packaging, PDF and release checks passed. A temporary Qdrant v1.16.2 server passed scoped search, deletion and round-trip CLI migration checks with synthetic data. Both test servers stopped. Live cloud credentials, provider quotas, Vault and hosted CI remain unverified. No user data migrated. Await release request. Preserve the earlier Qdrant and summarization branches and exclude docs/employee-handbook.pdf.
+
+**Previous.** Published [v1.19.9.3](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.9.3) at 663672b covering the three [commercial readiness milestones](COMMERCIAL_READINESS.md).
 
 **Verification.** 274 tests passed on disposable PostgreSQL (stopped), both browser suites, concurrent retrieval, snapshot reopen, index plans, packaging and PDFs passed. [Publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51959251444), [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51959251504) and [AMD64 and ARM64 container builds and smoke tests](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51959251446) passed. Apply migration 015 after 014 before starting the upgraded service. Live Supabase migration, SMTP, OCI Vault, Oracle staging, full restore and stalled launcher recovery are unverified.
 
@@ -112,7 +114,7 @@ Private AI comes first. Keep inference local and external fallback disabled for 
 | | v1.19.9.1 | Released in v1.19.9.3 - Performance, pagination, diagnostics and recovery |
 | | v1.19.9.2 | Released in v1.19.9.3 - Organization lifecycle, tenant isolation, roles, quotas and audit |
 | | v1.19.9.3 | Released in v1.19.9.3 - Containers, deployment profiles, ARM64 and configuration |
-| | v1.19.10 | Planned - Qdrant Cloud integration |
+| | v1.19.10 | Implemented locally - Qdrant Cloud integration |
 | | v1.19.11 | Planned - Oracle Cloud deployment |
 | | v1.19.12 | Planned - Cloud monitoring, backup and recovery |
 | 3 · Document productivity | v1.20.0 | Advanced document summarization |
