@@ -2,7 +2,9 @@
 
 ## Resume here
 
-**Current.** Implemented [commercial readiness](COMMERCIAL_READINESS.md) on `feature/v1.19.9-commercial-readiness` from b92744f. Implemented browser pagination, diagnostics, organization management, isolation, deployment profiles and container templates. Migration 015 required. 274 tests passed on disposable PostgreSQL (stopped). Both browser suites passed, including manager controls and mobile layout. Expanded concurrent retrieval and snapshot reopen test passed. Query plans used the 013 indexes. Package, deployment syntax, PDF and release metadata checks passed. Verify Docker images, ARM64, SMTP, OCI Vault, live restore and actual stalled launcher recovery on staging. No production SQL was run. Preserve the Qdrant Cloud and summarization branches. No production deployment or release requested.
+**Current.** Published [v1.19.9.3](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.9.3) at `663672b` from `feature/v1.19.9-commercial-readiness` as one release covering all three [commercial readiness milestones](COMMERCIAL_READINESS.md). On main. Before starting v1.19.10, bring the existing Qdrant Cloud branch up to date with main. Keep the v1.20.0 branch and exclude docs/employee-handbook.pdf.
+
+**Verification.** 274 tests passed on disposable PostgreSQL (stopped), both browser suites, concurrent retrieval, snapshot reopen, index plans, packaging and PDFs passed. [Publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51959251444), [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51959251504) and [AMD64 and ARM64 container builds and smoke tests](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51959251446) passed. Apply migration 015 after 014 before starting the upgraded service. Live Supabase migration, SMTP, OCI Vault, Oracle staging, full restore and stalled launcher recovery are unverified.
 
 **Cloud infrastructure before Phase 3**
 
@@ -107,9 +109,9 @@ Private AI comes first. Keep inference local and external fallback disabled for 
 | | v1.19.7 | Implemented - Performance and stability |
 | | v1.19.8 | Implemented - Organization management and tenant isolation |
 | | v1.19.9 | Implemented - Cloud infrastructure readiness |
-| | v1.19.9.1 | Implemented locally - Performance, pagination, diagnostics and recovery |
-| | v1.19.9.2 | Implemented locally - Organization lifecycle, tenant isolation, roles, quotas and audit |
-| | v1.19.9.3 | Implemented locally - Containers, deployment profiles, ARM64 and configuration |
+| | v1.19.9.1 | Released in v1.19.9.3 - Performance, pagination, diagnostics and recovery |
+| | v1.19.9.2 | Released in v1.19.9.3 - Organization lifecycle, tenant isolation, roles, quotas and audit |
+| | v1.19.9.3 | Released in v1.19.9.3 - Containers, deployment profiles, ARM64 and configuration |
 | | v1.19.10 | Planned - Qdrant Cloud integration |
 | | v1.19.11 | Planned - Oracle Cloud deployment |
 | | v1.19.12 | Planned - Cloud monitoring, backup and recovery |
