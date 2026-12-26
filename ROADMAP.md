@@ -2,11 +2,11 @@
 
 ## Resume here
 
-**Current - 26 December 2026.** v1.19.3 on `feature/v1.19.3-multi-document-reasoning` from main `420f553`. [Comparison guide](MULTI_DOCUMENT.md). Chat uploads persist in the active workspace. Two to six selected documents support per-file retrieval and independent cited line selection. Local table and conflict checks, read-only version review, CSV export and print are implemented. No migration, reindex or new environment setting required.
+**Current - 26 December 2026.** [v1.19.3](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.3) published at `19a67d1` from `feature/v1.19.3-multi-document-reasoning` from main `420f553`. [Comparison guide](MULTI_DOCUMENT.md). Chat uploads persist in the active workspace. Two to six selected documents support per-file retrieval and independent cited line selection. Local table and conflict checks, read-only version review, CSV export and print are implemented. No migration, reindex or new environment setting required.
 
-**Verification.** Mobile and desktop fixtures passed at 390 and 1280 pixels. Synthetic benchmark covered 6/6 documents, verified 24/24 references and detected 6/6 labeled conflicts without extra flags. Local qwen2.5:3b selected both sources for approval rules and different leave allowances. An initial free-form comparison omitted a file and was replaced by one required line selection per document. All five PDFs built and opened. Live signed-in use, real-world conflict accuracy, browser PDF output and hosted CI are unverified.
+**Verification.** Mobile and desktop fixtures passed at 390 and 1280 pixels. Synthetic benchmark covered 6/6 documents, verified 24/24 references and detected 6/6 labeled conflicts without extra flags. Local qwen2.5:3b selected both sources for approval rules and different leave allowances. An initial free-form comparison omitted a file and was replaced by one required line selection per document. All five PDFs built and opened. Live signed-in use, real-world conflict accuracy and browser PDF output are unverified.
 
-**Next action.** All 236 tests passed with disposable PostgreSQL (now stopped). Automatic answer-quality and release metadata checks passed. Keep docs/employee-handbook.pdf out of Git. Await release instructions. Next planned phase is v1.19.4.
+**Next action.** All 236 tests passed with disposable PostgreSQL (now stopped). Automatic answer-quality and release metadata checks passed. Keep docs/employee-handbook.pdf out of Git. [Publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51921987708) and [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51921987712) passed. Stay on main until requested. Next planned phase is v1.19.4.
 
 ### Previous release
 
