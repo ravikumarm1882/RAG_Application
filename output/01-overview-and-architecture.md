@@ -1,5 +1,7 @@
 # Overview and architecture
 
+[Guide index](06-visual-index.md) · [Release history](../CHANGELOG.md)
+
 Open citations to check reworded claims. Private chat explains omissions and withheld answers.
 
 Attach files in chat or select two to six indexed documents. Compare fields and possible conflicts, then check the cited lines or pages. Uploaded files stay in the active workspace even in temporary chat.
@@ -29,9 +31,22 @@ DocGems lets people search their own documents, ask questions and check the pass
 
 The API reuses up to six PostgreSQL connections per worker by default. See PERFORMANCE.md for tuning and benchmarks. Private AI shares one generation slot. per server process by default. Text and vision calls wait up to two seconds for capacity. See INFERENCE.md for deployment settings and timing metrics.
 
-> **Reading the guides.** This suite describes package 1.19.10. Share files in Organizations. Sign out from the header. Admins can export audit events. See Local models in the admin portal for service health and approvals. Open Appearance for themes, text scaling, motion, contrast and keyboard help. Workspace answer defaults override your profile. Choose Matching passages and press Send to search. Unverified answers may include separate excerpts. Use numbered citations to review exact source excerpts. Open Preferences and expand the user guide for help with each choice. Guide 02 explains the data model, 03 covers installation, 04 covers Google accounts and 05 covers verification.
+> **Reading the guides.** These guides cover DocGems through v1.20.6. Share files in Organizations. Sign out from the header. Admins can export audit events. See Local models in the admin portal for service health and approvals. Open Appearance for themes, text scaling, motion, contrast and keyboard help. Workspace answer defaults override your profile. Choose Matching passages and press Send to search. Unverified answers may include separate excerpts. Use numbered citations to review exact source excerpts. Open Preferences and expand the user guide for help with each choice. Guide 02 explains the data model, 03 covers installation, 04 covers Google accounts and 05 covers verification.
 
 ---
+
+## Review a document without a model call
+
+In **Documents**, select up to six indexed files from one workspace. Choose **Document intelligence → Citation-backed report**. Use a focus phrase such as renewal, run the tool and expand **Found in** to check dates and exceptions. Download Word for editing, Excel for review or PDF for sharing. Keep exported copies private.
+
+| Goal | Tool | What to verify |
+| --- | --- | --- |
+| Read a long document | Executive or detailed summary | Open the original excerpts in context. |
+| Track obligations | Structured fields and timeline | Check units, explicit dates and missing entries. |
+| Clean a library | Classify, tag and find duplicates | Review overlap before deleting a file. Manual labels override automatic tags. |
+| Compare numeric trends | Analyze tables and chart series | Check skipped rows, currency and the order of observations. |
+
+See [document productivity](../DOCUMENT_PRODUCTIVITY.md) and the [visual index](06-visual-index.md). Hosted users can review processing outcomes in **Account → Notifications**. Open **Documents** for job progress and retries.
 
 ## Request and storage paths
 
@@ -61,7 +76,7 @@ Browser: home.html or admin.html         rag-training CLI
 - The pipeline applies source restrictions, retrieves candidates, optionally follows indexed links and validates generated claims. The browser renders the returned evidence. It does not call the vector store directly.
 - Private mode uses BGE or E5 on CPU and local Ollama. Hybrid keeps embeddings local but sends generation inputs to Groq. Cloud uses Gemini embeddings and Groq generation. Image interpretation uses local Ollama in all three modes.
 
-> **Deployment boundary.** One worker uses embedded or opt-in Qdrant Cloud storage. Keeping only PostgreSQL backups will omit documents, workspace metadata and indexes. The Windows launcher manages local processes and does not provision hosting.
+> **Deployment boundary.** The API can run indexing workers or share its volume with dedicated workers. Each workspace uses embedded or opt-in Qdrant Cloud storage. Keeping only PostgreSQL backups will omit documents, workspace metadata and indexes. The Windows launcher manages local processes and does not provision hosting.
 
 ---
 

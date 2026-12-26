@@ -2,7 +2,9 @@
 
 ## Resume here
 
-**Current.** Published [v1.20.5](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.20.5) covering Phase 3, v1.20.0 through v1.20.5. Tagged commit `2b257a0` merged to main at `6539145` via [PR #5](https://github.com/ravikumarm1882/RAG_Application/pull/5). One combined v1.20.5 package covers extractive summaries, dated events and fields, automatic tags, duplicate review, numeric charts, PDF and Office exports, and cited reports. [User and deployment guide](DOCUMENT_PRODUCTIVITY.md). [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52006535644), [AMD64 and ARM64 containers](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52006535655) and [publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52006535645) passed.
+**Current.** Updating the 13 Markdown guides on `docs/v1.20.6-output-guides`. Check the guide links, architecture diagrams and release metadata before publishing the documentation update.
+
+**Previous.** Published [v1.20.5](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.20.5) covering Phase 3, v1.20.0 through v1.20.5. Tagged commit `2b257a0` merged to main at `6539145` via [PR #5](https://github.com/ravikumarm1882/RAG_Application/pull/5). One combined v1.20.5 package covers extractive summaries, dated events and fields, automatic tags, duplicate review, numeric charts, PDF and Office exports, and cited reports. [User and deployment guide](DOCUMENT_PRODUCTIVITY.md). [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52006535644), [AMD64 and ARM64 containers](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52006535655) and [publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/52006535645) passed.
 
 **Verified.** Python discovery ran 310 tests with 48 skips. All 76 Docker lab integration tests passed using mounted source, including isolated exports of same-name files. Desktop and mobile Chromium downloads, chart rendering, answer controls and workspace route checks passed. Release metadata and whitespace checks passed.
 

@@ -2,6 +2,12 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.20.6 — Documentation and visual guides
+
+- Browse the [13 Markdown guides](https://github.com/ravikumarm1882/RAG_Application/blob/v1.20.6/output/06-visual-index.md) covering architecture, document processing, testing and deployment.
+- Updated database setup through migration 017 and documented notifications, exports and reports.
+- This documentation release requires no application, database or configuration changes. Existing PDF copies are unchanged.
+
 ## v1.20.5 — Document productivity and citation-backed reports
 
 - v1.20.0 adds focused executive and detailed summaries while retaining Quick summary and model-generated summaries.

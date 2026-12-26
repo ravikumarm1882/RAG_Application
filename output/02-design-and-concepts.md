@@ -1,5 +1,7 @@
 # Design and concepts
 
+[Guide index](06-visual-index.md) · [Release history](../CHANGELOG.md)
+
 Verification checks cited values, conditions and opposing rules. Reasons are request-local.
 
 Comparisons search each selected file and require citations from all of them. Field and version review run locally. Hybrid ranking can prioritize literal matches within the selected files. The model router checks digests and available memory, with one optional backup. Vision and embeddings use separate settings.
@@ -66,6 +68,15 @@ Supabase identity  -- verified UUID -->  profiles
 **Evidence contract.** The generator cites passage IDs and exact quotes. Validation rejects unknown IDs and missing quotes. Automatic mode checks quantities, negation, question coverage and conflicting amounts. An intermediate linked quote must include the actual link. Hidden destinations alone do not establish relevance. Claims may be rejected even when the source is relevant, particularly for paraphrases.
 
 ---
+
+## How a report stays inside its workspace
+
+1. The server resolves the session and selected workspace, then checks membership and access. File names must be distinct and belong to that library.
+2. For text analysis, the server reads a snapshot without vectors and compares source hashes with the files. A changed document requires reindexing. Table tools read supported files directly.
+3. The local analyzer selects excerpts, groups fields and orders explicit dates. It preserves quotes and page or line locations. Model-generated answers follow the separate claim verification path.
+4. Downloads rerun the query against current sources. Browser printing uses what is displayed. If a document was reindexed after review, compare the new results before sharing.
+
+With [durable processing](../DOCUMENT_OPERATIONS.md) enabled, the API stages changes, the worker rechecks access and the browser polls the job. The [personal inbox](../NOTIFICATIONS.md) records outcomes for the submitter. It does not grant document access.
 
 ## HTTP and interface behavior
 

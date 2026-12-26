@@ -1,10 +1,6 @@
 # Supabase, PostgreSQL and Google Auth
 
-Run 014_organizations.sql and 015_commercial.sql after 012 for shared libraries. Run python -m rag_training.cloud_check on a staged server. Optional indexes are in 013_workspace_performance.sql. Run the full script during a quiet period because it temporarily blocks conversation writes. Refresh API dependencies for connection pooling.
-
-Chat attachments share workspace storage and version history. Each comparison uses one question. Version 1.19.3 needs no database migration.
-
-Routing is stored in the server model policy. Only super admins change it. A signed-in user can choose a model for one question if permitted. Version 1.19.1 adds no database migration.
+[Guide index](06-visual-index.md) · [Release history](../CHANGELOG.md)
 
 This guide follows `APP_ENV=supabase`. Use a dedicated project and Google as the only enabled identity provider. DocGems authenticates through Supabase Auth, then connects to PostgreSQL with psycopg. Self-service deletion requires a server-only Supabase secret key.
 
@@ -76,6 +72,11 @@ Run complete SQL files from `migrations/` in order using a migration owner in th
 | `010_privacy_administration.sql` | Replaces historical audit IDs with aliases and adds cleanup job tracking. Back up first. |
 | `011_user_preferences.sql` | Stores versioned personal and workspace preferences. |
 | `012_session_audit.sql` | Adds device context, session end events and audit expiry. |
+| `013_workspace_performance.sql` | Adds conversation indexes. Schedule a quiet period for writes. |
+| `014_organizations.sql` | Creates organizations, membership and invitations. |
+| `015_commercial.sql` | Adds team spaces, grants and commercial controls. |
+| `016_document_jobs.sql` | Enables persistent hosted indexing jobs. Configure encryption before enabling the queue. |
+| `017_notifications.sql` | Creates personal notices and notification preferences. Email delivery remains optional. |
 
 ### Create a runtime login once
 
@@ -148,6 +149,18 @@ PostgreSQL enables row level security on all six application tables. The backend
 **Permissions.** Users manage their own data. Admins can manage ordinary users' status and limits. Super admins can assign roles and manage local models after recent sign-in. The management path blocks self-edits of this kind, serializes privileged changes and audits decisions. Role or status changes revoke the target's sessions. Administrative storage reporting exposes metadata, not a document reader.
 
 ---
+
+### Verify the upgrade before enabling optional features
+
+Run this read-only check as the schema owner. A null result indicates a missing table. Check grants and application access separately.
+
+```sql
+SELECT to_regclass('docgems.document_jobs') AS jobs,
+       to_regclass('docgems.notifications') AS inbox,
+       to_regclass('docgems.notification_preferences') AS preferences;
+```
+
+Use two test accounts to verify personal notices, role restrictions and document exports. The trusted backend can access multiple accounts. Keep its credentials on the server. [Notifications](../NOTIFICATIONS.md) describes delivery settings. Document productivity requires no migration beyond the existing account setup.
 
 ## 6. Start, sign in and verify
 
