@@ -1,0 +1,8 @@
+services:
+  api:
+    volumes:
+      - type: bind
+        source: /mnt/docgems/staging
+        target: /var/lib/docgems
+        bind:
+          create_host_path: false

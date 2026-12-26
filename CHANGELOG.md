@@ -2,6 +2,14 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.19.11 — Oracle Cloud Deployment Tooling and Automated Provisioning
+
+- Added mounted storage, TLS, Ollama and restart checks plus interactive account and shared retrieval tests.
+- Added a standalone PowerShell utility for bounded Oracle A1 capacity retries, automatic subnet discovery, one-time passphrase entry and duplicate checks.
+- Extended AMD64 and ARM64 container checks to verify storage across replacement containers.
+
+**Live staging validation remains pending.** Oracle API preflight passed. Hyderabad AD-1 reported insufficient A1 capacity. Public HTTPS, sign-in, local inference, shared access and restart recovery still require a live VM.
+
 ## v1.19.10.1 — Profile-aware readiness and legacy vector migration
 
 - Accept local HTTPS application origins for development. Require hosted HTTPS domains in staging and production.

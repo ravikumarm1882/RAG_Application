@@ -20,9 +20,20 @@ jobs:
           persist-credentials: false
       - run: |
           sh -n deploy/service.sh
+          sh -n deploy/oracle.sh
+          python3 -m unittest tests.test_oracle_staging
+          docker compose -f compose.yaml -f compose.oracle.yaml config --quiet
           docker compose config --quiet
           docker build -t docgems:smoke .
           docker run --rm docgems:smoke --check
+          storage=$(mktemp -d)
+          sudo chown 10001:10001 "$storage"
+          nonce=$(cat /proc/sys/kernel/random/uuid)
+          for action in write read; do
+            docker run --rm -i --read-only -e DOCGEMS_PROFILE=staging \
+              -v "$storage:/var/lib/docgems" --entrypoint python docgems:smoke \
+              - "$action" "$nonce" < deploy/staging_probe.py
+          done
           docker run --rm --entrypoint python docgems:smoke -c "import platform,onnxruntime,psycopg; print(platform.machine())"
           docker run -d --name smoke docgems:smoke
           trap 'docker rm -f smoke' EXIT

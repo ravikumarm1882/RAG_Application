@@ -1,5 +1,7 @@
 # Single-host cloud readiness
 
+For v1.19.11 use the [Oracle staging runbook](ORACLE_STAGING.md) for Compose deployment and acceptance checks. The standalone systemd setup below is an alternative.
+
 **v1.19.9.1 through v1.19.9.3** See [commercial deployment and upgrade instructions](COMMERCIAL_READINESS.md). Apply migration 015 after 014 before using updated organization features.
 
 This deployment profile targets a Linux VM such as Oracle Cloud. It uses one API process, local Ollama and embedded Qdrant by default. Supabase stores account and chat data. See [optional Qdrant Cloud setup](QDRANT_CLOUD.md) for vector storage, migration, rollback and data boundaries. Use --vectors with the readiness command for an explicit cluster check.

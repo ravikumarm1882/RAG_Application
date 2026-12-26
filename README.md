@@ -1,5 +1,7 @@
 # DocGems
 
+**v1.19.11** Follow the [Oracle staging runbook](ORACLE_STAGING.md) for deployment, two-account validation and restart testing.
+
 **v1.19.10.1** Run `python -m rag_training.cloud_check --database --vectors` for your [active deployment profile](CLOUD_READINESS.md#choose-the-readiness-profile).
 
 **v1.19.10** [Qdrant Cloud is optional](QDRANT_CLOUD.md). Embedded storage remains the default. Verify isolation, migration, deletion and rollback with synthetic data before rollout.

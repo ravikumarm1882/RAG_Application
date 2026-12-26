@@ -2,7 +2,9 @@
 
 ## Resume here
 
-**Current.** Published [v1.19.10.1](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.10.1) at `fcdb2fd` from `fix/v1.19.10.1-readiness`. On main. Next is v1.19.11 Oracle Cloud deployment and staging validation. Implementation has not started. Keep docs/employee-handbook.pdf out of Git.
+**Current.** v1.19.11 in progress on `feature/v1.19.11-oracle-staging`. See [Oracle staging](ORACLE_STAGING.md). Deployment scripts, mounted storage, TLS, inference, recovery and interactive two-account checks implemented. 24 focused tests passed locally and both deployment scripts passed shell syntax checks. Docker unavailable locally. Pending Linux container CI, live VM deployment, public HTTPS, Supabase OAuth, inference, shared access and restart validation. Hyderabad AD-1 rejected A1 launches at both 2/12 and 1/6. Added [standalone retry utility](tools/oracle-retry/README.md), 21 offline checks passed including one-time prompt, child process isolation and automatic profile, subnet and key selection. CLI authenticated, VCN created, ingress and routing reviewed. Live preflight passed with signed Compute API confirmation. On 2026-12-26 at 17:38 UTC automated attempt 1 of 48 reported no host capacity. Check the operator log before starting another run. Resume after allocation with public IP, SSH, DNS and two test accounts. Keep docs/employee-handbook.pdf out of Git.
+
+**Previous.** Published [v1.19.10.1](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.10.1) at `fcdb2fd` from `fix/v1.19.10.1-readiness`. Released on main before the Oracle staging phase.
 
 **Verification.** Profile-aware readiness and legacy embedded vector migration passed 19 focused tests. Local development checks passed against Supabase and Qdrant Cloud. Staging and production correctly rejected localhost. Live hosted deployment remains unverified. [Publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51967680521), [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51967680515) and [AMD64 and ARM64 container checks](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51967680508) passed.
 
@@ -122,7 +124,7 @@ Private AI comes first. Keep inference local and external fallback disabled for 
 | | v1.19.9.3 | Released in v1.19.9.3 - Containers, deployment profiles, ARM64 and configuration |
 | | v1.19.10 | Released - Qdrant Cloud integration |
 | | v1.19.10.1 | Released - Profile-aware readiness and legacy migration |
-| | v1.19.11 | Planned - Oracle Cloud deployment |
+| | v1.19.11 | In progress - Oracle Cloud deployment |
 | | v1.19.12 | Planned - Cloud monitoring, backup and recovery |
 | 3 · Document productivity | v1.20.0 | Advanced document summarization |
 | | v1.20.1 | Structured information and timeline extraction |

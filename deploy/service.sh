@@ -23,6 +23,16 @@ fi
 if [ "${DOCGEMS_QDRANT_FILE:-no}" = yes ]; then
   export COMPOSE_FILE="$COMPOSE_FILE:compose.qdrant.yaml"
 fi
+if [ "$profile" = staging ] && [ -f /etc/docgems/staging/oracle ]; then
+  case "$action" in
+    stop|status) ;;
+    *) mountpoint -q /mnt/docgems || { echo 'Staging volume missing.' >&2; exit 1; } ;;
+  esac
+  export COMPOSE_FILE="$COMPOSE_FILE:compose.oracle.yaml"
+elif [ "${DOCGEMS_ORACLE_STAGING:-no}" = yes ]; then
+  echo 'Missing /etc/docgems/staging/oracle opt-in file.' >&2
+  exit 2
+fi
 dc() { docker compose --env-file /dev/null "$@"; }
 current="docgems:$DOCGEMS_IMAGE_TAG"
 previous="docgems:$profile-previous"
@@ -43,6 +53,14 @@ case "$action" in
   rollback) rollback ;;
   vectors) shift 2; dc run --rm --no-deps --entrypoint python api -m rag_training.vector_migrate "$@" ;;
   check) dc run --rm --no-deps api --check ;;
+  probe|container|recreate)
+    [ "$profile" = staging ] && [ "${DOCGEMS_ORACLE_STAGING:-no}" = yes ] || exit 2
+    shift 2
+    case "$action" in
+      probe) dc exec -T api python - "$@" < deploy/staging_probe.py ;;
+      container) dc ps -q api ;;
+      recreate) dc up --no-build --force-recreate --wait --wait-timeout 150 ;;
+    esac ;;
   status) dc ps ;;
   stop) dc stop ;;
   *) exit 2 ;;
