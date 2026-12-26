@@ -1,5 +1,7 @@
 # Development guide
 
+Use Admin > Local models to enable routing after approving completion models. Review MODEL_ROUTING.md before choosing task preferences. Test on representative hardware. No new environment setting is required.
+
 ## First run on Windows
 
 For signed-in preferences, use Private AI with Supabase through 012. See SIGN_IN_AUDIT.md for alerts and exports. See WORKSPACE_PREFERENCES.md for inheritance and ACCESSIBILITY.md for display controls. See LOCAL_MODELS.md for approvals and SESSION_MANAGEMENT.md for sign-out. Run python -m scripts.check_answer_ui with Playwright and Chromium to verify the reader.

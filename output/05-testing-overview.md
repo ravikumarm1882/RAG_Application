@@ -1,6 +1,8 @@
 # Testing overview
 
-Python unittest discovery includes 204 tests in v1.19.0.1. Of these, 31 require an isolated PostgreSQL instance. Verify preference persistence, account isolation, export and key rotation before release.
+Verify automatic routing with fixed hardware fixtures and a local Ollama request. Check manual selection resets after submission at both browser widths.
+
+Python unittest discovery includes 213 tests in v1.19.1. Of these, 31 require an isolated PostgreSQL instance. Verify preference persistence, account isolation, export and key rotation before release.
 
 ## Run locally
 
@@ -32,7 +34,7 @@ Remove-Item Env:DOCGEMS_TEST_DSN
 
 ## Test inventory by responsibility
 
-All files below are under `tests/`. Counts are test methods in v1.19.0.1. Start with the module closest to the change and run the full suite before release.
+All files below are under `tests/`. Counts are test methods in v1.19.1. Start with the module closest to the change and run the full suite before release.
 
 | Module | Tests | Representative checks |
 | --- | ---: | --- |
@@ -53,6 +55,7 @@ All files below are under `tests/`. Counts are test methods in v1.19.0.1. Start 
 | `test_corrective.py` | 9 | Evidence review and corrective search decisions |
 | `test_grounding.py` | 11 | Context, numeric evidence, claim and citation checks |
 | `test_local_ai.py` | 10 | Private model policy and local Ollama request formatting |
+| `test_routing.py` | 9 | Resource limits, task selection, overrides, cancellation and retries |
 | `test_model_management.py` | 4 | Inventory, approved digests, capabilities and staged embedding changes |
 | `test_runtime.py` | 8 | Retry timing, circuit recovery, deadlines, cancellation, caches and trace privacy |
 | `test_evaluation.py` | 7 | Dataset handling, answer and retrieval metrics |

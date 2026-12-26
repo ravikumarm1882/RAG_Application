@@ -4,6 +4,10 @@
 
 DocGems answers questions about Markdown, TXT, CSV, PDF, DOCX, XLSX, PPTX, PNG, JPEG and WebP files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
 
+## Intelligent local model routing (v1.19.1)
+
+Super admins can enable [automatic local routing](MODEL_ROUTING.md) under **Local models**. DocGems selects approved text models by task, available memory and CPU capacity. When permitted, use **Customize answer** to select a model for one question. Fixed generation remains the default.
+
 ## Account navigation and sign-out (v1.19.0.1)
 
 **Supabase upgrade required.** Back up PostgreSQL, stop workers and apply [012_session_audit.sql](migrations/012_session_audit.sql) after 011 as the migration owner. Password deployments need a writable private .rag directory. IP recording defaults to off. Review [audit retention, alerts and exports](SIGN_IN_AUDIT.md) before rollout.

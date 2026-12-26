@@ -119,9 +119,26 @@ class LocalEmbedder:
 
 def ollama_json(prompt, content, schema, *, image=None):
     # No proxy environment, redirects or remote hosts for private inference.
-    from .model_management import inference_model, local, port
+    from .model_management import inference_model, port
     endpoint = port()
-    model = inference_model(image is not None)
+    from .routing import candidates
+    check_time()
+    models = (inference_model(True),) if image is not None else candidates()
+    failure = RuntimeError("No local model available.")
+    for index, model in enumerate(models):
+        check_time()
+        if index:
+            event("fallback", reason="local_model")
+        try:
+            return _chat(endpoint, model, prompt, content, schema, image)
+        except RuntimeError as exc:
+            check_time()
+            failure = exc
+    raise failure
+
+
+def _chat(endpoint, model, prompt, content, schema, image):
+    from .model_management import local
     if not local(model):
         raise ValueError("Choose a local Ollama model.")
     message = {"role": "user", "content": content}

@@ -364,8 +364,10 @@ class RAGPipeline:
     def ask(self, question, *, mode="fallback", files=None):
         """Generate claims and keep only those with verifiable quotes."""
         question = question.strip()
-        passages = self.retrieve(question, mode=mode, files=files)
-        return self.answer_passages(question, passages)
+        from .routing import for_question
+        with for_question(question, self.answer_mode):
+            passages = self.retrieve(question, mode=mode, files=files)
+            return self.answer_passages(question, passages)
 
     @operation
     def answer_passages(self, question, passages):

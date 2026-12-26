@@ -14,7 +14,7 @@ Open **Admin portal → Local models** on a Private AI server with Supabase sign
 
 Before the first save, DocGems uses `OLLAMA_MODEL`, `OLLAMA_VISION_MODEL` and `LOCAL_EMBEDDING_MODEL`. The first save creates `.rag/model-policy.json` under the server working directory. Approved Ollama tags are tied to their full installed digests. A missing, replaced or disabled model cannot serve managed inference. Inspect replacements and approve them explicitly. There is no automatic cloud fallback.
 
-New model calls use the saved generation and vision defaults. In-flight calls can finish. Approving additional models makes them eligible for selection. This release does not route tasks between them automatically. Disabling a model in DocGems does not uninstall it or control other Ollama clients.
+New model calls use the saved generation and vision defaults. In-flight calls can finish. Approving additional models makes them eligible for selection. Enable [local routing](MODEL_ROUTING.md) to choose among approved text models by task and available memory. Disabling a model in DocGems does not uninstall it or control other Ollama clients.
 
 Embedding models use pinned local CPU files, separate from Ollama. To install a missing model, run one of these commands on the server with the local dependencies installed.
 

@@ -1,5 +1,7 @@
 # Design and concepts
 
+Request-local routing preserves the answer mode and grounding rules. The router checks installed digests, estimates memory needs and can attempt one approved backup. Vision and embedding use separate settings.
+
 ## Two linked stores
 
 Embedded Qdrant persists passages. A per-generation memory index can reuse normalized vectors, file membership and BM25 postings. File-scoped searches score only selected vectors. Optional HNSW applies to unfiltered searches from 1,000 chunks.

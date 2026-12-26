@@ -919,6 +919,15 @@ class DatabaseTests(unittest.TestCase):
             self.assertEqual(owner.post(path, json=data, headers=headers).status_code, 200)
             self.assertEqual(owner.post(path, json=data, headers=headers).status_code, 409)
             self.assertTrue(owner.get(path).json()["models"][0]["approved"])
+            self.assertEqual(member.get("/v1/models").json(), {"models": []})
+            data.update(revision=1, routing=dict(enabled=True, allow_selection=True,
+                                                 preferred={"quick": "missing"}))
+            self.assertEqual(owner.post(path, json=data, headers=headers).status_code, 422)
+            data["routing"]["preferred"]["quick"] = "test:1"
+            self.assertEqual(owner.post(path, json=data, headers=headers).status_code, 200)
+            self.assertEqual(member.get("/v1/models").json(), {"models": ["test:1"]})
+            self.assertEqual(member.post("/v1/ask", json={"question": "Who?", "local_model": "other"},
+                                         headers=POST).status_code, 422)
             with patch.object(models, "call", return_value={"message": {"content": "OK"}}) as call:
                 result = owner.post(path + "/test", json={"model": "test:1"}, headers=headers)
                 self.assertIn("elapsed_ms", result.json())

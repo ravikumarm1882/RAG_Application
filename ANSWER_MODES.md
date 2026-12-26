@@ -1,5 +1,7 @@
 # Private AI answer modes
 
+[Local model routing](MODEL_ROUTING.md) can use the answer mode as a task hint. A one-question model choice changes generation only. Retrieval depth and evidence checks still follow the answer mode.
+
 Use [Customize answer](ANSWER_CUSTOMIZATION.md) to choose a layout independently of depth. Supported direct comparisons and reporting deadlines can use exact retrieved lines without invoking Ollama. Generation timings are absent on these requests.
 
 Use **Answer with citations** in chat. Choose a mode above Send. That choice applies to the next question. Chat then returns to your saved default, even when you cancel a request. **Matching passages** uses the normal workspace search settings without generating an answer.

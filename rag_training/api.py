@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from .document_crypto import DocumentKeyError, keys as document_keys
-from . import answer_modes, preferences, workspaces
+from . import answer_modes, preferences, routing, workspaces
 from .conversations import Conversations
 from .google_login import GoogleLogin, register_accounts, token
 from .auth import COOKIE, LIFETIME, Sessions
@@ -80,6 +80,7 @@ class Query(BaseModel):
 
 
 class AnswerQuery(Query):
+    local_model: str | None = Field(default=None, min_length=1, max_length=160)
     answer_mode: answer_modes.AnswerMode | None = None
     presentation: preferences.Presentation | None = None
 
@@ -485,6 +486,11 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     async def retrieve(request: Request, query: Query, pipeline=Depends(access)):
         return await query_user(request, pipeline, pipeline.retrieve, query)
 
+    if google and ai_mode == "private":
+        @app.get("/v1/models")
+        async def available_models(pipeline=Depends(job_access)):
+            return {"models": await execute(routing.choices)}
+
     @app.post("/v1/ask", response_model=Answer, response_model_exclude_none=True)
     async def ask(request: Request, query: AnswerQuery, pipeline=Depends(access)):
         if ai_mode == "private":
@@ -500,9 +506,15 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
                 presentation=saved.model_dump(include=set(preferences.Presentation.model_fields)))
             pipeline = answer_modes.configure(pipeline, profile, query.question,
                                               automatic_length=saved.length == "auto")
-        elif query.answer_mode is not None or query.presentation is not None:
-            raise HTTPException(422, "Answer modes require Private AI.")
-        claims = await query_user(request, pipeline, pipeline.ask, query)
+            if query.local_model and query.local_model not in await execute(routing.choices):
+                raise HTTPException(422, "Choose an available approved local model.")
+            task = routing.classify(profile, query.question, saved.language)
+            with routing.using(task, query.local_model):
+                claims = await query_user(request, pipeline, pipeline.ask, query)
+        else:
+            if query.local_model or query.answer_mode or query.presentation is not None:
+                raise HTTPException(422, "Answer modes require Private AI.")
+            claims = await query_user(request, pipeline, pipeline.ask, query)
         if not claims:
             return {"status": "insufficient_evidence", "claims": []}
         return {"status": "answered", "claims": claims, "evidence_confidence": confidence(claims)}
@@ -519,7 +531,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
 
         @app.post("/v1/chats/send")
         async def send(request: Request, query: ChatQuery, pipeline=Depends(access)):
-            if (query.answer_mode is not None or query.presentation is not None) and query.action != "ask":
+            if (query.local_model is not None or query.answer_mode is not None or query.presentation is not None) and query.action != "ask":
                 raise HTTPException(422, "Answer modes apply only to answers.")
             if query.chat_id:
                 await run_in_threadpool(chats.check, request, query.chat_id)

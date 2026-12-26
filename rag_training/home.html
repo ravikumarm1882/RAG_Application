@@ -495,6 +495,7 @@ main{overflow-wrap:anywhere}
 <p>Choose Temporary chat to start without saving messages. New chat or opening saved history ends this session. Profile and privacy restrictions still apply.</p>
 <p><b>Customize one answer.</b> In chat choose Answer with citations, then Customize answer. Ask for steps, bullets or a table. Saved defaults return after sending. Use a numbered reference to open the exact source. Copy answer includes the sources. Copy table copies tab-separated cells.</p>
 <p><b>Try another version.</b> Regenerate, Simplify and More detail send a new question using the original file selection against the current index. Each uses your allowance. Temporary answers stay temporary. Verified prices and deadlines can be quoted verbatim even if you choose another language.</p>
+<p><b>Local models.</b> In Customize answer, leave Local model on Automatic to let the server choose by task and available memory. If your administrator allows it, choose a specific model for one question. It may need more memory. Retries and follow-ups use automatic selection again. Direct evidence answers can skip generation entirely.</p>
 <p><b>Answer modes.</b> Choose Quick for a single fact, Balanced for everyday questions, or Deep Research to compare evidence across more passages. Deep Research uses your indexed documents only and may take longer. If any generated claim fails verification, it withholds the whole answer. Choose a mode in chat to override your saved default for one question.</p>
 <p><b>1. Choose how to search.</b> Try Hybrid for questions in your own words. Use Keyword for names or product codes. Select files in chat to narrow any search.</p>
 <p><b>2. Set a writing style.</b> For a quick briefing, choose Short and Bullets. For technical reviews, try Detailed and Technical. Save, then ask a new question. Your local model may vary in how closely it follows the style or language.</p>
@@ -688,6 +689,8 @@ main{overflow-wrap:anywhere}
 <small id="modeHelp" aria-live="polite"></small>
 </fieldset>
 <details id="customAnswer" hidden><summary>Customize answer</summary>
+<label hidden id="modelChoice">Local model <select id="localModel"><option value="">Automatic</option></select>
+<small>For this question only. A specific model disables automatic fallback.</small></label>
 <small>For the next answer only. Leave a choice unchanged to use your defaults.</small>
 <div class="prefGrid" id="oneAnswerFields"></div></details>
 <p class="hint" id="notice">Keyword search uses the local index. No AI provider is needed for the default server.</p>
@@ -1294,6 +1297,14 @@ if(mode==='supabase'){
       const menuReady=accountMenu.start(accountId);
       await initializeSpaces();
       await setupPersonal();
+      if(document.body.dataset.privacy==='private'){
+        fetch('/v1/models',{headers:accountHeaders()}).then(r=>r.ok?r.json():null).then(data=>{
+          const select=byId('localModel');
+          select.replaceChildren(new Option('Automatic',''));
+          for(const name of data?.models||[])select.add(new Option(name,name));
+          byId('modelChoice').hidden=select.options.length<2;
+        }).catch(()=>{byId('modelChoice').hidden=true;});
+      }
       await menuReady;accountMenu.jump();
       setHistoryMode(me.history_enabled);
       byId('adminLink').hidden=!['admin','super_admin'].includes(me.role);
@@ -1867,7 +1878,8 @@ async function sendQuestion(retry){
     answerDefault('search'):(localAnswer||starterQuery()?'hybrid':'bm25'));
   const files=retry?retry.files:(chosen.size?Array.from(chosen):null);
   const presentation=localAnswer?(retry?.presentation||presentationOverrides()):undefined;
-  const payload={question,mode:searchMode,answer_mode:answerMode,presentation,...(files?{files}:{}),
+  const selectedModel=localAnswer&&!retry?byId('localModel').value:'';
+  const payload={question,...(selectedModel?{local_model:selectedModel}:{}),mode:searchMode,answer_mode:answerMode,presentation,...(files?{files}:{}),
     ...(accountId?{action,chat_id:chatId,temporary:Boolean(sessionTemporary||!saving||personalSettings.temporary||retry?.temporary)}:{})};
   // Let the server resolve unmodified defaults against the latest saved revision.
   if(accountId&&!retry&&document.body.dataset.privacy==='private'){
@@ -1886,6 +1898,7 @@ async function sendQuestion(retry){
     selectedStarter=terms.value='';resetAnswerMode();
     if(localAnswer){
       for(const field of byId('oneAnswerFields').querySelectorAll('select'))field.value='';
+      byId('localModel').value='';
       byId('customAnswer').open=false;
     }
   }

@@ -172,7 +172,13 @@ Write labels and answers in the requested language. Keep quotes in the original 
 Preserve numeric amounts. Preferences affect style only. If unsupported, return an empty items array."""
     content = dict(language=query.language, preferences=pipeline.instructions,
                    passages=[{k: p[k] for k in ("file", "id", "text")} for p in passages])
-    output = _groq_json(prompt, json.dumps(content, ensure_ascii=False), "document_tools", SCHEMA)
+    from .routing import using
+    task = {"translate": "multilingual", "facts": "quick", "compare": "compare",
+            "summary": "summary"}.get(query.task, "balanced")
+    if query.language not in ("Source language", "English"):
+        task = "multilingual"
+    with using(task):
+        output = _groq_json(prompt, json.dumps(content, ensure_ascii=False), "document_tools", SCHEMA)
     raw = output.get("items") if isinstance(output, dict) else None
     if not isinstance(raw, list):
         raise RuntimeError("Invalid analysis result.")

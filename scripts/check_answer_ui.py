@@ -48,6 +48,7 @@ def handle(route):
     if path=='/admin/models':
         if req.method=='POST':
             change=req.post_data_json
+            assert change['routing']==dict(enabled=True,allow_selection=False,fallback=True,preferred={'quick':'test:1'})
             assert change['approved']=={'test:1':'original','image:1':'second'}
             assert change['vision']=='image:1' and change['generation']=='test:1'
             models.update(revision=1,vision='image:1')
@@ -70,6 +71,8 @@ def handle(route):
         return route.fulfill(json=state)
     if path=='/ready':
         return route.fulfill(json={'ready':True})
+    if path=='/v1/models':
+        return route.fulfill(json={'models':['test:1']})
     if path=='/v1/chats':
         return route.fulfill(json=[])
     if path=='/v1/chats/send':
@@ -200,11 +203,14 @@ with sync_playwright() as pw:
         assert p.locator('#answerModes').evaluate('(e)=>e.scrollWidth<=e.clientWidth+1')
         p.locator('#answerModes label').first.click()
         p.locator('#customAnswer summary').click()
+        p.locator('#localModel').select_option('test:1')
         p.locator('[data-option=format]').select_option('table')
         p.locator('[data-option=language]').select_option('Hindi')
         p.locator('#terms').fill('Who approves remote work?')
         p.locator('#submit').click()
         expect(p.locator('#status')).to_have_text('This reply was not saved.')
+        assert sent[-1]['local_model']=='test:1'
+        expect(p.locator('#localModel')).to_have_value('')
         assert sent[-1]['answer_mode']=='quick'
         expect(p.locator('.answerTable td strong')).to_have_text('Price')
         assert not p.locator('.answerTable img').count()
@@ -252,6 +258,8 @@ with sync_playwright() as pw:
         expect(p.locator('#modelResult')).to_contain_text('120 ms')
         p.locator('#modelList input').last.check()
         p.locator('#vision').select_option('image:1')
+        p.locator('#route-enabled').check()
+        p.locator('#prefer-quick').select_option('test:1')
         p.locator('#saveModels').click()
         expect(p.locator('#modelResult')).to_have_text('Model settings saved.')
         assert p.locator('#modelPanel').evaluate('e=>e.scrollWidth<=e.clientWidth+1')

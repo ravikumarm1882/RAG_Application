@@ -2,6 +2,12 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.19.1 — Intelligent local model routing
+
+- Super admins can enable task preferences, resource-aware selection and one local retry for Private AI.
+- Signed-in users can choose an approved model for one question when permitted. The in-app guide explains automatic and manual selection.
+- Existing installations keep fixed defaults. See [routing setup and verification](MODEL_ROUTING.md). No migration or new environment settings are required.
+
 ## v1.19.0.1 — Account navigation and session management
 
 - Sign out directly from the workspace or admin header. Open the keyboard-accessible account menu for role-specific links and all-device sign-out.

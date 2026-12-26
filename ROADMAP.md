@@ -2,15 +2,19 @@
 
 ## Resume here
 
+**Current - 26 December 2026.** [v1.19.1](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.1) release prepared on `feature/v1.19.1-resource-aware-local-routing` from main `7af0613`. [Intelligent local routing](MODEL_ROUTING.md) includes opt-in task and hardware rules, approved digest checks, a single backup, one-question selection, admin settings, help and updated guides. Fixed defaults remain active until configured.
+
+**Verification.** 213 tests passed with disposable PostgreSQL, now stopped. Browser checks passed at 390 and 1280 pixels. A temporary local Ollama policy selected qwen2.5:3b and returned the expected JSON. All five PDFs rebuilt and opened. Release metadata passed. GPU decisions use simulated tests. Live GPU behavior, production deployment and comparative quality and latency remain unverified.
+
+**Deployment.** On 26 December 2026 the user confirmed [migration 012](migrations/012_session_audit.sql) was applied to Supabase. Live sign-in, sign-out and audit history still need verification. IP recording defaults to off and audit retention to indefinite.
+
+**Next action.** Verify the v1.19.1 release and quality workflows before starting the next phase. Keep docs/employee-handbook.pdf out of Git. No migration or environment changes for routing. The next planned phase is v1.19.2.
+
+### Earlier checkpoints
+
 **Current · 26 December 2026.** [v1.19.0.1](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.0.1) tagged at `81a3589` was developed on `feature/v1.19.0.1-account-navigation-session-management` at base `3881825`. See [account navigation](SESSION_MANAGEMENT.md) and [sign-in auditing](SIGN_IN_AUDIT.md). Changes include session controls, alerts, history, exports, restricted identity lookup and four-part release support.
 
 **Verification.** All 204 tests passed on the final run using disposable PostgreSQL (now stopped). Additional masked IPv6, changed-device alert and logout checks passed. Browser fixtures passed at 390 and 1280 pixels. All five PDF guides rebuilt and opened. Release metadata passed. Live Google authentication, physical devices and deployment are unverified.
-
-**Deployment.** Back up PostgreSQL and stop workers before applying [migration 012](migrations/012_session_audit.sql) after 011 as migration owner. Live Supabase is unchanged. IP recording defaults to off and audit retention to indefinite. Review settings before rollout.
-
-**Next action.** Keep the unrelated employee handbook out of Git. When requested, sync the existing v1.19.1 branch with updated main before implementing routing.
-
-### Earlier checkpoints
 
 **Checkpoint · 25 December 2026.** [v1.19.0](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.0) published at `77f80ef`. [Publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51818586850) and [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51818586883) passed.
 
@@ -46,7 +50,7 @@ Private AI comes first. Keep inference local and external fallback disabled for 
 | | v1.18.4 | Implemented · Workspace preference inheritance and explicit overrides |
 | 2 · Private AI intelligence | v1.19.0 | Published - Local model management, approved models and health monitoring |
 | | v1.19.0.1 | Implemented - Account navigation and session management |
-| | v1.19.1 | Intelligent local model routing by task and available resources |
+| | v1.19.1 | Implemented - Intelligent local model routing by task and available resources |
 | | v1.19.2 | Advanced retrieval, selective reranking and recall benchmarks |
 | | v1.19.3 | Multi-document reasoning, comparisons and contradiction detection |
 | | v1.19.4 | Answer quality, evidence verification and abstention calibration |

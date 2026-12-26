@@ -95,6 +95,7 @@ html[data-theme=dark] #notice{color:var(--sea)}
 <div id="modelList"></div></fieldset>
 <fieldset class="fields" id="modelFields"><legend>Server defaults</legend>
 <label>Answer generation<select id="generation"></select><small>Choose an approved completion model for text answers.</small></label>
+<div id="routeControls"></div>
 <label>Image analysis<select id="vision"></select><small>Optional. Only approved vision models can interpret charts and images.</small></label>
 <label>Document embeddings<select id="embedding"></select><small id="embeddingHelp"></small></label>
 </fieldset>
@@ -271,7 +272,41 @@ async function showModels(){
   if(!data.embeddings[data.active_embedding])health.push('Active embedding files missing');
   el('modelHealth').textContent=health.join(' | ');
   if(!data.models.length&&!data.error)add(list,'p','No local models found. Install a local Ollama model and refresh.');
+  const controls=el('routeControls'),policy=data.routing||{},hardware=data.resources;
+  controls.replaceChildren();
+  add(controls,'strong','Local text routing');
+  const memory=n=>n==null?'unknown':(n/1073741824).toFixed(1)+' GiB';
+  if(hardware)add(controls,'small',hardware.cores+' logical CPUs, free RAM '+memory(hardware.ram)+
+    ', free NVIDIA memory '+memory(hardware.vram)+'. Estimates only. Ollama controls device placement.');
+  const flags={},routes={};
+  for(const [key,title,help] of [
+    ['enabled','Automatic routing','Requires an answer model. Estimate fit by free memory and model size before choosing by task.'],
+    ['fallback','Allow one retry','Try another approved model after automatic generation fails.'],
+    ['allow_selection','Let users choose','Show approved local names in Customize answer. A manual choice skips size checks and retries.']
+  ]){
+    const label=add(controls,'label',title),box=flags[key]=add(label,'input','');
+    box.type='checkbox';box.checked=policy[key]??(key==='fallback');box.disabled=!editable;
+    box.id='route-'+key;add(label,'small',help);
+  }
+  for(const [key,title,help] of [
+    ['quick','Quick','Short facts and Quick mode favor smaller models.'],
+    ['balanced','Balanced','General questions normally use the answer default.'],
+    ['deep','Deep Research','Complex requests favor larger models.'],
+    ['summary','Summary','Summaries and overviews favor larger models.'],
+    ['compare','Comparison','Comparisons across sources favor larger models.'],
+    ['multilingual','Multilingual','Translation and language cues take priority over other tasks.']
+  ]){
+    const label=add(controls,'label',title),select=routes[key]=add(label,'select','');
+    select.disabled=!editable;select.id='prefer-'+key;
+    add(label,'small',help+' A preference applies only when available and estimated to fit.');
+  }
   function defaults(initial=false){
+    for(const [key,select] of Object.entries(routes)){
+      const previous=initial?policy.preferred?.[key]:select.value;
+      select.replaceChildren(new Option('Automatic',''));
+      for(const [name,{box}] of choices)if(box.checked)select.add(new Option(name,name));
+      select.value=previous&&choices.get(previous)?.box.checked?previous:'';
+    }
     for(const key of ['generation','vision']){
       const select=el(key),previous=initial?data[key]:select.value;
       select.replaceChildren(new Option('Disabled',''));
@@ -323,6 +358,8 @@ async function showModels(){
     for(const [name,{model,box}] of choices)if(box.checked)approved[name]=model.digest;
     const change={approved,revision:data.revision,embedding:embed.value,
       generation:el('generation').value,vision:el('vision').value};
+    change.routing=Object.fromEntries(Object.entries(flags).map(([key,box])=>[key,box.checked]));
+    change.routing.preferred=Object.fromEntries(Object.entries(routes).map(([key,s])=>[key,s.value]).filter(([,v])=>v));
     if(!confirm('Apply to all users? Answers: '+(change.generation||'disabled')+'. Vision: '+(change.vision||'disabled')+'.'+
         (change.embedding!==data.active_embedding?' Restart and reindex every workspace.':'')))return;
     run(async()=>{

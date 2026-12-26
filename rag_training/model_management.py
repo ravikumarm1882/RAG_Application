@@ -12,7 +12,7 @@ from threading import Lock
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import local_ai
+from . import local_ai, routing as routes
 
 POLICY = Path(".rag/model-policy.json")
 _LOCK = Lock()
@@ -22,6 +22,7 @@ _NAME = re.compile(r"[a-zA-Z0-9_.:-]{1,160}")
 class Policy(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     approved: dict[str, str] = Field(max_length=64)
+    routing: routes.Routing = Field(default_factory=routes.Routing)
     generation: str
     vision: str
     embedding: str
@@ -156,7 +157,8 @@ def inventory():
                            capabilities=caps, approved=approved.get(name) == row["digest"]))
     for name in approved.keys() - rows.keys():
         models.append(dict(name=name, digest="", size=None, capabilities=[], approved=False))
-    return dict(models=models, error=error, revision=p.revision if p else 0,
+    return dict(routing=p.routing.model_dump() if p else routes.Routing().model_dump(),
+                resources=routes.resources(), models=models, error=error, revision=p.revision if p else 0,
                 generation=configured(), vision=configured(True), active_embedding=active,
                 embedding=p.embedding if p else active,
                 embeddings={key: installed(key) for key in local_ai.MODELS})
@@ -179,6 +181,10 @@ def save(change):
                 local_ai._load(change.embedding)
         if any(name and name not in change.approved for name in (change.generation, change.vision)):
             raise HTTPException(422, "Choose approved models or disable the feature.")
+        if change.routing.enabled and not change.generation:
+            raise HTTPException(422, "Select an answer model before enabling routing.")
+        if any(name not in change.approved for name in change.routing.preferred.values()):
+            raise HTTPException(422, "Choose approved routing preferences.")
         rows = tags() if change.approved else {}
         for name, digest in change.approved.items():
             if not local(name) or not digest or rows.get(name, {}).get("digest") != digest:
