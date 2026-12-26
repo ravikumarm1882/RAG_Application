@@ -21,7 +21,7 @@ DocGems lets people search their own documents, ask questions and check the pass
 | Study a document | Generate a summary, facts, FAQs, quizzes, flashcards or translated excerpts. Results can be saved as JSON. |
 | Inspect a chart | Try table extraction for native data. Visual interpretation requires one image or one PDF page and a local vision model. |
 
-> **Reading the guides.** This suite describes package 1.19.1. Use the header for sign-out and personal history. Admins can filter and export audit events. See Local models in the admin portal for service health and approvals. Open Appearance for themes, text scaling, motion, contrast and keyboard help. Workspace answer defaults override your profile. Customize answer applies once. Use numbered citations to review exact source excerpts. Open My profile and expand Private AI preferences for help with each choice. Guide 02 explains the data model, 03 covers installation, 04 covers Google accounts and 05 covers verification.
+> **Reading the guides.** This suite describes package 1.19.1.1. Use the header for sign-out and personal history. Admins can filter and export audit events. See Local models in the admin portal for service health and approvals. Open Appearance for themes, text scaling, motion, contrast and keyboard help. Workspace answer defaults override your profile. Choose Matching passages and press Send to search. Unverified answers may include separate excerpts. Use numbered citations to review exact source excerpts. Open My profile and expand Private AI preferences for help with each choice. Guide 02 explains the data model, 03 covers installation, 04 covers Google accounts and 05 covers verification.
 
 ---
 

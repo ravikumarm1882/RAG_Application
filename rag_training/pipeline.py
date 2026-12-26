@@ -12,13 +12,13 @@ from .local_ai import LocalEmbedder, privacy_mode
 from .chunking import CHUNK_SIZE, chunk_document
 from .corrective import correct
 from .grounding import (conflicting_amounts, fit_context, grounded_claim, intact_quote,
-                        quantities_supported, relevant)
+                        quantities_supported, relevant, search_topic, terms)
 from .graph import PassageGraph, run_agent, named_seed, visible_text
 from .providers import (
     EMBEDDING_MODEL, gemini_embed, groq_assess, groq_generate, groq_plan, groq_rewrite, groq_verify,
 )
 from .ranking import MiniLM, cached_scores, select_passages
-from .runtime import Runtime, event, operation, stage
+from .runtime import Runtime, check_time, event, operation, stage
 from .store import QdrantStore
 
 
@@ -162,6 +162,7 @@ class RAGPipeline:
         self.chunk_size = CHUNK_SIZE
         self.instructions = ""
         self.answer_mode = None
+        self.answer_sources = None
         self.runtime = Runtime(trace, deadline)
         self.runtime.privacy = self.privacy
         if strategy not in ("standard", "graph", "agent", "auto"):
@@ -293,6 +294,8 @@ class RAGPipeline:
         question = question.strip()
         if not question:
             raise ValueError("Supply a non-empty question.")
+        if self.strategy == "auto":
+            question = search_topic(question)
         if files is not None:
             # Graph expansion could leave the requested document set.
             return self._search(question, mode, files)
@@ -364,10 +367,23 @@ class RAGPipeline:
     def ask(self, question, *, mode="fallback", files=None):
         """Generate claims and keep only those with verifiable quotes."""
         question = question.strip()
-        from .routing import for_question
+        from .routing import NoModelCapacity, for_question
         with for_question(question, self.answer_mode):
             passages = self.retrieve(question, mode=mode, files=files)
-            return self.answer_passages(question, passages)
+            if self.answer_sources is not None:
+                # Only the request-local chat copy collects excerpts. Never widen file scope.
+                topic = search_topic(question)
+                self.answer_sources.clear()
+                if terms(topic):
+                    self.answer_sources.extend(p for p in passages if relevant(topic, visible_text(p["text"])))
+            try:
+                return self.answer_passages(question, passages)
+            except NoModelCapacity:
+                if not self.answer_sources:
+                    raise
+                check_time()
+                event("fallback", reason="local_capacity")
+                return []
 
     @operation
     def answer_passages(self, question, passages):

@@ -1,5 +1,7 @@
 # Releasing DocGems
 
+For v1.19.1.1 test "Ge me Policy details from the document" against a policy fixture. Check keyword and hybrid retrieval, a named group absent from the policy, empty results and unverified excerpts in chat. No migration, reindex or settings changes are needed.
+
 For v1.19.1 follow the [routing checklist](MODEL_ROUTING.md). Test existing policies with routing off, approved task preferences, changed digests, one-question selection and a failed generation. Run browser checks and the PostgreSQL suite. No additional migration or environment change is needed.
 
 For v1.19.0.1 apply migration 012 to the disposable database after 011 and review [audit checks](SIGN_IN_AUDIT.md). Verify retention on disposable records, denied access, alert thresholds and CSV and Excel downloads. Then run unittest discovery with disposable PostgreSQL and `python -m scripts.check_answer_ui`. Check [sign-out](SESSION_MANAGEMENT.md) across roles, devices and tabs, including session expiry and isolation between usernames on the same tenant.

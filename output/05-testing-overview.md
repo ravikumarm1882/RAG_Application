@@ -2,7 +2,7 @@
 
 Verify automatic routing with fixed hardware fixtures and a local Ollama request. Check manual selection resets after submission at both browser widths.
 
-Python unittest discovery includes 213 tests in v1.19.1. Of these, 31 require an isolated PostgreSQL instance. Verify preference persistence, account isolation, export and key rotation before release.
+Python unittest discovery includes 217 tests in v1.19.1.1. Of these, 32 require an isolated PostgreSQL instance. Verify preference persistence, account isolation, export and key rotation before release.
 
 ## Run locally
 
@@ -34,13 +34,13 @@ Remove-Item Env:DOCGEMS_TEST_DSN
 
 ## Test inventory by responsibility
 
-All files below are under `tests/`. Counts are test methods in v1.19.1. Start with the module closest to the change and run the full suite before release.
+All files below are under `tests/`. Counts are test methods in v1.19.1.1. Start with the module closest to the change and run the full suite before release.
 
 | Module | Tests | Representative checks |
 | --- | ---: | --- |
-| `test_accounts.py` | 46 | Google identity, PKCE, user isolation, administration, privacy, preferences, cleanup, encryption and workspace chats |
+| `test_accounts.py` | 47 | Google identity, PKCE, user isolation, administration, privacy, preferences, cleanup, encryption and workspace chats |
 | `test_customization.py` | 6 | Subject-specific prices, conflicting sources, deadlines and style isolation |
-| `test_answer_modes.py` | 8 | Depth, ranking, request isolation, file filters, input budgets and strict validation |
+| `test_answer_modes.py` | 11 | Depth, ranking, file scope, conversational questions, excerpt fallback and strict validation |
 | `test_api.py` | 11 | Tenant access, invalid requests, admission limits, recovery and redacted failures |
 | `test_auth.py` | 8 | Browser credentials, password history and session isolation |
 | `test_document_crypto.py` | 4 | Rotation, tampering, migration recovery and workspace isolation |

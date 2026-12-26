@@ -4,6 +4,10 @@
 
 DocGems answers questions about Markdown, TXT, CSV, PDF, DOCX, XLSX, PPTX, PNG, JPEG and WebP files. DocGems defaults to local CPU embeddings, embedded Qdrant and Ollama. The browser, API and CLI use the same AI policy. No Gemini or Groq key is required for private mode.
 
+## Finding passages in chat (v1.19.1.1)
+
+Choose **Matching passages** and press **Send** to inspect sources. **Regenerate** always requests an answer. When Private AI cannot verify an answer, it can show up to three matching excerpts with their sources. See [answer modes](ANSWER_MODES.md).
+
 ## Intelligent local model routing (v1.19.1)
 
 Super admins can enable [automatic local routing](MODEL_ROUTING.md) under **Local models**. DocGems selects approved text models by task, available memory and CPU capacity. When permitted, use **Customize answer** to select a model for one question. Fixed generation remains the default.

@@ -77,6 +77,11 @@ def handle(route):
         return route.fulfill(json=[])
     if path=='/v1/chats/send':
         sent.append(req.post_data_json)
+        if sent[-1]['question']=='policy regression':
+            result={'claims':[], 'status':'insufficient_evidence',
+                    'passages':[dict(id='S1',file='a.txt',start=1,end=1,text='Policy requires approval.')]}
+            return route.fulfill(json=dict(chat_id=None,turn_id=None,temporary=True,
+                                           response=[] if sent[-1]['action']=='retrieve' else result))
         return route.fulfill(json=dict(chat_id=None,turn_id=None,temporary=True,response={'claims':[{'text':'**Price** <img src=x>','citations':[dict(id='S1',start=1,end=1,file='a.txt',quote='Price')]}],'status':'answered','replay':dict(files=['a.txt'],presentation=sent[-1]['presentation'],answer_mode='quick',mode='hybrid')}))
     if path in ('/auth/logout','/auth/logout-all'):
         assert req.method=='POST' and req.headers['x-docgems-session']==session['session_id']
@@ -225,8 +230,16 @@ with sync_playwright() as pw:
         assert sent[-1]['question']=='Who approves remote work?'
         assert p.locator('#chatMain').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
         expect(p.locator('[name=answerMode][value=deep]')).to_be_checked()
+        p.locator('#terms').fill('policy regression')
+        p.locator('#submit').click()
+        expect(p.get_by_text('Policy requires approval.',exact=True)).to_be_visible()
+        expect(p.get_by_text('No verified answer.',exact=False)).to_be_visible()
         p.locator('#kind').select_option('retrieve')
         expect(p.locator('#answerModes')).to_be_hidden()
+        p.locator('#terms').fill('policy regression')
+        p.locator('#submit').click()
+        expect(p.get_by_text('No results. Check the workspace',exact=False)).to_be_visible()
+        assert sent[-1]['action']=='retrieve'
         p.locator('#close').click()
         p.locator('#open').click()
         p.locator('#kind').select_option('ask')

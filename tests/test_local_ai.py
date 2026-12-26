@@ -1,6 +1,8 @@
 import json
 import os
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from rag_training import RAGPipeline, providers
@@ -40,6 +42,11 @@ class PrivateModeTests(unittest.TestCase):
         self.assertEqual([c["text"] for c in claims], ["First", "Second"])
 
     def setUp(self):
+        from rag_training.model_management import _active_embedding
+        _active_embedding.cache_clear()
+        self.addCleanup(_active_embedding.cache_clear)
+        self.enterContext(patch("rag_training.model_management.POLICY",
+                                Path(self.enterContext(TemporaryDirectory())) / "policy.json"))
         env = patch.dict(os.environ, {"GROQ_API_KEY": "unused", "GEMINI_API_KEY": "unused"}, clear=True)
         env.start()
         self.addCleanup(env.stop)

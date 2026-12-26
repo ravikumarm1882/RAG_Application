@@ -16,6 +16,44 @@ class AnswerModeTests(unittest.TestCase):
                                embedding_model="fixture", generator=Mock())
         self.rag.instructions = "Use plain language."
 
+    def test_policy_request_with_conversational_typo(self):
+        question = "Ge me Policy details from the document"
+        passage = dict(id="S1", file="rules.pdf", start=1, end=1,
+                       text="Policy requires a signed form.")
+        self.rag.generator.return_value = {"claims": [{"text": passage["text"],
+            "evidence": [{"id": "S1", "quote": passage["text"]}]}]}
+        self.assertTrue(self.rag.answer_passages(question, [passage]))
+        self.assertFalse(self.rag.answer_passages("Ge me policy for contractors from the document", [passage]))
+
+    def test_excerpts_preserve_scope_and_do_not_become_answers(self):
+        question = "Ge me Policy details from the document"
+        passage = dict(id="S1", file="rules.pdf", start=1, end=1, text="Policy requires a form.")
+        local = configure(self.rag, "balanced", question)
+        local.answer_sources = []
+        local.store.search = Mock(return_value=[passage])
+        local.generator.return_value = {"claims": []}
+        self.assertEqual(local.ask(question, files=["rules.pdf"]), [])
+        self.assertEqual(local.store.search.call_args.kwargs["question"], "Policy details")
+        self.assertEqual(local.store.search.call_args.kwargs["files"], ["rules.pdf"])
+        self.assertEqual(local.answer_sources, [passage])
+        self.assertIsNone(self.rag.answer_sources)
+        from rag_training.routing import NoModelCapacity
+        local.generator.side_effect = NoModelCapacity()
+        self.assertEqual(local.ask(question, files=["rules.pdf"]), [])
+        self.assertEqual(local.answer_sources, [passage])
+        with self.assertRaises(NoModelCapacity):
+            self.rag.ask(question, files=["rules.pdf"])
+        local.generator.side_effect = None
+        local.ask("What is the policy for contractors?", files=["rules.pdf"])
+        self.assertEqual(local.answer_sources, [])
+
+    def test_request_framing_keeps_meaningful_terms(self):
+        from rag_training.grounding import search_topic, relevant
+        for question in ("GE policy", "Document retention policy", "Policy 123", "Details from the document"):
+            self.assertEqual(search_topic(question), question)
+        self.assertFalse(relevant("GE policy", "Policy"))
+        self.assertFalse(relevant("Ge me Policy details from the document", "Policy", query=False))
+
     def test_profiles_are_request_local(self):
         modes = ["deep", "quick", "balanced"] * 4
         with ThreadPoolExecutor(3) as pool:

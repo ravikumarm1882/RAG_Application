@@ -2,6 +2,12 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.19.1.1 — Policy search and answer reliability
+
+- Policy search now ignores common introductory phrases and document references when checking whether a passage answers the question.
+- Private chat can show up to three matching excerpts when it cannot verify an answer or no approved model fits available memory. Empty searches and unverified answers have distinct messages.
+- No database migration, reindex or configuration change is required.
+
 ## v1.19.1 — Intelligent local model routing
 
 - Super admins can enable task preferences, resource-aware selection and one local retry for Private AI.

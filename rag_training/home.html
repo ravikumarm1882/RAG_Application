@@ -496,6 +496,7 @@ main{overflow-wrap:anywhere}
 <p><b>Customize one answer.</b> In chat choose Answer with citations, then Customize answer. Ask for steps, bullets or a table. Saved defaults return after sending. Use a numbered reference to open the exact source. Copy answer includes the sources. Copy table copies tab-separated cells.</p>
 <p><b>Try another version.</b> Regenerate, Simplify and More detail send a new question using the original file selection against the current index. Each uses your allowance. Temporary answers stay temporary. Verified prices and deadlines can be quoted verbatim even if you choose another language.</p>
 <p><b>Local models.</b> In Customize answer, leave Local model on Automatic to let the server choose by task and available memory. If your administrator allows it, choose a specific model for one question. It may need more memory. Retries and follow-ups use automatic selection again. Direct evidence answers can skip generation entirely.</p>
+<p><b>Find a passage.</b> Choose Matching passages and press Send to search without generating an answer. Regenerate always asks for an answer. If an answer cannot be verified, Private AI may show up to three matching excerpts. Check the file and page before relying on them.</p>
 <p><b>Answer modes.</b> Choose Quick for a single fact, Balanced for everyday questions, or Deep Research to compare evidence across more passages. Deep Research uses your indexed documents only and may take longer. If any generated claim fails verification, it withholds the whole answer. Choose a mode in chat to override your saved default for one question.</p>
 <p><b>1. Choose how to search.</b> Try Hybrid for questions in your own words. Use Keyword for names or product codes. Select files in chat to narrow any search.</p>
 <p><b>2. Set a writing style.</b> For a quick briefing, choose Short and Bullets. For technical reviews, try Detailed and Technical. Save, then ask a new question. Your local model may vary in how closely it follows the style or language.</p>
@@ -1381,7 +1382,7 @@ function notice(){
   }
   byId('notice').textContent=kind.value==='ask'
     ? 'This sends your question and matching passages to Groq to generate a cited answer.'
-    : 'Keyword search uses the local index. No AI provider is needed for the default server.';
+    : 'Matching passages searches the index without generating an answer. Press Send to search.';
 }
 kind.onchange=notice;
 for(const chip of byId('starters').children){
@@ -1514,15 +1515,22 @@ function richText(parent,text){
 }
 function renderResponse(reply,summary,action,data){
     const items=action==='ask'?data.claims:data;
-    summary.textContent=items.length?(action==='ask'?'Answer with sources':'Matching passages · '+items.length)
-      :"I couldn't find a clear answer to that in your uploaded files. Try rephrasing or uploading another document.";
+    const excerpts=action==='ask'&&!items.length?data.passages||[]:[];
+    if(action==='retrieve'){
+      summary.textContent=items.length?'Matching passages \u00b7 '+items.length:
+        'Matching passages \u00b7 No results. Check the workspace and selected files or try a keyword from the document.';
+    }else{
+      summary.textContent=items.length?'Answer with sources':excerpts.length?
+        'No verified answer. Review these matching passages from your files.':
+        'No verified answer. Choose Matching passages and press Send to inspect the search results.';
+    }
     if(data.evidence_confidence){
       const direct=data.evidence_confidence==='direct';
       append(reply,'small',direct?'Evidence confidence · Direct quote':'Evidence confidence · Partial text match')
         .title='Compares answer wording with cited excerpts. Review the sources for meaning and context.';
     }
-    if(action==='retrieve'){
-      for(const item of items){
+    if(action==='retrieve'||excerpts.length){
+      for(const item of excerpts.length?excerpts:items){
         const article=append(reply,'article','');
         append(article,'p',item.text);cite(article,item);
       }
@@ -1749,7 +1757,7 @@ function displayTurn(reply,turn){
                                   ['More detail',{length:'comprehensive'}]]){
         tool(label,()=>sendQuestion({...original,question:turn.question,
           temporary:!turn.id,presentation:{...original.presentation,...style}}))
-          .title='Ask again with the original file selection. Uses one question.';
+          .title='Always requests an answer with the original file selection. Uses one question.';
       }
     }
   }
@@ -1827,8 +1835,10 @@ async function exportChat(print){
       if(turn.revision)lines.push('## Your edited answer',turn.revision);
       lines.push('## '+(turn.action==='ask'?'Original answer':'Matching passages'));
       const items=turn.action==='ask'?turn.response.claims:turn.response;
-      if(!items.length)lines.push('Insufficient evidence.');
-      for(const item of items){
+      const excerpts=turn.response.passages||[];
+      if(!items.length)lines.push(turn.action==='retrieve'?'No matching passages.':
+        excerpts.length?'No verified answer. Matching passages follow.':'No verified answer.');
+      for(const item of items.length?items:excerpts){
         lines.push(item.text);
         for(const ref of item.citations||[item]){
           lines.push('> '+ref.file+' · '+(ref.page?'Page '+ref.page:'Lines '+(ref.quote_start??ref.start)+'–'+(ref.quote_end??ref.end))

@@ -21,6 +21,8 @@ except ImportError as exc:
 
 class LibraryTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch("rag_training.model_management.POLICY",
+                                Path(self.enterContext(TemporaryDirectory())) / "policy.json"))
         self.configure()
 
     def configure(self, **limits):

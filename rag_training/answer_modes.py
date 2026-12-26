@@ -3,7 +3,7 @@ import re
 from copy import copy
 from typing import Literal
 
-from .grounding import terms
+from .grounding import search_topic, terms
 from .providers import generation_input
 from .runtime import event
 
@@ -16,7 +16,7 @@ COMPARISON = re.compile(r"\b(compare|versus|vs|differences?|contrast|both|across
 
 def coverage_scores(question, texts):
     """Blend term coverage with original rank so semantic matches retain weight."""
-    wanted = terms(question)
+    wanted = terms(search_topic(question))
     return [0.55 / (1 + i * 0.25) + 0.45 * len(wanted & terms(text)) / max(1, len(wanted))
             for i, text in enumerate(texts)]
 
@@ -52,7 +52,7 @@ def fit_evidence(prompt, passages, mode, *, question=None):
     """Retain whole passages and original citation IDs. Never split a linked path."""
     limit = INPUT_BYTES[mode]
     if mode == "quick" and question and not COMPARISON.search(question) and question.count("?") <= 1:
-        wanted = terms(question)
+        wanted = terms(search_topic(question))
         # Narrow a simple lookup only when one passage covers every lexical anchor.
         if len(wanted) >= 2 and not any(p.get("_chain") for p in passages):
             matches = [p for p in passages if wanted <= terms(p["text"])]

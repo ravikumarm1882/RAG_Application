@@ -117,6 +117,7 @@ class Claim(BaseModel):
 
 
 class Answer(BaseModel):
+    passages: list[Passage] | None = None
     evidence_confidence: Literal["direct", "partial"] | None = None
     status: Literal["answered", "insufficient_evidence"]
     claims: list[Claim]
@@ -506,6 +507,8 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
                 presentation=saved.model_dump(include=set(preferences.Presentation.model_fields)))
             pipeline = answer_modes.configure(pipeline, profile, query.question,
                                               automatic_length=saved.length == "auto")
+            if isinstance(query, ChatQuery):
+                pipeline.answer_sources = []
             if query.local_model and query.local_model not in await execute(routing.choices):
                 raise HTTPException(422, "Choose an available approved local model.")
             task = routing.classify(profile, query.question, saved.language)
@@ -516,7 +519,10 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
                 raise HTTPException(422, "Answer modes require Private AI.")
             claims = await query_user(request, pipeline, pipeline.ask, query)
         if not claims:
-            return {"status": "insufficient_evidence", "claims": []}
+            result = {"status": "insufficient_evidence", "claims": []}
+            if ai_mode == "private" and isinstance(query, ChatQuery) and pipeline.answer_sources:
+                result["passages"] = pipeline.answer_sources[:3]
+            return result
         return {"status": "answered", "claims": claims, "evidence_confidence": confidence(claims)}
 
     if google:

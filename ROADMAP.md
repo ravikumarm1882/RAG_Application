@@ -2,13 +2,21 @@
 
 ## Resume here
 
+**Current - 26 December 2026.** [v1.19.1.1](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.1.1) prepared on `fix/v1.19.1.1-policy-retrieval` from main `2ec5d9d`. Conversational query cleanup, separate empty search and unverified answer messages, scoped excerpts for unverified answers and low model capacity, and test policy isolation. No migration or reindex required.
+
+**Verification.** 217 tests passed with disposable PostgreSQL (stopped). Browser fixtures passed at 390 and 1280 pixels. Both copied indexes passed the policy query in keyword and hybrid modes. A synthetic policy yielded a verified answer with explicit qwen2.5:3b. Automatic routing found insufficient memory. After adding a capacity fallback, all 217 tests passed again and the synthetic test returned a matching excerpt. Live signed-in chat remains unverified. No user configuration changed.
+
+**Next action.** Verify GitHub publication and quality checks. Keep docs/employee-handbook.pdf out of Git.
+
+### Previous release
+
 **Current - 26 December 2026.** [v1.19.1](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.1) published from commit `d07d054` on `feature/v1.19.1-resource-aware-local-routing` from main `7af0613`. [Intelligent local routing](MODEL_ROUTING.md) includes opt-in task and hardware rules, approved digest checks, a single backup, one-question selection, admin settings, help and updated guides. Fixed defaults remain active until configured.
 
 **Verification.** 213 tests passed with disposable PostgreSQL, now stopped. Browser checks passed at 390 and 1280 pixels. A temporary local Ollama policy selected qwen2.5:3b and returned the expected JSON. All five PDFs rebuilt and opened. Release metadata passed. GPU decisions use simulated tests. Live GPU behavior, production deployment and comparative quality and latency remain unverified.
 
 **Deployment.** On 26 December 2026 the user confirmed [migration 012](migrations/012_session_audit.sql) was applied to Supabase. Live sign-in, sign-out and audit history still need verification. IP recording defaults to off and audit retention to indefinite.
 
-**Next action.** [Publishing](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51910264281) and [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51910264282) passed. Stay on main until the next branch is requested. Keep docs/employee-handbook.pdf out of Git. No migration or environment changes for routing. The next planned phase is v1.19.2.
+**Next action.** [Publishing](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51910264281) and [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51910264282) passed. Maintenance work continues in the checkpoint above. Keep docs/employee-handbook.pdf out of Git. No migration or environment changes for routing. The next planned phase is v1.19.2.
 
 ### Earlier checkpoints
 

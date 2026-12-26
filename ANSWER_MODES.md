@@ -4,6 +4,10 @@
 
 Use [Customize answer](ANSWER_CUSTOMIZATION.md) to choose a layout independently of depth. Supported direct comparisons and reporting deadlines can use exact retrieved lines without invoking Ollama. Generation timings are absent on these requests.
 
+If automatic routing cannot fit a model in memory or a cited answer cannot be verified, signed-in Private AI chat may display up to three matching excerpts from the same search. These are source text for review. They are saved and exported with the turn under the same chat history settings. No second search or model request is needed. An empty passage search has a separate message. Choose **Matching passages** and press **Send** for a fresh search. Regenerate, Simplify and More detail always request answers.
+
+Automatic retrieval ignores introductory phrases like "Ge me" and trailing phrases like "from the document" when a concrete subject remains. The original wording is preserved in chat. File selection, numerical and citation checks still apply.
+
 Use **Answer with citations** in chat. Choose a mode above Send. That choice applies to the next question. Chat then returns to your saved default, even when you cancel a request. **Matching passages** uses the normal workspace search settings without generating an answer.
 
 To save a default across workspaces, sign in and open **My profile → Private AI preferences → Default answer mode**. Save your changes. Use [Workspace answer defaults](WORKSPACE_PREFERENCES.md) to choose a different mode in one workspace. Explicit workspace choices survive a profile reset. Existing users start with Balanced. Resetting personal preferences restores Balanced and clears other personal choices too.

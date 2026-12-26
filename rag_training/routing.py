@@ -18,6 +18,10 @@ GIB = 1024 ** 3
 _request = ContextVar("local_route", default=None)
 
 
+class NoModelCapacity(RuntimeError):
+    """No approved local model fits the available memory."""
+
+
 class Routing(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     enabled: bool = False
@@ -155,7 +159,7 @@ def candidates():
                 resident.add(name)
     names = rank(p, rows, task, resources(), resident)
     if not names:
-        raise RuntimeError("No approved local model fits available resources.")
+        raise NoModelCapacity("No approved local model fits available resources.")
     yield names[0]
     if p.routing.fallback and len(names) > 1 and policy() == p and names[1] in eligible(p, tags()):
         yield names[1]

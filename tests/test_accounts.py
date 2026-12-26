@@ -1293,6 +1293,22 @@ class DatabaseTests(unittest.TestCase):
                 job = db.execute("SELECT email_digest FROM docgems.account_deletions WHERE user_id=%s", (uid,)).fetchone()
                 self.assertEqual(job["email_digest"], digest(f"{uid}@example.org"))
 
+    def test_unverified_chat_can_show_sources(self):
+        user = self.login(self.member)
+        question = {"action": "ask", "question": "Ge me Policy details from the document", "temporary": True}
+        passage = dict(id="S1", file="rules.pdf", start=1, end=2, text="Policy requires approval.")
+        with patch("rag_training.api.RAGPipeline.retrieve", return_value=[passage]), patch(
+                "rag_training.api.RAGPipeline.answer_passages", return_value=[]):
+            response = user.post("/v1/chats/send", headers=POST, json=question)
+            self.assertEqual(response.status_code, 200, response.text)
+            data = response.json()["response"]
+            self.assertEqual(data["status"], "insufficient_evidence")
+            self.assertEqual(data["claims"], [])
+            self.assertEqual(data["passages"][0]["text"], passage["text"])
+            question["action"] = "retrieve"
+            result = user.post("/v1/chats/send", headers=POST, json=question)
+            self.assertEqual(result.json()["response"][0]["text"], passage["text"])
+
     def test_saved_chats(self):
         user = self.login(self.member)
         admin = self.login(self.owner)

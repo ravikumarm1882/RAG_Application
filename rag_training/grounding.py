@@ -88,6 +88,14 @@ def terms(text):
     return result
 
 
+def search_topic(question):
+    """Strip request framing only when a searchable subject remains."""
+    topic = re.sub(r"^(?:please\s+)?(?:ge|give|get|show|tell)\s+me\s+", "", question.strip(), flags=re.I)
+    topic = re.sub(r"\s+(?:from|in)\s+(?:the|this|my|these)\s+(?:uploaded\s+)?"
+                   r"(?:documents?|files?|pdfs?)\s*([?.!]*)$", r"\1", topic, flags=re.I)
+    return topic if terms(topic) else question
+
+
 def transposed(word, available):
     if not 5 <= len(word) <= 40 or not word.isalpha():
         return False
@@ -97,6 +105,8 @@ def transposed(word, available):
 
 def relevant(question, evidence, *, query=True):
     """Require concrete anchors, allowing minor typos and common paraphrases."""
+    if query:
+        question = search_topic(question)
     subject = question.partition("?")[0]
     requested = terms(subject)
     available = terms(evidence)
