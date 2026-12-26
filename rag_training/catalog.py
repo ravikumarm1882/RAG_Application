@@ -60,7 +60,9 @@ def describe(root, path):
 
 def storage_totals(root, files):
     files = list(files)
-    archived = sum(logical_size(v) for p in files for v in versions(root, p))
+    from .document_storage import trash
+    archived = sum(row["bytes"] for row in trash(root))
+    archived += sum(logical_size(v) for p in files for v in versions(root, p))
     return dict(storage=sum(logical_size(p) for p in files) + archived,
                 archived=archived, documents=len(files))
 

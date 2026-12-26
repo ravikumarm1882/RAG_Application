@@ -2,7 +2,19 @@
 
 ## Resume here
 
-**Current.** Published [v1.19.12](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.12) at `0959da8` via [PR #2](https://github.com/ravikumarm1882/RAG_Application/pull/2). On main. Release branch `feature/v1.19.12-cloud-monitoring-backups`. [Operations](OPERATIONS.md) covers hosted super admin health, performance, alert thresholds and history, SMTP, coordinated encrypted archives, optional OCI upload, scheduling and isolated recovery. [Windows Docker lab](DOCKER_LAB.md) uses disposable loopback-only PostgreSQL and Qdrant. Keep docs/employee-handbook.pdf out of Git.
+**Current.** Implemented v1.19.12.1–5 locally on `feature/v1.19.12.1-5-storage-workers` from 20f8025. Release v1.19.12.5 authorized for publication with live staging verification pending. Keep v1.20.0 on hold pending live staging validation. Preserve unrelated untracked handbook and output files. See [document operations](DOCUMENT_OPERATIONS.md).
+
+1. v1.19.12.1 encrypted document storage, OCI integration and migration.
+2. v1.19.12.2 persistent queues and indexing workers.
+3. v1.19.12.3 retries, recovery and upload progress.
+4. v1.19.12.4 recycling, expiry, lifecycle and reconciliation.
+5. v1.19.12.5 isolation, performance, security and recovery validation in the disposable lab.
+
+**Verified locally.** Python discovery ran 306 tests with 46 skips using TEMP and TMP on F because C fell below the 1 GiB readiness threshold. The Docker lab passed all five checks, including encrypted document and pending job recovery with separate PostgreSQL and Qdrant targets. A subsequent mounted-source run passed 73 tests, followed by all seven storage tests including background processing and expiry. Browser checks passed at 1280 and 390 pixels. Release metadata, deployment script syntax and whitespace checks passed. Synthetic SQLite claim and completion across 128 jobs and eight owners measured 9.90 ms median and 15.95 ms p95.
+
+**Resume here.** Review storage capacity before more builds. No live settings, database or buckets changed. Apply migration 016 to isolated staging before enabling hosted jobs. Exercise real instance principal permissions, document migration, object integrity, tier changes and pruning with a dedicated staging prefix. Verify hosted worker restart under load, coordinated schedules, notification delivery and recovery before production. OCI replica tests used a fake client. Automatic mutation policies remain off by default.
+
+**Previous.** Published [v1.19.12](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.12) at `0959da8` via [PR #2](https://github.com/ravikumarm1882/RAG_Application/pull/2). On main. Release branch `feature/v1.19.12-cloud-monitoring-backups`. [Operations](OPERATIONS.md) covers hosted super admin health, performance, alert thresholds and history, SMTP, coordinated encrypted archives, optional OCI upload, scheduling and isolated recovery. [Windows Docker lab](DOCKER_LAB.md) uses disposable loopback-only PostgreSQL and Qdrant. Keep docs/employee-handbook.pdf out of Git.
 
 **Local verification.** All five Docker lab checks passed including 60 account tests and six operations tests. The lab restored PostgreSQL, files and a Qdrant snapshot and checked two workspace searches, member access, outsider denial and session exclusion. Desktop and mobile admin UI passed at 1280 and 390 pixels. 22 focused Windows checks passed after a Windows disk sampling fix. On main, [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51991697737), [container compatibility and recovery](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51991697794) and [publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51991697856) passed. No migration required.
 

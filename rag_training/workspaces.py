@@ -268,6 +268,9 @@ def register(app, access, job_access, execute, limits, factory):
                 target = directory(pipeline.owner, key)
                 rag = None
                 if sources(staged / "documents"):
+                    from . import document_storage
+                    if document_storage.enabled():
+                        document_storage.reconcile(staged / "documents", document_storage.Objects(), set(), True)
                     rag = factory(staged, strategy="auto", cloud_identity=target)
                     configure(rag, change)
                     pipeline.usage.run(rag.index, staged / "documents")

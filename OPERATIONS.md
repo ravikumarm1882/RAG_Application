@@ -1,5 +1,7 @@
 # Monitoring, alerts and disaster recovery
 
+See [document operations](DOCUMENT_OPERATIONS.md) for worker monitoring, lifecycle scheduling and required stops before backup or recovery.
+
 ## Super admin guide
 
 Sign in with Google on the hosted application. Open **Admin portal → Operations**. Refresh to load current readings. A new Google sign-in within 15 minutes is required for changes. Ordinary users and organization or platform administrators cannot view this dashboard. Operations records changes in the administrative audit log.

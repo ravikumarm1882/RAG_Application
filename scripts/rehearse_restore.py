@@ -1,5 +1,11 @@
 """Run only inside the disposable lab after the account integration suite."""
 import os
+import base64
+from io import BytesIO
+from types import SimpleNamespace
+from rag_training import document_crypto as crypto
+from rag_training.index_worker import Workers
+from rag_training.library import revision, sources
 from pathlib import Path
 import tempfile
 from unittest.mock import patch
@@ -40,7 +46,8 @@ def main():
             with tempfile.TemporaryDirectory() as tmp:
                 try:
                     os.chdir(tmp)
-                    vector_drill(config, key, source, dsn)
+                    with patch.dict(os.environ, DOCGEMS_DOCUMENT_KEYS=base64.b64encode(os.urandom(32)).decode()):
+                        vector_drill(config, key, source, dsn, str(owner))
                 finally:
                     os.chdir(initial)
             with psycopg.connect(dsn, row_factory=dict_row) as restored:
@@ -57,6 +64,7 @@ def main():
                 assert organizations.require(restored, owner, org) == "owner"
         finally:
             db.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(target)))
+            db.execute("DELETE FROM docgems.document_jobs WHERE owner=%s", (str(owner),))
             db.execute("DELETE FROM docgems.organizations WHERE id=%s", (org,))
             db.execute("DELETE FROM docgems.profiles WHERE id IN (%s,%s)", (owner, outsider))
             client = QdrantClient(url=config.url, check_compatibility=False)
@@ -66,7 +74,7 @@ def main():
                 client.close()
 
 
-def vector_drill(config, key, source, target):
+def vector_drill(config, key, source, target, uid):
     port = 6333
 
     def connect(_):
@@ -82,20 +90,40 @@ def vector_drill(config, key, source, target):
         for name in ("first", "second"):
             docs = Path(".rag/accounts") / name / "documents"
             docs.mkdir(parents=True)
-            (docs / "policy.txt").write_text(name + " policy")
+            path = docs / "policy.txt"
+            crypto.stage_file(docs, path, docs, BytesIO((name+" policy").encode()), crypto.prepare(docs)).replace(path)
             pipeline(name).index(docs)
+        base = Path(".rag/accounts")
+        root = base / uid / "documents"
+        root.mkdir(parents=True)
+        pending = root / "pending.txt"
+        staged = crypto.stage_file(root, pending, Path("."), BytesIO(b"pending document"), crypto.prepare(root))
+        def workers(dsn):
+            accounts = SimpleNamespace(connection=lambda: psycopg.connect(dsn, row_factory=dict_row))
+            return Workers(accounts, base)
+        job = workers(source).submit(root, SimpleNamespace(owner=base/uid, workspace="default"),
+                                     uid, revision(sources(root)), {pending: staged})
         archive = recovery.backup(Path(".rag"), Path("out"), source, key, config)
         port = 6335
         summary = recovery.restore(archive, key, Path("restored"), target, port)
         assert summary["snapshots"] == 1
         os.chdir("restored")
+        restored = workers(target)
+        assert restored.queue.history(uid, "default", job["id"])[0]["state"] == "queued"
+        folder = root / (".upload-job-"+job["id"])
+        assert (folder / "job").is_file()
+        raw = (folder / crypto.name_hash(root, pending)).read_bytes()
+        ring = crypto.keys()
+        assert crypto.unlock(raw, crypto.context(root, pending, crypto.library_id(root, ring)), ring) == b"pending document"
         for name in ("first", "second"):
             rag = pipeline(name)
             assert rag.store.ready()
             hits = rag.store.search(lambda: [1., 0.], 4, mode="hybrid", question="policy",
                                     files=["policy.txt"], include_vectors=True)
             assert len(hits) == 1 and hits[0]["text"] == name + " policy"
-            assert (Path(".rag/accounts") / name / "documents/policy.txt").read_text() == hits[0]["text"]
+            path = Path(".rag/accounts") / name / "documents/policy.txt"
+            with crypto.text_stream(path) as stream:
+                assert stream.read() == hits[0]["text"]
 
 
 if __name__ == "__main__":

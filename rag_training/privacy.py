@@ -297,8 +297,21 @@ class Privacy:
                         if path.resolve() == self.root.resolve() / str(uid):
                             try:
                                 from .vector_migrate import purge_owner
-                                purge_owner(path)
-                                shutil.rmtree(path)
+                                from .document_storage import purge_replicas
+                                from .index_worker import Writer, enabled
+                                guard = Writer(path) if enabled() else None
+                                if guard and not guard.acquire():
+                                    raise RuntimeError("Indexing active")
+                                try:
+                                    if guard:
+                                        db.execute("DELETE FROM docgems.document_jobs WHERE owner=%s OR actor=%s",
+                                                   (str(uid), str(uid)))
+                                    purge_replicas(path)
+                                    purge_owner(path)
+                                    shutil.rmtree(path)
+                                finally:
+                                    if guard:
+                                        guard.release()
                             except FileNotFoundError:
                                 pass
                             try:

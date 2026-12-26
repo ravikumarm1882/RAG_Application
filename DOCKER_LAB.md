@@ -1,5 +1,7 @@
 # Disposable DocGems lab for Windows
 
+The storage suite covers interrupted transfers, scoped replicas with a fake OCI client, PostgreSQL jobs, cancellation and encrypted restore. Use [document operations](DOCUMENT_OPERATIONS.md) for the separate scheduling benchmark and staging checks.
+
 Use Docker Desktop with the WSL 2 Linux engine and PowerShell 7.3 or newer. Start Docker Desktop first. From the repository root run
 
 ```powershell

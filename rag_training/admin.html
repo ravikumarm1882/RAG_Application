@@ -424,6 +424,22 @@ async function showOperations(){
       await api('operations/'+path,{});await load()
     });
   };
+  if(d.storage?.at){
+    const s=d.storage,usage=group('Document storage');
+    add(usage,'p',stamp(s.at)+' · '+s.bytes+' bytes · '+s.unindexed_files+' unindexed files · '+s.orphan_index_sources+' unmatched index sources');
+    add(usage,'p',s.forecast_30d===undefined?'Run maintenance again after an hour to estimate growth.':'30-day projection based on recent growth · '+s.forecast_30d+' bytes');
+  }
+  if(d.jobs){
+    const queue=group('Indexing jobs');
+    add(queue,'p','Workers seen in the last minute · '+d.workers+'. Priority applies within an account. Running jobs cannot be cancelled.');
+    for(const job of d.jobs){
+      const line=add(queue,'p',stamp(job.created)+' · '+job.id.slice(0,8)+' · '+job.state+' · attempt '+job.attempts+' ');
+      const base='jobs/'+job.id+'/';
+      if(job.state==='dead')action(line,'Retry',base+'retry');
+      if(['queued','retry'].includes(job.state))action(line,'Prioritize',base+'prioritize');
+      if(['queued','retry','dead'].includes(job.state))action(line,'Cancel',base+'cancel');
+    }
+  }
   const health=group('Service health');
   add(health,'p',d.enabled?'Last sample · '+stamp(m.at):'Monitoring disabled. Ask the operator to enable DOCGEMS_MONITORING.');
   if(m.at){

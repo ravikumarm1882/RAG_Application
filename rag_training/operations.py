@@ -162,6 +162,10 @@ class Monitor:
             services["Ollama"] = probe(lambda: model_management.inference_model() in model_management.tags())
             services["Embeddings"] = probe(lambda: model_management.installed(model_management.embedding()))
         jobs = sum(lib.latest.get("state") == "failed" for lib in app.state.libraries.copy().values())
+        workers = getattr(app.state, "workers", None)
+        if workers:
+            services["Index workers"] = probe(workers.online)
+            jobs += sum(row["state"] == "dead" for row in workers.queue.history())
         self.evaluate(services, {"CPU": psutil.cpu_percent(interval=0.2),
                       "Memory": psutil.virtual_memory().percent, "Disk": psutil.disk_usage(os.getcwd()).percent}, jobs)
 
@@ -184,7 +188,21 @@ def register(app, accounts, privacy, authorize, root, private):
         with accounts.connection() as db:
             if authorize(db, request)["role"] != "super_admin":
                 raise HTTPException(403, "Super admin required.")
-        return monitor.report()
+        report = monitor.report()
+        report["storage"] = read(monitor.root / "storage.json", {})
+        workers = getattr(app.state, "workers", None)
+        if workers:
+            report.update(jobs=workers.queue.history(), workers=workers.online())
+        return report
+
+    @app.post("/admin/operations/jobs/{job}/{action}")
+    def manage_job(request: Request, job: str, action: str):
+        workers = getattr(app.state, "workers", None)
+        if not workers or action not in ("prioritize", "cancel", "retry"):
+            raise HTTPException(404, "Action unavailable.")
+        permit(request, "operations_job_" + action)
+        workers.queue.change(job, action)
+        return {"saved": True}
 
     def permit(request, action):
         with privacy.scope(request, recent=True) as (db, uid, actor):

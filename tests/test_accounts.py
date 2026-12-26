@@ -456,6 +456,7 @@ class DatabaseTests(unittest.TestCase):
             self.db.execute(Path("migrations/013_workspace_performance.sql").read_text())
         self.db.execute(Path("migrations/014_organizations.sql").read_text())
         self.db.execute(Path("migrations/015_commercial.sql").read_text())
+        self.db.execute(Path("migrations/016_document_jobs.sql").read_text())
         self.config = dict(ENV, DOCGEMS_BOOTSTRAP_ID=str(self.owner),
                            DOCGEMS_INVITES=",".join(f"{u}@example.org" for u in
                                                    (self.owner, self.member, self.other)),
@@ -786,6 +787,55 @@ class DatabaseTests(unittest.TestCase):
         self.db.execute("DELETE FROM docgems.profiles WHERE id=%s", (self.member,))
         self.assertIsNone(self.db.execute("SELECT user_id FROM docgems.user_preferences "
                                          "WHERE user_id=%s", (self.member,)).fetchone())
+
+    def test_persistent_worker(self):
+        from rag_training.pipeline import RAGPipeline
+        import base64
+        import tempfile
+        self.config.update(DOCGEMS_JOB_QUEUE="true", DOCGEMS_INDEX_WORKERS="0", DOCGEMS_TRASH_DAYS="7",
+                           DOCGEMS_DOCUMENT_KEYS=base64.b64encode(os.urandom(32)).decode())
+        def factory(path, **opts):
+            return RAGPipeline(path, embedder=lambda _: [1., 0.], embedding_model="lab", **opts)
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, self.config, clear=True), \
+                patch("rag_training.api.ACCOUNT_ROOT", Path(tmp)), patch("rag_training.api.configured_pipeline", factory):
+            user = self.login(self.owner)
+            other = self.login(self.member)
+            path = "/v1/documents"
+            revision = user.get(path).json()["revision"]
+            headers = {**POST, "X-DocGems-Account": str(self.owner), "X-Document-Upload": "1"}
+            response = user.post(path+"/upload?revision="+revision, files={"files": ("lab.txt", b"Hello lab")},
+                                 headers=headers)
+            self.assertEqual(response.status_code, 202, response.text)
+            workers = user.app.state.workers
+            self.addCleanup(self.db.execute, "DELETE FROM docgems.document_jobs WHERE owner=%s", (str(self.owner),))
+            row = workers.queue.claim()
+            self.assertEqual(row["id"], response.json()["id"])
+            self.assertIsNone(workers.queue.claim())
+            self.assertEqual(other.get(path+"/activity").json()["jobs"], [])
+            with patch.object(workers.queue, "failure", side_effect=AssertionError("Worker failed")):
+                workers.process(row)
+            self.assertEqual(user.get(path+"/job").json()["state"], "complete")
+            self.assertNotIn(b"Hello lab", (Path(tmp)/str(self.owner)/"documents/lab.txt").read_bytes())
+            headers.pop("X-Document-Upload")
+            def change(action, **args):
+                current = user.get(path).json()["revision"]
+                result = user.post(path, headers=headers, json=dict(action=action, revision=current, **args))
+                self.assertEqual(result.status_code, 202, result.text)
+                with patch.object(workers.queue, "failure", side_effect=AssertionError("Mutation failed")):
+                    workers.process(workers.queue.claim())
+                self.assertEqual(user.get(path+"/job").json()["state"], "complete")
+            change("delete", name="lab.txt")
+            item = user.get(path+"/activity").json()["trash"][0]
+            self.assertEqual(other.get(path+"/activity").json()["trash"], [])
+            change("undelete", version=item["id"])
+            self.assertEqual(user.get(path+"/activity").json()["trash"], [])
+            self.assertEqual(user.get(path+"/download?name=lab.txt").content, b"Hello lab")
+            self.assertEqual(other.get(path+"/download?name=lab.txt").status_code, 404)
+            jobs = user.get("/admin/operations").json()["jobs"]
+            mine = user.get(path+"/activity").json()["jobs"]
+            self.assertEqual(len(mine), 3)
+            self.assertTrue({j["id"] for j in mine}.issubset({j["id"] for j in jobs}))
+            self.assertNotIn("lab.txt", str(jobs))
 
     def test_operations_permissions(self):
         with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp) / "accounts"), \

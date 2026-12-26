@@ -209,6 +209,10 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     async def lifespan(app):
         if google:
             google.accounts.open_pool()
+        workers = getattr(app.state, "workers", None)
+        if workers:
+            from .job_queue import setting
+            await run_in_threadpool(workers.start, setting("INDEX_WORKERS", 2, 0 if google else 1, 16))
         watcher = None
         if google and app.state.monitor.enabled:
             watcher = asyncio.create_task(app.state.monitor.run(app, google.accounts, app.state.monitor_private))
@@ -231,6 +235,8 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
                     with suppress(asyncio.CancelledError):
                         await task
             finally:
+                if workers:
+                    await run_in_threadpool(workers.stop)
                 if google:
                     await run_in_threadpool(google.accounts.close_pool)
 
@@ -313,6 +319,9 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
     personal = {}
     shared = {}
     team_locks = {}
+    from .index_worker import Writer, enabled as queued
+    def workspace_writer(path):
+        return Writer(path) if queued() else Lock()
     privacy = Privacy(google.accounts, personal, app) if google else None
     plan = plans() if google else None
 
@@ -350,7 +359,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             directory = workspaces.directory(owner, child or "default")
             if key not in shared:
                 pipeline = configured_pipeline(directory, strategy="auto")
-                pipeline.workspace_lock = team_locks.setdefault(base,Lock())
+                pipeline.workspace_lock = team_locks.setdefault(base, workspace_writer(owner))
                 pipeline.single_document = kind == "document"
                 pipeline.workspace = key
                 pipeline.owner = owner
@@ -359,13 +368,13 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
                 shared[key] = pipeline
             shared[key].usage.limits = plan("",budget)
             if uid not in personal:
-                personal[uid] = ({}, deque(), Lock())
+                personal[uid] = ({}, deque(), workspace_writer(path))
             return shared[key], personal[uid][1]
         config = await run_in_threadpool(workspaces.settings, path, key)
         if personalized:
             request.state.preferences = preferences.effective(account["preferences"], key)
         if uid not in personal:
-            personal[uid] = ({}, deque(), Lock())
+            personal[uid] = ({}, deque(), workspace_writer(path))
         spaces, history, writer = personal[uid]
         if key not in spaces:
             pipeline = configured_pipeline(workspaces.directory(path, key), strategy="auto")
@@ -434,6 +443,12 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         register_accounts(app, google)
     if local or google:
         root = Path(os.getenv("RAG_DOCS_DIR", "docs")) if local else None
+        if queued():
+            if google and not document_keys():
+                raise ValueError("Hosted queue requires document encryption")
+            from .index_worker import Workers
+            app.state.workers = Workers(google.accounts if google else None,
+                                        ACCOUNT_ROOT if google else root, local[0] if local else None)
         register_library(app, root, access, job_access, execute, limits)
 
     home_page = page_with_appearance("home.html")

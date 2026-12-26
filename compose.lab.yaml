@@ -62,6 +62,7 @@ services:
     volumes:
       - ./scripts/purge_organization.py:/tmp/lab/scripts/purge_organization.py:ro
       - ./scripts/rehearse_restore.py:/tmp/lab/rehearse_restore.py:ro
+      - ./tests/test_storage_workers.py:/tmp/lab/test_storage_workers.py:ro
       - ./tests/test_operations.py:/tmp/lab/test_operations.py:ro
       - ./migrations:/tmp/lab/migrations:ro
       - ./tests/test_accounts.py:/tmp/lab/test_accounts.py:ro

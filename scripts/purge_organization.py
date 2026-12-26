@@ -22,9 +22,13 @@ def purge(db, root, org, apply=False):
             return
         # API must be stopped. Keep access blocked if disk cleanup fails.
         db.execute("DELETE FROM docgems.conversations WHERE workspace=%s OR workspace LIKE %s",(key,key+".%"))
+        if db.execute("SELECT 1 WHERE to_regclass('docgems.document_jobs') IS NOT NULL").fetchone():
+            db.execute("DELETE FROM docgems.document_jobs WHERE owner=%s", (key,))
         db.execute("DELETE FROM docgems.organizations WHERE id=%s",(org,))
         if folder.exists():
             from rag_training.vector_migrate import purge_owner
+            from rag_training.document_storage import purge_replicas
+            purge_replicas(folder)
             purge_owner(folder)
             shutil.rmtree(folder)
 
