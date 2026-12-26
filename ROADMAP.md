@@ -2,7 +2,9 @@
 
 ## Resume here
 
-**Current.** v1.19.10.1 implemented locally on `fix/v1.19.10.1-readiness` from f0172cf. Profile-aware readiness and legacy vector count migration. All 19 focused tests and release metadata passed. Live development database and vector checks passed. Hosted profiles reject localhost as expected. Live hosted deployment unverified. Await release request. Keep docs/employee-handbook.pdf out of Git.
+**Current.** Published [v1.19.10.1](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.10.1) at `fcdb2fd` from `fix/v1.19.10.1-readiness`. On main. Next is v1.19.11 Oracle Cloud deployment and staging validation. Implementation has not started. Keep docs/employee-handbook.pdf out of Git.
+
+**Verification.** Profile-aware readiness and legacy embedded vector migration passed 19 focused tests. Local development checks passed against Supabase and Qdrant Cloud. Staging and production correctly rejected localhost. Live hosted deployment remains unverified. [Publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51967680521), [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51967680515) and [AMD64 and ARM64 container checks](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51967680508) passed.
 
 **Previous.** Published [v1.19.10](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.10) at `300b829` from `feature/v1.19.10-qdrant-integration`. On main. Next is v1.19.11 Oracle Cloud deployment and staging validation. No implementation started. Keep the existing Qdrant and summarization branches. Exclude docs/employee-handbook.pdf.
 
@@ -119,7 +121,7 @@ Private AI comes first. Keep inference local and external fallback disabled for 
 | | v1.19.9.2 | Released in v1.19.9.3 - Organization lifecycle, tenant isolation, roles, quotas and audit |
 | | v1.19.9.3 | Released in v1.19.9.3 - Containers, deployment profiles, ARM64 and configuration |
 | | v1.19.10 | Released - Qdrant Cloud integration |
-| | v1.19.10.1 | Implemented locally - Profile-aware readiness and legacy migration |
+| | v1.19.10.1 | Released - Profile-aware readiness and legacy migration |
 | | v1.19.11 | Planned - Oracle Cloud deployment |
 | | v1.19.12 | Planned - Cloud monitoring, backup and recovery |
 | 3 · Document productivity | v1.20.0 | Advanced document summarization |
