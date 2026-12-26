@@ -100,8 +100,8 @@ def register(privacy, root):
             raise HTTPException(503, "Workspace storage unavailable.")
         if key.startswith("org-"):
             from uuid import UUID
-            from .organizations import require
-            require(db, uid, UUID(key[4:]))
+            from .teams import access as team_access
+            team_access(db, uid, key)
         elif key != "default":
             workspaces.settings(owner, key)
         return key

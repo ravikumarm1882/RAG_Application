@@ -9,7 +9,8 @@ from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
-TABLES = ("organizations", "organization_members", "organization_invites", "organization_usage")
+TABLES = ("organizations", "organization_members", "organization_invites", "organization_usage",
+          "team_spaces", "team_grants", "member_usage", "organization_events")
 
 
 def configuration():
@@ -80,7 +81,10 @@ def schema(db):
           AND c.relrowsecurity AND c.relowner <> current_user::regrole
           AND has_table_privilege(c.oid,'SELECT') AND has_table_privilege(c.oid,'INSERT')
     """, (list(TABLES),)).fetchall()
-    return {r[0] for r in rows} == set(TABLES)
+    if {r[0] for r in rows} != set(TABLES):
+        return False
+    return db.execute("SELECT has_table_privilege('docgems.team_grants','DELETE') AND "
+                      "has_table_privilege('docgems.member_usage','UPDATE')").fetchone()[0]
 
 
 def database():
@@ -112,7 +116,7 @@ def report(live=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--database", action="store_true", help="Check backend privileges and migration 014 online")
+    parser.add_argument("--database", action="store_true", help="Check backend privileges and migration 015 online")
     args = parser.parse_args()
     load_dotenv(Path(".env"))
     result = report(args.database)

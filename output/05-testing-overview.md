@@ -8,7 +8,7 @@ Use `python -m scripts.recall --check` to compare hybrid evidence recall. CI pub
 
 Verify automatic routing with fixed hardware fixtures and a local Ollama request. Check manual selection resets after submission at both browser widths.
 
-v1.19.9 has 267 tests, 41 using isolated PostgreSQL. Check cloud readiness and shared access. Verify preference persistence, account isolation, export and key rotation before release.
+v1.19.9.3 has 274 tests, 44 using isolated PostgreSQL. Check cloud readiness and shared access. Verify preference persistence, account isolation, export and key rotation before release.
 
 ## Run locally
 

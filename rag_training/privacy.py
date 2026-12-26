@@ -229,8 +229,15 @@ class Privacy:
                                          "WHERE user_id=%s ORDER BY 1", (uid,)).fetchall()
             # Do not return organization transcripts after membership is revoked.
             if any(row["workspace"].startswith("org-") for row in data["conversations"]):
-                allowed = {"org-" + str(r["org_id"]) for r in db.execute(
-                    "SELECT org_id FROM docgems.organization_members WHERE user_id=%s", (uid,))}
+                from .teams import access
+                allowed = set()
+                for key in {r["workspace"] for r in data["conversations"] if r["workspace"].startswith("org-")}:
+                    try:
+                        access(db,uid,key)
+                        allowed.add(key)
+                    except HTTPException as exc:
+                        if exc.status_code not in (403,404):
+                            raise
                 data["conversations"] = [row for row in data["conversations"]
                                          if not row["workspace"].startswith("org-") or row["workspace"] in allowed]
                 visible = {row["id"] for row in data["conversations"]}

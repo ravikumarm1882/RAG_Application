@@ -28,6 +28,7 @@ class Invitation(BaseModel):
 
 
 class Acceptance(BaseModel):
+    decline: bool = False
     code: str = Field(min_length=1, max_length=128)
 
 
@@ -40,8 +41,8 @@ def installed(db):
 
 
 def ensure(db):
-    if not installed(db):
-        raise HTTPException(503, "Apply migration 014 to enable organizations.")
+    if not installed(db) or not db.execute("SELECT to_regclass('docgems.team_spaces') AS ok").fetchone()["ok"]:
+        raise HTTPException(503, "Apply migrations 014 and 015 to enable organizations.")
 
 
 def scope(db, org):
@@ -67,15 +68,19 @@ def require(db, uid, org, *, manage=False):
     return row["role"]
 
 
-def authorize(accounts, uid, key, write):
-    org = UUID(key[len(PREFIX):])
+def authorize(accounts, uid, key, write, route="", target=None):
+    from .teams import access, event
+    org = UUID(key[4:].split(".")[0])
     with accounts.connection() as db:
         db.execute("SELECT set_config('docgems.account',%s,true)", (uid,))
-        role = require(db, uid, org)
+        ensure(db)
+        row, role = access(db, uid, key)
         if write and role == "viewer":
             raise HTTPException(403, "Only editors and managers can change shared documents.")
-        row = db.execute("SELECT name FROM docgems.organizations WHERE id=%s", (org,)).fetchone()
-        return Settings(name=row["name"])
+        if route in ("/v1/documents/preview","/v1/documents/download","/v1/documents/analyze",
+                     "/v1/ask","/v1/retrieve","/v1/chats/send") or write:
+            event(db, org, uid, "requested."+route.split("/")[-1], target or key)
+        return Settings(name=row["name"]), row["limits"], row.get("kind")
 
 
 class SharedUsage(Usage):
@@ -96,6 +101,19 @@ class SharedUsage(Usage):
                 for period in ("daily", "monthly"):
                     if counts[period] >= self.limits[period]:
                         raise HTTPException(429, f"Organization {period} question limit reached.")
+                from .teams import actor
+                uid = actor.get()
+                if not uid:
+                    raise HTTPException(403, "Missing organization identity.")
+                member = db.execute("SELECT daily_cap FROM docgems.organization_members WHERE org_id=%s AND user_id=%s",
+                                    (self.uid,uid)).fetchone()
+                if not member:
+                    raise HTTPException(403, "Membership required.")
+                n = db.execute("""INSERT INTO docgems.member_usage AS m VALUES (%s,%s,%s,1)
+                        ON CONFLICT(org_id,user_id,usage_day) DO UPDATE SET questions=m.questions+1
+                        RETURNING questions""",(self.uid,uid,day)).fetchone()["questions"]
+                if member["daily_cap"] and n > member["daily_cap"]:
+                    raise HTTPException(429,"Member daily limit reached.")
                 db.execute("""INSERT INTO docgems.organization_usage AS u(org_id,usage_day,questions)
                               VALUES (%s,%s,1) ON CONFLICT(org_id,usage_day)
                               DO UPDATE SET questions=u.questions+1""", (self.uid, day))
@@ -122,17 +140,30 @@ def proof(code, email):
 
 def register(app, privacy):
     from fastapi import APIRouter
+    from . import teams
     router = APIRouter(prefix="/v1/organizations")
 
     @router.get("")
     def organizations(request: Request):
         with privacy.scope(request) as (db, uid, _):
             ensure(db)
-            return db.execute("""
-                SELECT o.id,o.name,m.role FROM docgems.organization_members m
+            rows = db.execute("""
+                SELECT o.id,o.name,o.branding,o.suspended,o.delete_after,m.role FROM docgems.organization_members m
                 JOIN docgems.organizations o ON o.id=m.org_id
                 WHERE m.user_id=%s ORDER BY o.name,o.id
             """, (uid,)).fetchall()
+
+            for row in rows:
+                scope(db,row["id"])
+                row["spaces"] = db.execute("""
+                    SELECT s.id,s.name,s.kind,s.creator,
+                      CASE WHEN g.role='viewer' THEN 'viewer' ELSE %s::text END AS role
+                    FROM docgems.team_spaces s LEFT JOIN docgems.team_grants g
+                    ON g.org_id=s.org_id AND g.space_id=s.id AND g.user_id=%s
+                    WHERE s.org_id=%s AND (s.kind='shared' OR s.creator=%s OR
+                    (s.kind<>'private' AND g.role IS NOT NULL)) ORDER BY s.name
+                """,(row["role"],uid,row["id"],uid)).fetchall()
+            return rows
 
     @router.post("", status_code=201)
     def create(request: Request, change: Name):
@@ -140,10 +171,10 @@ def register(app, privacy):
             ensure(db)
             org = uuid4()
             scope(db, org)
-            if not db.execute("""INSERT INTO docgems.organizations(id,name,owner_id) VALUES (%s,%s,%s)
-                                 ON CONFLICT(owner_id) DO NOTHING RETURNING id""",
-                              (org, change.name, uid)).fetchone():
-                raise HTTPException(409, "You already own an organization.")
+            teams.owner_limit(db,uid)
+            db.execute("INSERT INTO docgems.organizations(id,name,owner_id) VALUES (%s,%s,%s)",
+                       (org, change.name, uid))
+            teams.event(db,org,uid,"created")
             db.execute("INSERT INTO docgems.organization_members VALUES (%s,%s,'owner')", (org, uid))
             return {"id": org, "name": change.name, "role": "owner"}
 
@@ -160,10 +191,17 @@ def register(app, privacy):
             db.execute("SELECT id FROM docgems.organizations WHERE id=%s FOR UPDATE", (org,))
             invite = db.execute("""
                 DELETE FROM docgems.organization_invites WHERE org_id=%s AND proof=%s AND expires_at>now()
-                RETURNING role
+                RETURNING role,id
             """, (org, proof(code, user["email"]))).fetchone()
             if not invite:
                 raise HTTPException(404, "Invalid or expired invitation.")
+            teams.event(db,org,uid,"declined" if change.decline else "accepted",invite["id"])
+            if change.decline:
+                return {"declined": True}
+            limits = teams.active(db,org)["limits"]
+            n = db.execute("SELECT count(*) AS n FROM docgems.organization_members WHERE org_id=%s",(org,)).fetchone()["n"]
+            if n >= limits.get("members",25):
+                raise HTTPException(409,"Member limit reached.")
             if not db.execute("""INSERT INTO docgems.organization_members VALUES (%s,%s,%s)
                                  ON CONFLICT DO NOTHING RETURNING user_id""", (org, uid, invite["role"])).fetchone():
                 raise HTTPException(409, "Already a member.")
@@ -174,7 +212,7 @@ def register(app, privacy):
         with privacy.scope(request) as (db, uid, _):
             require(db, uid, org, manage=True)
             rows = db.execute("""
-                SELECT p.id,p.display_name,p.email,p.protected,m.role AS membership
+                SELECT p.id,p.display_name,p.email,p.protected,m.daily_cap,m.role AS membership
                 FROM docgems.organization_members m JOIN docgems.profiles p ON p.id=m.user_id
                 WHERE org_id=%s ORDER BY p.id
             """, (org,)).fetchall()
@@ -182,8 +220,16 @@ def register(app, privacy):
                 privacy.accounts.crypto.profile(row)
             invites = db.execute("""SELECT id,role,expires_at FROM docgems.organization_invites
                                     WHERE org_id=%s AND expires_at>now() ORDER BY expires_at""", (org,)).fetchall()
-            return {"members": [{"id": r["id"], "name": r["display_name"], "email": r["email"],
-                                 "role": r["membership"]} for r in rows], "invites": invites}
+            activity = db.execute("""SELECT action,actor,target,occurred_at FROM docgems.organization_events
+                    WHERE org_id=%s ORDER BY occurred_at DESC LIMIT 100""",(org,)).fetchall()
+            counts = db.execute("""SELECT user_id,sum(questions) AS n FROM docgems.member_usage
+                    WHERE org_id=%s AND usage_day>=date_trunc('month',now() AT TIME ZONE 'UTC')::date
+                    GROUP BY user_id""",(org,)).fetchall()
+            used = {r["user_id"]:int(r["n"]) for r in counts}
+            grants = db.execute("""SELECT g.* FROM docgems.team_grants g JOIN docgems.team_spaces s
+                   ON g.space_id=s.id AND g.org_id=s.org_id WHERE g.org_id=%s AND s.creator=%s""",(org,uid)).fetchall()
+            return {"events":activity, "grants":grants, "members": [{"id": r["id"], "name": r["display_name"], "email": r["email"],
+                                 "role": r["membership"], "daily_cap":r["daily_cap"], "monthly":used.get(r["id"],0)} for r in rows], "invites": invites}
 
     @router.post("/{org}/invite")
     def issue(request: Request, org: UUID, change: Invitation):
@@ -192,25 +238,39 @@ def register(app, privacy):
             if role != "owner" and change.role == "admin":
                 raise HTTPException(403, "Only an owner can appoint admins.")
             email = change.email.lower()
-            if email == user["email"].lower() or email not in privacy.accounts.invited:
+            if (email == user["email"].lower() or email not in privacy.accounts.invited
+                    or any(c in email for c in ",;<>\r\n") or email.count("@")!=1):
                 raise HTTPException(422, "Choose another eligible DocGems account.")
             code = str(org) + "." + secrets.token_urlsafe(32)
             invitation = uuid4()
-            db.execute("""INSERT INTO docgems.organization_invites(id,org_id,issuer,proof,role)
-                          VALUES (%s,%s,%s,%s,%s)""", (invitation, org, uid, proof(code, email), change.role))
-            return {"id": invitation, "code": code}
+            teams.active(db,org)
+            recipient = proof(str(org),email)
+            prior = db.execute("SELECT role FROM docgems.organization_invites WHERE org_id=%s AND recipient=%s",
+                               (org,recipient)).fetchone()
+            if prior and prior["role"]=="admin" and role!="owner":
+                raise HTTPException(403,"Owner required.")
+            db.execute("DELETE FROM docgems.organization_invites WHERE org_id=%s AND recipient=%s",(org,recipient))
+            db.execute("""INSERT INTO docgems.organization_invites(id,org_id,issuer,proof,role,recipient)
+                          VALUES (%s,%s,%s,%s,%s,%s)""", (invitation,org,uid,proof(code,email),change.role,recipient))
+            teams.event(db,org,uid,"resent" if prior else "invited",invitation)
+            sent = teams.deliver(email,code)
+            return {"id":invitation,"sent":sent,**({} if sent else {"code":code})}
 
     @router.post("/{org}/invites/{invitation}/revoke")
     def revoke(request: Request, org: UUID, invitation: UUID):
         with privacy.scope(request) as (db, uid, _):
             require(db, uid, org, manage=True)
-            db.execute("DELETE FROM docgems.organization_invites WHERE id=%s AND org_id=%s", (invitation, org))
+            if not db.execute("DELETE FROM docgems.organization_invites WHERE id=%s AND org_id=%s RETURNING id",
+                              (invitation, org)).fetchone():
+                raise HTTPException(404,"Invitation unavailable.")
+            teams.event(db,org,uid,"revoked",invitation)
             return {"revoked": True}
 
     @router.post("/{org}/members/{member}")
     def update(request: Request, org: UUID, member: UUID, change: Change):
         with privacy.scope(request) as (db, uid, _):
             actor = require(db, uid, org, manage=True)
+            teams.active(db,org)
             target = db.execute("SELECT role FROM docgems.organization_members WHERE org_id=%s AND user_id=%s",
                                 (org, member)).fetchone()
             if not target:
@@ -219,8 +279,7 @@ def register(app, privacy):
                     (target["role"] == "admin" or change.role in MANAGERS)):
                 raise HTTPException(403, "Only the owner can manage administrators or transfer ownership.")
             if change.role == "owner":
-                if db.execute("SELECT 1 FROM docgems.organizations WHERE owner_id=%s", (member,)).fetchone():
-                    raise HTTPException(409, "This member already owns an organization.")
+                teams.owner_limit(db,member)
                 from psycopg.errors import UniqueViolation
                 try:
                     db.execute("UPDATE docgems.organizations SET owner_id=%s WHERE id=%s", (member, org))
@@ -235,6 +294,8 @@ def register(app, privacy):
                            (change.role, org, member))
             # Prevent old grants from restoring prior access after changes.
             db.execute("DELETE FROM docgems.organization_invites WHERE org_id=%s", (org,))
+            teams.event(db,org,uid,"member."+change.role,member)
             return {"updated": True}
 
+    teams.register(router,privacy)
     app.include_router(router)

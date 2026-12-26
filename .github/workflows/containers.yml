@@ -1,0 +1,34 @@
+name: Container compatibility
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  container:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          sh -n deploy/service.sh
+          docker compose config --quiet
+          docker build -t docgems:smoke .
+          docker run --rm docgems:smoke --check
+          docker run --rm --entrypoint python docgems:smoke -c "import platform,onnxruntime,psycopg; print(platform.machine())"
+          docker run -d --name smoke docgems:smoke
+          trap 'docker rm -f smoke' EXIT
+          for i in $(seq 1 30); do
+            if docker exec smoke python -m rag_training.server --probe; then exit 0; fi
+            sleep 2
+          done
+          docker logs smoke
+          exit 1

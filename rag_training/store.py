@@ -16,6 +16,15 @@ from .runtime import check_time, event, remaining, stage
 from .search_index import SearchIndex
 
 
+# qdrant-client 1.20.0 probes SQLite with a context manager that does not
+# close its temporary connection. CPython 3.11+ exposes the same runtime mode.
+import sys
+if sys.version_info >= (3, 11):
+    import sqlite3
+    from qdrant_client.local.persistence import CollectionPersistence
+    if CollectionPersistence.CHECK_SAME_THREAD is None:
+        CollectionPersistence.CHECK_SAME_THREAD = sqlite3.threadsafety != 3
+
 COLLECTION = "passages"
 FORMAT_VERSION = 1
 PAYLOAD_FIELDS = ("file", "start", "end", "text")

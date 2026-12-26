@@ -188,6 +188,7 @@ def desktop(window, services):
     events = Queue()
     busy = True
     probing = False
+    failures = 0
 
     def progress(text):
         events.put(("status", text))
@@ -238,13 +239,18 @@ def desktop(window, services):
             stop()
 
     def poll():
-        nonlocal busy, probing
+        nonlocal busy, probing, failures
         while not events.empty():
             event, text = events.get()
             if event == "health":
                 probing = False
                 if not busy:
+                    failures = failures+1 if "DocGems unavailable" in text else 0
                     status.set(text + "\n" + services.origin)
+                    if failures == 3 and services.thread:
+                        if messagebox.askyesno("DocGems unresponsive",
+                                "Three health checks failed. Try a graceful restart? Active requests may stop."):
+                            run(lambda: services.restart(progress), "ready")
                 continue
             if event == "exit":
                 window.destroy()

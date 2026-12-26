@@ -147,3 +147,11 @@ body[data-org-role="viewer"] :is(a[href="/documents/upload"],#attachPick,#reinde
 .orgPanel details{margin-top:1rem}
 .orgPanel summary{cursor:pointer;font-weight:600}
 #summaryView :is(input,select,button){max-width:100%;margin:.3rem}
+
+#stage[aria-busy=true] #summaryView:empty,#library[aria-busy=true] #documents:empty,
+#stage[aria-busy=true] #history:empty{
+  min-height:160px;background:repeating-linear-gradient(180deg,var(--tint) 0 36px,transparent 36px 48px);
+  border-radius:12px;animation:dg-pulse 1.4s ease-in-out infinite alternate
+}
+@keyframes dg-pulse{to{opacity:.56}}
+@media(prefers-reduced-motion:reduce){#stage[aria-busy=true] *{animation:none!important}}

@@ -140,7 +140,7 @@ class RAGPipeline:
         self, index_path=None, *, top_k=6, embedder=gemini_embed,
         generator=groq_generate, embedding_model=None,
         reranker=None, mmr_lambda=None, candidate_k=20, strict_rerank=False,
-        context_tokens=None, verify="quotes", cache_size=128,
+        context_tokens=None, verify="quotes", cache_size=None,
         trace=False, deadline=90,
         corrective=False, assessor=groq_assess, rewriter=groq_rewrite,
         strategy="standard", planner=groq_plan,
@@ -196,6 +196,11 @@ class RAGPipeline:
         self.embedder = embedder
         self.generator = generator
         self.embedding_model = embedding_model or EMBEDDING_MODEL
+        if cache_size is None:
+            import os as environment
+            cache_size = int(environment.getenv("DOCGEMS_CACHE_SIZE", "128"))
+            if cache_size > 4096:
+                raise ValueError("DOCGEMS_CACHE_SIZE must be 0-4096.")
         if type(cache_size) is not int or cache_size < 0:
             raise ValueError("cache_size must be a nonnegative integer.")
         self.store = QdrantStore(self.index_path, self.embedding_model, cache_size)

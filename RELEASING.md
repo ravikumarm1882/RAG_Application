@@ -1,5 +1,7 @@
 # Releasing DocGems
 
+**v1.19.9.1 through v1.19.9.3** See [commercial deployment and upgrade instructions](COMMERCIAL_READINESS.md). Apply migration 015 after 014 before using updated organization features.
+
 For v1.19.9 verify [cloud preflight](CLOUD_READINESS.md), organization encryption migration and disposable PostgreSQL role checks. No additional SQL migration is needed.
 
 v1.19.8 adds [Organizations](ORGANIZATIONS.md) for Supabase accounts. Apply migration 014 after 012, restart and verify shared access, invitation expiry and member removal before rollout.

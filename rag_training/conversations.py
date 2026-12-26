@@ -85,8 +85,8 @@ class Conversations:
             expire(db, uid, user["retention_days"])
             key = selected(request)
             if key.startswith("org-"):
-                from .organizations import require
-                require(db, uid, UUID(key[4:]))
+                from .teams import access as team_access
+                team_access(db, uid, key)
             elif key != "default":
                 settings(self.root / str(uid), key)
             # Require migration 007 before any scoped read or write.
@@ -194,8 +194,10 @@ class Conversations:
                 if len(matches) != len(chats):
                     with db.cursor(name="chat_search") as cursor:
                         cursor.itersize = 100
+                        remaining = {chat["id"] for chat in chats} - matches
                         cursor.execute("SELECT id,conversation_id,protected,question,revision,response "
-                                       "FROM docgems.turns WHERE user_id=%s", (uid,))
+                                       "FROM docgems.turns WHERE user_id=%s AND conversation_id=ANY(%s::uuid[])",
+                                       (uid, list(remaining)))
                         for row in cursor:
                             cid = row["conversation_id"]
                             if cid not in matches:
@@ -203,6 +205,9 @@ class Conversations:
                                 values = (row["question"], row["revision"] or "", *searchable(row["response"]))
                                 if any(term in value.casefold() for value in values):
                                     matches.add(cid)
+                                    remaining.discard(cid)
+                                    if not remaining:
+                                        break
                 rows = [chat for chat in chats if chat["id"] in matches]
                 if not page_size:
                     return rows

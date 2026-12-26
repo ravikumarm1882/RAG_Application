@@ -1008,7 +1008,7 @@ async function refreshUsage(){
     if(!response.ok)throw Error(response.status===409?'Indexing in progress. Refresh usage after it finishes.':'Usage unavailable. Please retry.');
     const {limits,used,warnings}=await response.json();
     if(version!==usageVersion)return;
-    byId('usageTitle').textContent='My usage · '+(limits.plan==='premium'?'Premium':'Free');
+    byId('usageTitle').textContent=(workspaceId.startsWith('org-')?'Organization usage · ':'My usage · ')+(limits.plan==='premium'?'Premium':'Free');
     const grid=byId('usageGrid');
     grid.replaceChildren();
     const alerts=[];
@@ -1342,7 +1342,9 @@ if(mode==='supabase'){
       if(routed&&!globalPage&&remembered?.startsWith('org-')){
         const response=await fetch('/v1/organizations',{headers:accountHeaders()});
         if(!response.ok)throw Error();
-        const org=(await response.json()).find(o=>'org-'+o.id===remembered);
+        const parent=(await response.json()).find(o=>'org-'+o.id===remembered.split('.')[0]);
+        if(!parent||parent.suspended||parent.delete_after)throw Error();
+        const org=remembered.includes('.')?parent.spaces.find(s=>s.id===remembered.split('.')[1]):parent;
         if(!org)throw Error();
         workspaceId=remembered;workspaceName=org.name;
         document.body.dataset.orgRole=org.role;
@@ -2134,16 +2136,24 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
       await new Promise(resolve=>setTimeout(resolve,800));
     }
   }
+  const pagedLibrary=()=>window.workspace&&location.pathname==='/documents';
+  function pageQuery(offset=0){
+    return '?'+new URLSearchParams({page_size:25,offset,folder:byId('folderFilter').value,
+      category:byId('categoryFilter').value,search:byId('findFile').value.trim(),
+      sort:['name','modified','size'][byId('docSort')?.selectedIndex||0]});
+  }
   async function resume(){
     const compact=window.workspace&&(location.pathname==='/documents/upload'||location.pathname.startsWith('/chat'));
-    const initial=await requestLibrary(null,false,workspaceId,compact?'?initial=true&compact=true':'?initial=true');
+    const detailQuery=window.workspace&&location.pathname.startsWith('/documents/')&&!compact?
+      '?initial=true&page_size=1&doc_id='+encodeURIComponent(location.pathname.split('/')[2]):null;
+    const initial=await requestLibrary(null,false,workspaceId,detailQuery|| (pagedLibrary()?pageQuery()+'&initial=true':compact?'?initial=true&compact=true':'?initial=true'));
     const job=initial.job||{};
     if(job.state==='running')return waitForJob(job.id);
     await refresh(initial);
     if(job.state==='failed')return 'Last job failed. '+job.detail;
   }
   async function refresh(initial){
-    state=initial||await requestLibrary();
+    state=initial||await requestLibrary(null,false,workspaceId,pagedLibrary()?pageQuery():'');
     window.workspace?.documents(state);
     byId('versionOutput').replaceChildren();
     const limits=state.limits;
@@ -2151,10 +2161,10 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
     byId('selection').textContent=picker.files.length?selectionText():
       'Markdown also supported • Up to '+limits.files+' files, '+Number((limits.batch/1048576).toFixed(3))+' MB total';
     list.replaceChildren();
-    const count=state.documents.filter(d=>d.chunks).length;
+    const count=state.indexed_count??state.documents.filter(d=>d.chunks).length;
     if(accountId){
       personalReady(Boolean(count));
-      byId('reindex').disabled=!state.documents.some(d=>d.present);
+      byId('reindex').disabled=!(state.source_count??state.documents.some(d=>d.present));
     }
     byId('counts').textContent=count+' indexed document'+(count===1?'':'s')+' \u00b7 '+state.chunks+' chunks';
     byId('indexed').textContent=state.indexed?'Index published '+new Date(state.indexed*1000).toLocaleString():'No index yet';
@@ -2162,7 +2172,7 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
     for(const [control,key,title] of [[folder,'folder','All folders'],[category,'category','All categories']]){
       const last=control.value;
       control.replaceChildren(new Option(title,''));
-      const values=new Set(state.documents.map(d=>d.labels?.[key]).filter(Boolean));
+      const values=new Set(state.facets?.[key]??state.documents.map(d=>d.labels?.[key]).filter(Boolean));
       for(const value of Array.from(values).sort())control.add(new Option(value,value));
       if(values.has(last))control.value=last;
     }
@@ -2171,18 +2181,26 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
       syncScope();return;
     }
     if(window.workspace&&location.pathname==='/documents/upload')return;
-    await filterDocs();
+    await filterDocs(0,state);
   }
-  async function filterDocs(offset=0){
+  let listingSequence=0;
+  async function filterDocs(offset=0,initial=null){
     const search=byId('findFile').value.trim();
     const folder=byId('folderFilter').value,category=byId('categoryFilter').value;
     let docs=state.documents;
-    if(search){
+    const seq=++listingSequence;
+    const paged=pagedLibrary()&&state.total!==undefined;
+    if(paged){
+      const page=initial||await requestLibrary(null,false,workspaceId,pageQuery(offset));
+      if(seq!==listingSequence)return;
+      docs=page.documents;
+      workspace.pager(list,offset,page.total,n=>run(()=>filterDocs(n)));
+    }else if(search){
       const res=await fetch('/v1/documents?'+new URLSearchParams({search}),{headers:accountHeaders()});
       if(!res.ok)throw Error('Search unavailable. Refresh the library.');
       docs=(await res.json()).documents;
     }
-    if(window.workspace){
+    if(window.workspace&&!paged){
       docs=docs.filter(d=>workspace.matches(d)&&(!folder||d.labels?.folder===folder)&&(!category||d.labels?.category===category));
       workspace.pager(list,offset,docs.length,n=>run(()=>filterDocs(n)));
       docs=docs.slice(offset,offset+25);
@@ -2195,7 +2213,7 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
       const head=append(row,'div','');head.className='flex between';
       const label=append(head,'label','');
       if(doc.present&&doc.chunks){
-        const box=append(label,'input','');box.type='checkbox';box.value=doc.name;
+        const box=append(label,'input','');box.type='checkbox';box.value=doc.name;box.checked=chosen.has(doc.name);
         box.onchange=()=>{if(box.checked)chosen.add(doc.name);else chosen.delete(doc.name);syncScope()};
       }
       append(label,'strong',doc.name);
@@ -2225,6 +2243,13 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
       if(!doc.present)continue;
       const view=append(actions,'button','Preview');
       view.onclick=()=>preview(doc.name,1,'',view);
+      const download=append(actions,'button','Download');
+      download.onclick=()=>run(async()=>{
+        const response=await fetch('/v1/documents/download?'+new URLSearchParams({name:doc.name}),{headers:accountHeaders()});
+        if(!response.ok)throw Error('Download unavailable.');
+        const link=document.createElement('a');link.download=doc.name;
+        link.href=URL.createObjectURL(await response.blob());link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000);
+      });
       if(document.body.dataset.orgRole==='viewer')continue;
       const edit=append(actions,'button','Organize');
       const remove=append(actions,'button','Delete');
@@ -2381,7 +2406,11 @@ if((mode==='development'||mode==='supabase') && location.protocol!=='file:'){
     bar.removeAttribute('value');bar.hidden=false;
     info.textContent='Checking documents...';
     try{info.textContent=await task()||''}
-    catch(error){watch.checked=false;info.textContent=error.message}
+    catch(error){
+      watch.checked=false;info.textContent=error.message+' ';
+      const retry=append(info,'button','Reload documents');retry.type='button';
+      retry.onclick=()=>run(resume);
+    }
     finally{
       busy=false;library.removeAttribute("aria-busy");byId('tools').disabled=!state;byId('refresh').disabled=list.inert=false;
       byId('working').hidden=true;

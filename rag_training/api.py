@@ -263,7 +263,10 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             if len(length) > len(str(limit)) or int(length) > limit:
                 return JSONResponse({"detail": "Request too large."}, status_code=413)
         try:
+            started = time.monotonic()
             response = await call_next(request)
+            if hasattr(request.state, "timings"):
+                request.state.timings.add(time.monotonic()-started)
         finally:
             if google and hasattr(request.state, "library_uid"):
                 privacy.leave(request.state.library_uid)
@@ -286,6 +289,7 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
 
     personal = {}
     shared = {}
+    team_locks = {}
     privacy = Privacy(google.accounts, personal, app) if google else None
     plan = plans() if google else None
 
@@ -309,22 +313,28 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             if route.startswith("/v1/workspaces"):
                 raise HTTPException(403, "Use personal workspace tools in your personal library.")
             write = request.method != "GET" and route.startswith("/v1/documents") and route != "/v1/documents/analyze"
-            config = await run_in_threadpool(authorize_org, google.accounts, uid, key, write)
+            from .teams import actor
+            actor.set(uid)
+            config, budget, kind = await run_in_threadpool(authorize_org, google.accounts, uid, key, write, route,
+                sha256(request.query_params["name"].encode()).hexdigest() if "name" in request.query_params else None)
             if personalized:
                 request.state.preferences = preferences.effective(account["preferences"], key)
             # The server resolves storage from the validated membership, never a client path.
-            owner = ACCOUNT_ROOT / key
-            if owner.resolve() != ACCOUNT_ROOT.resolve() / key:
+            base, _, child = key.partition(".")
+            owner = ACCOUNT_ROOT / base
+            if owner.resolve() != ACCOUNT_ROOT.resolve() / base:
                 raise HTTPException(503, "Organization storage unavailable.")
-            directory = workspaces.directory(owner, "default")
+            directory = workspaces.directory(owner, child or "default")
             if key not in shared:
                 pipeline = RAGPipeline(directory, strategy="auto")
-                pipeline.workspace_lock = Lock()
+                pipeline.workspace_lock = team_locks.setdefault(base,Lock())
+                pipeline.single_document = kind == "document"
                 pipeline.workspace = key
                 pipeline.owner = owner
                 workspaces.configure(pipeline, config)
-                pipeline.usage = SharedUsage(google.accounts, key[4:], plan("", {"plan": "free"}))
+                pipeline.usage = SharedUsage(google.accounts, base[4:], plan("",budget))
                 shared[key] = pipeline
+            shared[key].usage.limits = plan("",budget)
             if uid not in personal:
                 personal[uid] = ({}, deque(), Lock())
             return shared[key], personal[uid][1]
@@ -350,9 +360,17 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
         entry = local or await personal_entry(request)
         return entry[0]
 
+    def timed(request, entry):
+        from .diagnostics import Timings
+        pipeline = entry[0]
+        if not hasattr(pipeline,"timings"):
+            pipeline.timings = Timings()
+        request.state.timings = pipeline.timings
+        return entry
+
     async def authorize(request: Request, auth: HTTPAuthorizationCredentials = Depends(bearer)):
         if google:
-            return rate_limited(await personal_entry(request))
+            return rate_limited(timed(request,await personal_entry(request)))
         digest = None
         if auth:
             digest = sha256(auth.credentials.encode()).digest()
@@ -362,8 +380,8 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
             raise HTTPException(401, "Authentication required.", headers={"WWW-Authenticate": "Bearer"})
         return rate_limited(registry[digest])
 
-    async def development_access():
-        return rate_limited(local)
+    async def development_access(request: Request):
+        return rate_limited(timed(request,local))
 
     access = development_access if local else authorize
 
@@ -515,6 +533,12 @@ def create_app(pipelines=None, *, max_concurrent=4, per_minute=60):
                                        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
             "Referrer-Policy": "no-referrer",
         })
+
+    if google or local:
+        @app.get("/v1/diagnostics")
+        async def diagnostics(pipeline=Depends(access)):
+            from .diagnostics import check
+            return await run_in_threadpool(check, pipeline, google.accounts if google else None, ai_mode=="private")
 
     @app.get("/health")
     async def health():

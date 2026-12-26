@@ -4,12 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rag-training"
-version = "1.19.9"
+version = "1.19.9.3"
 description = "A training project for citation-backed retrieval and answer generation"
 requires-python = ">=3.10"
 dynamic = ["dependencies"]
 
 [project.optional-dependencies]
+vault = ["oci>=2.120,<3"]
 hnsw = ["faiss-cpu>=1.8,<2"]
 local = ["onnxruntime>=1.18,<2", "tokenizers>=0.20,<1", "numpy>=1.24"]
 evaluation = ["onnxruntime>=1.18,<2", "tokenizers>=0.20,<1", "numpy>=1.24"]

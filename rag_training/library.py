@@ -10,7 +10,7 @@ from threading import Lock, Thread
 from typing import Literal
 from uuid import uuid4
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Query, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
@@ -45,30 +45,67 @@ def revision(files):
     return digest.hexdigest()
 
 
-def inventory(root, pipeline, search="", compact=False):
+def inventory(root, pipeline, search="", compact=False, page_size=None, offset=0,
+              folder="", category="", sort="name", doc_id=""):
     files = sources(root)
     store = pipeline.store
     query = search.strip().casefold()
     generation = store.generation()
     cached = getattr(store, "_library_metadata", None)
     matches = set()
+    points = None
     if not query and generation and cached and cached[0] == generation and (store.path / generation).is_dir():
         _, counts, summaries, chunks = cached
     else:
         generation, points = store.snapshot(with_vectors=False)
         counts = Counter(p.payload["file"] for p in points)
         chunks = len(points)
-        parts = {}
-        for point in points:
-            payload = point.payload
-            parts.setdefault(payload["file"], []).append(payload)
-            if query and query in payload["text"].casefold():
-                matches.add(payload["file"])
-        summaries = {name: overview(items) for name, items in parts.items()}
+        if query:
+            matches = {p.payload["file"] for p in points if query in p.payload["text"].casefold()}
+        summaries = cached[2] if cached and cached[0] == generation else {}
         # Never share metadata between pipeline stores. Read labels and source state fresh.
         store._library_metadata = (generation, counts, summaries, chunks) if generation and chunks else None
+    names = sorted(set(files) | set(counts))
+    extra = {}
+    if page_size:
+        options = {k: set() for k in ("folder", "category")}
+        selected = []
+        for name in names:
+            labels = catalog.labels(root, files[name]) if name in files else {}
+            for k in options:
+                if labels.get(k):
+                    options[k].add(labels[k])
+            if folder and labels.get("folder") != folder or category and labels.get("category") != category:
+                continue
+            if doc_id and sha256(name.encode()).hexdigest() != doc_id:
+                continue
+            if query and name not in matches and not any(query in f.casefold() for f in (name, *labels.values())):
+                continue
+            selected.append(name)
+        if sort != "name":
+            def value(name):
+                if name not in files:
+                    return -1
+                return files[name].stat().st_mtime if sort == "modified" else logical_size(files[name])
+            selected.sort(key=value, reverse=True)
+        extra = dict(total=len(selected), indexed_count=len(counts), source_count=len(files),
+                     facets={k: sorted(v) for k, v in options.items()})
+        names = selected[offset:offset + page_size]
+        query = ""
+    missing = set() if compact else (set(names) & counts.keys()) - summaries.keys()
+    if missing:
+        if points is None:
+            current, points = store.snapshot(with_vectors=False)
+            if current != generation:
+                raise HTTPException(409,"Index changed. Refresh documents.")
+        parts = {n:[] for n in missing}
+        for point in points:
+            payload = point.payload
+            if payload["file"] in parts:
+                parts[payload["file"]].append(payload)
+        summaries.update({n:overview(items) for n,items in parts.items()})
     rows = []
-    for name in sorted(set(files) | set(counts)):
+    for name in names:
         info = {}
         if name in files:
             info = ({"size": logical_size(files[name])} if compact else catalog.describe(root, files[name]))
@@ -78,12 +115,17 @@ def inventory(root, pipeline, search="", compact=False):
         if not query or name in matches or any(query in field.casefold() for field in fields):
             rows.append(dict(name=name, id=sha256(name.encode()).hexdigest(), present=name in files, chunks=counts[name],
                              summary="" if compact else summaries.get(name, ""), **info))
+    # Retain at most the configured number of quick summaries per store.
+    while len(summaries)>store.cache_size:
+        summaries.pop(next(iter(summaries)))
+    if not store.cache_size:
+        store._library_metadata = None
     return {
         "revision": revision(files),
         "indexed": pipeline.store.manifest.stat().st_mtime if generation else None,
         "chunks": chunks,
         "vision": bool(model_management.configured(True)),
-        "documents": rows,
+        "documents": rows, **extra,
     }
 
 
@@ -276,6 +318,24 @@ def register_library(app, local_root, access, job_access, execute, limits):
         finally:
             state.writer.release()
 
+    @app.get("/v1/documents/download")
+    async def download(name: str, pipeline=Depends(access)):
+        from fastapi.responses import Response
+        from urllib.parse import quote
+        state = library(pipeline)
+        root = state.acquire()
+        def read():
+            path = sources(root).get(name)
+            if path is None:
+                raise HTTPException(404, "Document unavailable.")
+            with binary(path) as stream:
+                return Response(stream.read(), media_type="application/octet-stream", headers={
+                    "Cache-Control":"private, no-store", "Content-Disposition":"attachment; filename*=UTF-8''"+quote(name,safe="")})
+        try:
+            return await execute(read)
+        finally:
+            state.writer.release()
+
     @app.get("/v1/documents/preview")
     async def preview(name: str, page: int = 1, source_hash: str = "", version: str = "", pipeline=Depends(access)):
         state = library(pipeline)
@@ -341,7 +401,10 @@ def register_library(app, local_root, access, job_access, execute, limits):
 
     @app.get("/v1/documents")
     async def listing(check: bool = False, search: str = "", initial: bool = False,
-                      count_only: bool = False, compact: bool = False, pipeline=Depends(access)):
+                      count_only: bool = False, compact: bool = False,
+                      page_size: int | None = Query(None, ge=1, le=100), offset: int = Query(0, ge=0),
+                      folder: str = "", category: str = "", sort: Literal["name","modified","size"] = "name",
+                      doc_id: str = "", pipeline=Depends(access)):
         state = library(pipeline)
         if (initial or count_only) and state.latest.get("state") == "running":
             return {"job": state.latest.copy()}
@@ -351,7 +414,8 @@ def register_library(app, local_root, access, job_access, execute, limits):
                 return await execute(lambda: {"count": len(sources(root))})
             if check:
                 return await execute(lambda: {"revision": revision(sources(root))})
-            listing = {**await execute(inventory, root, pipeline, search, compact and not search), "limits": limits}
+            listing = {**await execute(inventory, root, pipeline, search, compact and not search,
+                                       page_size, offset, folder, category, sort, doc_id), "limits": limits}
             if initial:
                 listing["job"] = state.latest.copy()
             return listing
@@ -402,6 +466,8 @@ def register_library(app, local_root, access, job_access, execute, limits):
             usage = pipeline.usage if local_root is None else None
             def validate():
                 files = list(sources(root).values())
+                if getattr(pipeline,"single_document",False) and len(set(files)|set(updates))>1:
+                    raise HTTPException(409,"This restricted library holds one document.")
                 others = workspace_totals(pipeline.owner, root) if usage else None
                 catalog.check_batch(root, files, updates, usage, other=others)
 

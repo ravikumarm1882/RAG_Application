@@ -1,0 +1,24 @@
+services:
+  api:
+    image: docgems:${DOCGEMS_IMAGE_TAG:-local}
+    build:
+      context: .
+      args:
+        EXTRAS: ${DOCGEMS_EXTRAS:-api,local}
+    network_mode: host
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 90s
+    tmpfs:
+      - /tmp:mode=1777,size=512m
+    env_file:
+      - ${DOCGEMS_ENV_FILE:-deploy/development.env}
+    environment:
+      DOCGEMS_PROFILE: ${DOCGEMS_PROFILE:-development}
+    volumes:
+      - data:/var/lib/docgems
+volumes:
+  data: {}

@@ -38,7 +38,12 @@ def serve(route):
     if path == "/v1/documents" and scenario.get("offline"):
         return route.fulfill(status=503, json={"detail": "Try again"})
     if path == "/v1/organizations":
-        return route.fulfill(json=[dict(id="demo",name="Research",role="viewer")])
+        return route.fulfill(json=[dict(id="demo",name="Research",
+            role="owner" if scenario.get("managing") else "viewer",
+            spaces=[dict(id="finance",name="Finance",kind="team",role="viewer",creator=session["id"])])])
+    if path == "/v1/organizations/demo/members":
+        return route.fulfill(json=dict(members=[dict(id="second",role="editor",monthly=1,email="team@example.org")],
+                                       invites=[],grants=[],events=[]))
     if path == "/v1/privacy":
         if route.request.method == "POST":
             privacy["history_enabled"] = route.request.post_data_json["history_enabled"]
@@ -114,6 +119,18 @@ with sync_playwright() as pw:
         visit("/", "#heroLinks a[href='/documents/upload']")
         expect(page.locator("#heroLinks")).to_contain_text("Upload First Document")
         requests.clear()
+        visit("/organizations", ".orgPanel")
+        scenario["managing"] = True
+        visit("/organizations", ".orgPanel")
+        page.get_by_text("Manage workspaces, members and invitations").click()
+        expect(page.get_by_text("Save Finance access")).to_be_visible()
+        expect(page.get_by_text("Create workspace",exact=True)).to_be_visible()
+        expect(page.get_by_text("Schedule deletion",exact=True)).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        scenario["managing"] = False
+        visit("/organizations", ".orgPanel")
+        page.get_by_text("Finance · team · viewer").click()
+        expect(page.locator("#actions")).to_contain_text("Finance")
         visit("/organizations", ".orgPanel")
         page.get_by_text("Open shared library").click()
         expect(page.locator("#actions")).to_contain_text("Research")

@@ -1,5 +1,7 @@
 # Performance and stability in DocGems v1.19.7
 
+**v1.19.9.1 through v1.19.9.3** See [commercial deployment and upgrade instructions](COMMERCIAL_READINESS.md). Apply migration 015 after 014 before using updated organization features.
+
 ## Upgrade
 
 1. Save work and let indexing finish. Fully close the previous launcher. A running launcher keeps its loaded Python modules.
@@ -25,7 +27,7 @@ A checkout retains the existing key verification, transaction and authorization 
 
 - The dashboard requests five recent conversations plus the scoped total. It polls job status during processing and refreshes on completion.
 - History requests 25 entries at a time. Optional parameters for GET /v1/chats include page_size (1 to 100), offset, archived, since and newest. Paged results contain items and total. Omitting page_size preserves the list format. Encrypted text searches still scan matching scope before paging. Context lookup reads the last turn for each listed conversation.
-- The document browser renders 25 rows at a time. The full metadata list still crosses the network so filtering and selection can span pages. Search still reads the index. The compact listing skips catalog history for dashboard, upload and chat views.
+- The document browser requests 25 rows at a time starting in v1.19.9.1. Search still reads the index. The compact listing skips catalog history for dashboard, upload and chat views.
 - The in-memory metadata cache belongs to a single workspace store and generation. It contains counts and short summaries. Labels, source existence, sizes and timestamps are read fresh. Replacing or clearing an index invalidates metadata. The first listing after a restart must read the index again.
 
 ## Verification and benchmarks

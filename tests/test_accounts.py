@@ -443,6 +443,7 @@ class DatabaseTests(unittest.TestCase):
         with self.db.transaction():
             self.db.execute(Path("migrations/013_workspace_performance.sql").read_text())
         self.db.execute(Path("migrations/014_organizations.sql").read_text())
+        self.db.execute(Path("migrations/015_commercial.sql").read_text())
         self.config = dict(ENV, DOCGEMS_BOOTSTRAP_ID=str(self.owner),
                            DOCGEMS_INVITES=",".join(f"{u}@example.org" for u in
                                                    (self.owner, self.member, self.other)),
@@ -465,6 +466,144 @@ class DatabaseTests(unittest.TestCase):
         with self.db.transaction():
             self.db.execute("SET LOCAL ROLE docgems_backend")
             self.assertTrue(schema(self.db))
+
+    def test_two_organizations(self):
+        from rag_training.pipeline import RAGPipeline
+        def build(path, **opts):
+            return RAGPipeline(path,embedder=lambda _: [1.,0.],embedding_model="test",**opts)
+        with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT",Path(tmp)):
+            self.config["FREE_DAILY_QUESTIONS"]="2"
+            a,b=[self.login(i) for i in (self.member,self.other)]
+            base="/v1/organizations"
+            header="X-DocGems-Workspace"
+            keys=[]
+            for c,uid,word in [(a,self.member,"violet"),(b,self.other,"orange")]:
+                c.headers.update({**POST,"X-DocGems-Account":str(uid)})
+                key="org-"+c.post(base,json={"name":word}).json()["id"]
+                keys.append(key)
+                folder=Path(tmp)/key/"documents"
+                folder.mkdir(parents=True)
+                (folder/"policy.txt").write_text("The policy identifier is "+word+".")
+            with self.subTest("shared usage"):
+                pipelines={}
+                def factory(path,**kwargs):
+                    if path not in pipelines:
+                        pipelines[path]=build(path,**kwargs)
+                        pipelines[path].index(path/"documents")
+                    return pipelines[path]
+                with patch("rag_training.api.RAGPipeline",side_effect=factory):
+                    def get(c,key,status,word=None):
+                        c.headers[header]=key
+                        r=c.post("/v1/retrieve",json={"question":"policy identifier"})
+                        self.assertEqual(r.status_code,status,r.text[:180])
+                        if word:
+                            self.assertIn(word,r.text)
+                            self.assertNotIn("orange" if word=="violet" else "violet",r.text)
+                    get(b,keys[0],404)
+                    get(a,keys[0],200,"violet")
+                    code=a.post(base+"/"+keys[0][4:]+"/invite",json={"email":str(self.other)+"@example.org"}).json()["code"]
+                    self.assertEqual(b.post(base+"/accept",json={"code":code}).status_code,200)
+                    from concurrent.futures import ThreadPoolExecutor
+                    with ThreadPoolExecutor(max_workers=2) as pool:
+                        first=pool.submit(get,a,keys[0],200,"violet")
+                        second=pool.submit(get,b,keys[1],200,"orange")
+                        first.result()
+                        second.result()
+                    get(a,keys[0],429)
+                    self.assertEqual(b.get("/v1/usage").json()["used"]["daily"],1)
+                    get(b,keys[0],429)
+                    get(b,keys[1],200,"orange")
+                    # Reopen independent snapshots with empty in-memory caches.
+                    from shutil import copytree
+                    with TemporaryDirectory() as restored:
+                        for key,word,other in [(keys[0],"violet","orange"),(keys[1],"orange","violet")]:
+                            path=copytree(Path(tmp)/key,Path(restored)/key)
+                            rag=build(path,strategy="auto")
+                            for attempt in range(2):
+                                hits=rag.retrieve("policy identifier")
+                                self.assertIn(word,str(hits))
+                                self.assertNotIn(other,str(hits))
+
+    def test_organization_controls(self):
+        from scripts.purge_organization import purge
+
+        with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT",Path(tmp)), patch(
+                "rag_training.api.RAGPipeline.retrieve",return_value=[]):
+            a,b,admin = self.login(self.member),self.login(self.other),self.login(self.owner)
+            for c,i in ((a,self.member),(b,self.other),(admin,self.owner)):
+                c.headers.update({**POST,"X-DocGems-Account":str(i)})
+            base="/v1/organizations"
+            org=a.post(base,json={"name":"Research"}).json()["id"]
+            url=base+"/"+org
+            self.assertEqual(a.post(base,json={"name":"Second"}).status_code,409)
+            self.assertEqual(a.post(url+"/profile",json={"name":"Policy","branding":"Team"}).status_code,200)
+            self.assertEqual(a.post(url+"/budget",json={"members":1}).status_code,403)
+            self.assertEqual(admin.post(url+"/budget",json={"members":1}).status_code,200)
+            recipient=str(self.other)+"@example.org"
+            with patch("rag_training.teams.deliver",return_value=True) as send:
+                invitation=a.post(url+"/invite",json={"email":recipient}).json()
+                self.assertTrue(invitation["sent"])
+                self.assertNotIn("code",invitation)
+                code=send.call_args.args[1]
+            self.assertEqual(b.post(base+"/accept",json={"code":code}).status_code,409)
+            self.assertEqual(admin.post(url+"/budget",json={"members":2}).status_code,200)
+            self.assertEqual(b.post(base+"/accept",json={"code":code}).status_code,200)
+            self.assertEqual(a.post(url+"/members/"+str(self.other)+"/cap",json={"daily":1}).status_code,200)
+            b.headers["X-DocGems-Workspace"]="org-"+org
+            for expected in [200,429]:
+                r=b.post("/v1/retrieve",json={"question":"policy"})
+                self.assertEqual(r.status_code,expected,r.text)
+            sid=a.post(url+"/spaces",json={"name":"Personal","kind":"private"}).json()["id"]
+            b.headers["X-DocGems-Workspace"]="org-"+org+"."+sid
+            self.assertEqual(b.get("/v1/documents").status_code,404)
+            self.assertEqual(b.get(base).json()[0]["spaces"],[])
+            self.assertIn("member.cap",[e["action"] for e in a.get(url+"/members").json()["events"]])
+            self.assertEqual(a.post(url+"/status",json={"action":"delete","confirm":"Policy"}).status_code,200)
+            with self.assertRaises(ValueError):
+                purge(self.db,Path(tmp),org)
+            self.db.execute("UPDATE docgems.organizations SET delete_after=now()-interval '1 day' WHERE id=%s",(org,))
+            purge(self.db,Path(tmp),org,True)
+            self.assertEqual(a.get(base).json(),[])
+
+    def test_team_access_and_lifecycle(self):
+        with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT",Path(tmp)):
+            a,b = self.login(self.member),self.login(self.other)
+            for c,i in ((a,self.member),(b,self.other)):
+                c.headers.update({**POST,"X-DocGems-Account":str(i)})
+            base="/v1/organizations"
+            org=a.post(base,json={"name":"Research"}).json()["id"]
+            url=base+"/"+org
+            invitation={"email":str(self.other)+"@example.org","role":"editor"}
+            def invite():
+                return a.post(url+"/invite",json=invitation).json()["code"]
+            old=invite()
+            code=invite()
+            self.assertEqual(b.post(base+"/accept",json={"code":old}).status_code,404)
+            self.assertTrue(b.post(base+"/accept",json={"code":code,"decline":True}).json()["declined"])
+            self.assertEqual(b.post(base+"/accept",json={"code":invite()}).status_code,200)
+            sid=a.post(url+"/spaces",json={"name":"Finance","kind":"team"}).json()["id"]
+            key="org-"+org+"."+sid
+            folder=Path(tmp)/("org-"+org)/"workspaces"/sid/"documents"
+            folder.mkdir(parents=True)
+            (folder/"record.txt").write_bytes(b"notes")
+            b.headers["X-DocGems-Workspace"]=key
+            self.assertEqual(b.get("/v1/documents").status_code,404)
+            grant=url+"/spaces/"+sid+"/"+str(self.other)
+            self.assertEqual(a.post(grant,json={"role":"viewer"}).status_code,200)
+            self.assertIn("record.txt",b.get("/v1/documents?page_size=1").text)
+            self.assertEqual(b.get("/v1/usage").json()["used"]["documents"],1)
+            self.assertEqual(b.post("/v1/documents",json={"action":"index"}).status_code,403)
+            self.assertEqual(b.get("/v1/documents/download?name=record.txt").content,b"notes")
+            self.assertEqual(a.post(url+"/status",json={"action":"suspend"}).status_code,200)
+            self.assertEqual(b.get("/v1/documents").status_code,403)
+            self.assertEqual(a.post(url+"/status",json={"action":"activate"}).status_code,200)
+            self.assertEqual(a.post(grant,json={"role":"remove"}).status_code,200)
+            self.assertEqual(b.get("/v1/documents").status_code,404)
+            self.assertEqual(b.post(url+"/status",json={"action":"leave"}).status_code,200)
+            self.assertEqual(b.get(base).json(),[])
+            self.assertEqual(a.post(url+"/status",json={"action":"delete","confirm":"Research"}).status_code,200)
+            self.assertTrue(a.get(base).json()[0]["delete_after"])
+            self.assertEqual(a.post(url+"/status",json={"action":"cancel"}).status_code,200)
 
     def test_organization_access(self):
         with TemporaryDirectory() as tmp, patch("rag_training.api.ACCOUNT_ROOT", Path(tmp)), patch(

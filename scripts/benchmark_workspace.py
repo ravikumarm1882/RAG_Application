@@ -23,7 +23,10 @@ def measure(call, count=10):
         started = perf_counter()
         call()
         samples.append(round(1000 * (perf_counter() - started), 2))
-    return dict(first_ms=samples[0], median_ms=median(samples), max_ms=max(samples))
+    from math import ceil
+    values = sorted(samples)
+    return dict(first_ms=samples[0], median_ms=median(samples), max_ms=max(samples),
+                **{f"p{p}_ms": values[ceil(count*p/100)-1] for p in (50,95,99)})
 
 
 def benchmark(root):

@@ -1,0 +1,10 @@
+**
+!requirements.txt
+!pyproject.toml
+!rag_training/
+!rag_training/*.py
+!rag_training/*.html
+!rag_training/*.js
+!rag_training/*.css
+!rag_training/thresholds.json
+rag_training/**/__pycache__/

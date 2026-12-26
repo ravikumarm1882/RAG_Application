@@ -76,6 +76,14 @@ class LibraryTests(unittest.TestCase):
     def upload(self, files):
         return self.finish(self.send_files(files))
 
+    def test_paged_inventory(self):
+        self.upload({"a.txt":b"sample one","b.txt":b"sample two"})
+        for offset,name in enumerate(["a.txt","b.txt"]):
+            r=self.client.get(f"/v1/documents?page_size=1&offset={offset}").json()
+            self.assertEqual(r["total"],2)
+            self.assertEqual([d["name"] for d in r["documents"]],[name])
+        self.assertEqual(self.client.get("/v1/documents?page_size=101").status_code,422)
+
     def test_listing_cache_generation_and_search(self):
         self.assertEqual(self.upload({"notes.txt": b"January report."})[0], 200)
         store = self.rag.store

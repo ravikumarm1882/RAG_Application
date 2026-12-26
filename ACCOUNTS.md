@@ -1,5 +1,7 @@
 # DocGems v1.18 accounts, workspaces and document management
 
+**v1.19.9.1 through v1.19.9.3** See [commercial deployment and upgrade instructions](COMMERCIAL_READINESS.md). Apply migration 015 after 014 before using updated organization features.
+
 The offline document migration includes organization libraries from v1.19.9. See [cloud setup and recovery](CLOUD_READINESS.md).
 
 v1.19.8 adds [Organizations](ORGANIZATIONS.md) for Supabase accounts. Apply migration 014 after 012, restart and verify shared access, invitation expiry and member removal before rollout.

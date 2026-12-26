@@ -2,6 +2,24 @@
 
 [Published releases](https://github.com/ravikumarm1882/RAG_Application/releases) · [Release process](RELEASING.md)
 
+## v1.19.9.3 — Performance, organization management and deployment profiles
+
+- Add Linux Compose deployment, native ARM64 and AMD64 CI, file and OCI Vault secret sources and rollback tooling.
+- Page document listings, defer summaries, measure workspace latency and offer launcher recovery.
+- Manage organization lifecycle, invitations, restricted libraries, usage limits and audit history.
+- Apply [migration 015](https://github.com/ravikumarm1882/RAG_Application/blob/v1.19.9.3/migrations/015_commercial.sql) after 014 before starting the updated service. See the [commercial upgrade guide](https://github.com/ravikumarm1882/RAG_Application/blob/v1.19.9.3/COMMERCIAL_READINESS.md).
+- This combined release includes the v1.19.9.1 and v1.19.9.2 milestones. Validate the deployment on staging before production use.
+
+## v1.19.9.2 — Organization management and isolation
+
+- Add lifecycle controls, email invitations, restricted libraries, per-member caps, organization limits and activity history.
+- Run migration 015 before startup.
+
+## v1.19.9.1 — Performance and stability
+
+- Page document listings, defer summaries, narrow encrypted search and expose service diagnostics and latency percentiles.
+- Add launcher recovery prompts and bounded per-workspace caching.
+
 ## v1.19.9 — Cloud infrastructure readiness
 
 - Add local preflight checks and optional read-only PostgreSQL verification for single-host deployments.

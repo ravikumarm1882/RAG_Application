@@ -40,6 +40,10 @@ def selected(request):
     if key != "default":
         try:
             identifier = key.removeprefix("org-")
+            if key.startswith("org-") and "." in identifier:
+                identifier, child = identifier.split(".",1)
+                if str(UUID(child)) != child:
+                    raise ValueError
             if str(UUID(identifier)) != identifier:
                 raise ValueError
         except ValueError:
@@ -78,7 +82,7 @@ def collection(owner):
         except ValueError:
             continue
         if key == child.name and child.is_dir():
-            result[key] = settings(owner, key)
+            result[key] = Settings(name="Team") if owner.name.startswith("org-") else settings(owner, key)
     return result
 
 

@@ -2,7 +2,7 @@
 
 ## Resume here
 
-**Current.** v1.19.10 Qdrant Cloud integration on `feature/v1.19.10-qdrant-cloud` from main at d0a21e7. Implementation has not started. Review [cloud readiness](CLOUD_READINESS.md) and [organization isolation](ORGANIZATIONS.md) before connecting external storage. Keep docs/employee-handbook.pdf out of Git.
+**Current.** Implemented [commercial readiness](COMMERCIAL_READINESS.md) on `feature/v1.19.9-commercial-readiness` from b92744f. Implemented browser pagination, diagnostics, organization management, isolation, deployment profiles and container templates. Migration 015 required. 274 tests passed on disposable PostgreSQL (stopped). Both browser suites passed, including manager controls and mobile layout. Expanded concurrent retrieval and snapshot reopen test passed. Query plans used the 013 indexes. Package, deployment syntax, PDF and release metadata checks passed. Verify Docker images, ARM64, SMTP, OCI Vault, live restore and actual stalled launcher recovery on staging. No production SQL was run. Preserve the Qdrant Cloud and summarization branches. No production deployment or release requested.
 
 **Cloud infrastructure before Phase 3**
 
@@ -107,6 +107,9 @@ Private AI comes first. Keep inference local and external fallback disabled for 
 | | v1.19.7 | Implemented - Performance and stability |
 | | v1.19.8 | Implemented - Organization management and tenant isolation |
 | | v1.19.9 | Implemented - Cloud infrastructure readiness |
+| | v1.19.9.1 | Implemented locally - Performance, pagination, diagnostics and recovery |
+| | v1.19.9.2 | Implemented locally - Organization lifecycle, tenant isolation, roles, quotas and audit |
+| | v1.19.9.3 | Implemented locally - Containers, deployment profiles, ARM64 and configuration |
 | | v1.19.10 | Planned - Qdrant Cloud integration |
 | | v1.19.11 | Planned - Oracle Cloud deployment |
 | | v1.19.12 | Planned - Cloud monitoring, backup and recovery |
