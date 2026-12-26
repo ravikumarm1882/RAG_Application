@@ -2,7 +2,9 @@
 
 ## Resume here
 
-**Current.** v1.19.10 implemented locally on `feature/v1.19.10-qdrant-integration` from 3762b01. [Qdrant Cloud guide](QDRANT_CLOUD.md). Embedded remains the default. All 282 tests passed including disposable PostgreSQL. Both browser suites, packaging, PDF and release checks passed. A temporary Qdrant v1.16.2 server passed scoped search, deletion and round-trip CLI migration checks with synthetic data. Both test servers stopped. Live cloud credentials, provider quotas, Vault and hosted CI remain unverified. No user data migrated. Await release request. Preserve the earlier Qdrant and summarization branches and exclude docs/employee-handbook.pdf.
+**Current.** Published [v1.19.10](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.10) at `300b829` from `feature/v1.19.10-qdrant-integration`. On main. Next is v1.19.11 Oracle Cloud deployment and staging validation. No implementation started. Keep the existing Qdrant and summarization branches. Exclude docs/employee-handbook.pdf.
+
+**Verification.** [Publication](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51962117920), [RAG quality](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51962118052) and [container checks](https://github.com/ravikumarm1882/RAG_Application/actions/runs/51962117988) passed. All 282 tests, both browser suites, packaging, PDF, release checks and temporary Qdrant v1.16.2 isolation, deletion and round-trip CLI migration checks passed locally. Test servers stopped. Embedded remains default. No user data migrated. Live Qdrant Cloud credentials, quotas and Vault remain unverified. See the [operator guide](QDRANT_CLOUD.md).
 
 **Previous.** Published [v1.19.9.3](https://github.com/ravikumarm1882/RAG_Application/releases/tag/v1.19.9.3) at 663672b covering the three [commercial readiness milestones](COMMERCIAL_READINESS.md).
 
@@ -114,7 +116,7 @@ Private AI comes first. Keep inference local and external fallback disabled for 
 | | v1.19.9.1 | Released in v1.19.9.3 - Performance, pagination, diagnostics and recovery |
 | | v1.19.9.2 | Released in v1.19.9.3 - Organization lifecycle, tenant isolation, roles, quotas and audit |
 | | v1.19.9.3 | Released in v1.19.9.3 - Containers, deployment profiles, ARM64 and configuration |
-| | v1.19.10 | Implemented locally - Qdrant Cloud integration |
+| | v1.19.10 | Released - Qdrant Cloud integration |
 | | v1.19.11 | Planned - Oracle Cloud deployment |
 | | v1.19.12 | Planned - Cloud monitoring, backup and recovery |
 | 3 · Document productivity | v1.20.0 | Advanced document summarization |
