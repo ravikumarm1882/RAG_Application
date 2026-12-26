@@ -1,5 +1,7 @@
 # DocGems
 
+[Browse all 13 guides and diagrams](output/06-visual-index.md)
+
 **v1.20.0–5** [Document productivity](DOCUMENT_PRODUCTIVITY.md) adds focused summaries, timelines, structured fields, automatic labels, overlap detection, numeric charts, PDF and Office exports and cited reports. Refresh the API extra for ReportLab or rebuild the container.
 
 **v1.19.13** [Business email and notifications](NOTIFICATIONS.md) adds the personal inbox, notification preferences and optional Resend delivery. Apply migration 017 after 016.

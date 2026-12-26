@@ -1,5 +1,7 @@
 # Development guide
 
+[Guide index](06-visual-index.md) · [Release history](../CHANGELOG.md)
+
 Run `python -m scripts.check_verification` for the labeled evidence checks. See ANSWER_VERIFICATION.md.
 
 See MULTI_DOCUMENT.md for comparison API examples, upload scope and limits. Run `python -m scripts.compare_documents` to check source coverage and conflict detection.
@@ -10,7 +12,7 @@ Use Admin > Local models to enable routing after approving completion models. Re
 
 ## First run on Windows
 
-For signed-in preferences, use Private AI with Supabase through 012. See SIGN_IN_AUDIT.md for alerts and exports. See WORKSPACE_PREFERENCES.md for inheritance and ACCESSIBILITY.md for display controls. See LOCAL_MODELS.md for approvals and SESSION_MANAGEMENT.md for sign-out. Run python -m scripts.check_answer_ui with Playwright and Chromium to verify the reader.
+For signed-in preferences, use Private AI with Supabase migrations through 017. See SIGN_IN_AUDIT.md for alerts and exports. See WORKSPACE_PREFERENCES.md for inheritance and ACCESSIBILITY.md for display controls. See LOCAL_MODELS.md for approvals and SESSION_MANAGEMENT.md for sign-out. Run python -m scripts.check_answer_ui with Playwright and Chromium to verify the reader.
 
 Use a fresh clone for this walkthrough. Run commands from the repository root. The package declares Python 3.10 or later. CI uses Python 3.13. Use Git, pip, PowerShell, a browser and network access for dependencies and model downloads. The desktop launcher also needs Tk, pythonw and trusted localhost certificates. A development-only HTTP session does not require these certificates or a Google account.
 
@@ -132,6 +134,26 @@ Guide 04 explains the required `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `DATA
 Quotas are shared across workspaces. Usage records UTC days. `DOCGEMS_TEST_DSN` is a separate integration-test setting described in guide 05.
 
 ---
+
+## Optional services and productivity checks
+
+| Capability | Local starting point | When to change it |
+| --- | --- | --- |
+| Document tools | Install the API extra, including ReportLab, python-docx and openpyxl | Rebuild an older container before testing exports. No Office license or new provider key is needed. |
+| Processing | `DOCGEMS_JOB_QUEUE=false` | For hosted jobs apply 016 and configure document encryption before enabling workers. Development queues use SQLite. |
+| Storage | `DOCGEMS_DOCUMENT_STORE=local` | Use OCI only after validating its dedicated bucket, permissions and migration. |
+| Notifications | `DOCGEMS_EMAIL_PROVIDER=off` | Apply 017 for hosted inboxes. Configure a verified sender for Resend. Existing SMTP invitation settings remain separate. |
+
+Run these checks from a disposable checkout with the test extra installed. Browser checks use synthetic data.
+
+```powershell
+python -m unittest discover -s tests -p "test_library.py" -v
+python -m pip install playwright
+python -m playwright install chromium
+python -m scripts.check_productivity_ui
+```
+
+Read [deployment profiles](../COMMERCIAL_READINESS.md) before switching from the Windows launcher to a hosted server.
 
 ## Development and release workflow
 
